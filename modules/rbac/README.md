@@ -16,7 +16,7 @@ and D12 and sections 2.10, 2.11.4 and 2.26.6 describe it.
 | Service | `RbacService`, `RbacStore`, `Actor` (the kernel type), `Role`, `NewRole`, `RoleMember`, `RbacAuditSink`, `OWNER_ROLE_ID`, `OWNER_SLUG`, token `RBAC` |
 | Gate | `requirePermission(p)`, `Middleware`, `PermissionContext` |
 | Request | `requestGrants` and `canInRequest` read the grants of the actor once per request. `requestTenant(ctx)` gives the tenant that the host of the request bound, or undefined. |
-| Events | `roleCreated`, `roleDeleted`, `roleAssigned`, `roleUnassigned`, `permissionsGranted`, `permissionsRevoked` (`contracts/events/rbac.json`). `RbacStore` emits each one in the transaction of the change, and only when a row changed. The outbox row commits with the change, and an in-process handler runs after the commit. |
+| Events | `roleCreated`, `roleUpdated`, `roleDeleted`, `roleAssigned`, `roleUnassigned`, `permissionsGranted`, `permissionsRevoked` (`contracts/events/rbac.json`). `RbacStore` emits each one in the transaction of the change, and only when a row changed. The outbox row commits with the change, and an in-process handler runs after the commit. |
 | Account merge | `foldRoleGrants(tx, from, into)`: the role grants of both users as a union. The `rbac` fold hook of `auth` calls it (v0.2 spec 2.3). |
 | Tables | `roles`, `rolePermissions`, `userRoles` (also from `@launchwrighthq/rbac/schema`) |
 | Types | `renderPermissionTypes`, `writePermissionTypes`, `collectPermissions` |
@@ -69,7 +69,14 @@ The module has no driver kind.
   the role that the actor does not hold in the tenant. It does not ask for `roles.assign`, and gives
   undefined for an unknown role or a role of another tenant. The `auth` invite uses it.
 - `createRole` needs `roles.write` in the tenant of the new role. A slug is
-  `^[a-z][a-z0-9-]{1,31}$` and is unique in its scope (`rbac.role.exists`).
+  `^[a-z][a-z0-9-]{1,31}$` and is unique in its scope (`rbac.role.exists`): one role per slug in a
+  tenant, and one per slug among the global roles. A unique key of the table holds the rule, so two
+  calls at once make one role. A second key holds one assignment per user, role and tenant, so
+  `assign` twice at once adds one row and emits one event.
+- `updateRole(actor, roleId, { label })` changes the label and gives the role back. It needs
+  `roles.write` in the tenant of the role and refuses the owner role (`rbac.role.reserved`). The slug,
+  the leaves and the assignments stay. When `audit` is installed, it writes the audit row
+  `roles.update` in the same transaction. The same label writes nothing.
 - `listRoles(actor, tenantId?)` gives the global roles and the roles of the tenant (default: the
   actor's tenant), sorted by slug, with their leaves. `getRole(actor, roleId)` gives one role or
   undefined. `roleMembers(actor, roleId, tenantId?)` gives the global assignments and the

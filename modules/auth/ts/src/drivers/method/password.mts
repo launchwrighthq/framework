@@ -94,6 +94,7 @@ const input = z.object({ email: z.string(), password: z.string().min(1).max(1024
  * With `nameDomain`, a user name signs in as `<name>@<nameDomain>`.
  */
 export class PasswordMethod extends BaseDriver implements AuthMethod {
+  readonly provider = 'password';
   readonly config: PasswordConfig;
   private dummy: Promise<string> | undefined;
 

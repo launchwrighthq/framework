@@ -1,0 +1,32 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2a296-1eb3-74d4-8d8a-4d2a19c5fac2/devices",
+  "query": "",
+  "status": 200,
+  "body": {
+    "rows": [
+      {
+        "id": "01a2a296-1ebc-7572-a790-29de74bcbb4f",
+        "name": null,
+        "surface": "browser",
+        "browser": "Safari",
+        "os": "macOS",
+        "form": "desktop",
+        "appVersion": null,
+        "timezone": "America/Chicago",
+        "lastPlace": {
+          "ip": "203.0.113.245",
+          "city": "Austin",
+          "device": "Safari on macOS",
+          "country": "US",
+          "timezone": "America/Chicago",
+          "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+        },
+        "sessionCount": 0,
+        "firstSeenAt": "2026-12-23T01:07:57.094Z",
+        "lastSeenAt": "2026-12-23T01:07:57.094Z"
+      }
+    ],
+    "timezone": "America/Chicago"
+  }
+}

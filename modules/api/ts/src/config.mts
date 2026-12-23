@@ -1,4 +1,4 @@
-import type { RequestContext } from '@launchwrighthq/http';
+import { type RequestContext, routeLimitsConfig } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
 import { validScope } from './services/scopes.mts';
 
@@ -47,7 +47,7 @@ const instructionsFn = z.custom<McpInstructions>((v) => typeof v === 'function',
  * - `validateOutput`: validates each endpoint result. Absent: on unless the app env is `production`.
  * - `idempotency.ttlHours`: how long a stored response answers a repeated `Idempotency-Key`.
  * - `oauth`: lifetimes of codes and tokens, the token prefixes, the offered scopes, and the consent page.
- * - `routes`: moves or turns off the routes of the module.
+ * - `routes`: moves the prefix, and turns off, replaces or limits a route by id.
  * - `errorCodes`: maps a module error code to the code on the wire, for example
  *   `api.scope.missing` to `missing_scope`.
  * - `errorBody`: the error body shape, `nested` (`{ error: { code, message } }`) or `flat`
@@ -162,6 +162,7 @@ export const apiConfig = z.strictObject({
       prefix: z.string().optional(),
       disable: z.array(z.string()).optional(),
       replace: z.record(z.string(), handler).optional(),
+      options: z.record(z.string(), routeLimitsConfig).optional(),
     })
     .default({}),
 }).superRefine((cfg, ctx) => {

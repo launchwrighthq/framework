@@ -3,11 +3,11 @@ import type { AuditLog } from '@launchwrighthq/audit';
 import { type Db, isSqlState, pageWindow, scopedQuery, type ScopedQuery, SQLSTATE, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type Clock, type EventBus, type EventDef, LaunchwrightError, messageOf, systemClock } from '@launchwrighthq/kernel';
 import type { RbacService } from '@launchwrighthq/rbac';
-import { desc, eq, inArray, type SQL } from 'drizzle-orm';
+import { desc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import { type ApprovalsConfig, approvalsConfig } from '../config.mts';
 import { requestApproved, requestCancelled, type RequestChangedPayload, requestCreated, requestRejected } from '../events.mts';
 import { requests } from '../schema.mts';
-import { heldError, heldRow, holdRow, isHeld } from './held.mts';
+import { changedReviewer, heldError, heldRow, holdRow, isHeld, keptError } from './held.mts';
 import { KindRegistry } from './kinds.mts';
 import type { Actor, ApprovalFilter, ApprovalKind, ApprovalRequest, Approvals, ApprovalState, ReviewDecision, ReviewOptions, WithdrawOptions } from './types.mts';
 
@@ -150,18 +150,20 @@ export class ApprovalService implements Approvals {
   }
 
   async review(id: string, decision: ReviewDecision, actor: Actor, reason?: string, opts: ReviewOptions = {}): Promise<ApprovalRequest> {
-    if (opts.tx) return withTx(this, opts.tx, 'deps.db').review(id, decision, actor, reason, opts.input === undefined ? {} : { input: opts.input });
+    if (opts.tx) return withTx(this, opts.tx, 'deps.db').review(id, decision, actor, reason, { ...opts, tx: undefined });
     if (decision !== 'approve' && decision !== 'reject') {
       throw new LaunchwrightError('approvals.review.decision', `A review decision is "approve" or "reject", not "${String(decision)}".`, { context: { id, decision } });
     }
     const before = await this.require(actor.tenantId, id);
     const kind = this.registry.get(before.kind);
-    if (isHeld(before)) throw heldError(before);
+    if (decision === 'approve' && isHeld(before)) throw heldError(before);
+    if (opts.reviewedBy !== undefined && opts.reviewedBy !== before.reviewedBy) throw changedReviewer(before);
     await this.authorize(actor, kind, before);
     const changes: Changes = { reviewedBy: actor.userId, reason: reason ?? null };
     if (decision === 'approve') return this.approve(kind, before, actor, changes, reviewInput(kind, before, opts.input));
+    if (isHeld(before) && kind.reject === undefined) throw keptError(before);
     return this.deps.db.transaction(async (tx) => {
-      const after = await this.transition(tx, id, 'pending', 'rejected', actor, changes);
+      const after = await this.transition(tx, id, 'pending', 'rejected', actor, changes, [before.reviewedBy === null ? isNull(requests.reviewedBy) : eq(requests.reviewedBy, before.reviewedBy)]);
       await kind.reject?.(kind.schema.parse(after.payload), { db: tx, actor, tenantId: after.tenantId, request: after });
       await this.audit('approvals.reject', actor, before, after, tx);
       return this.changed(requestRejected, after, tx);
@@ -262,17 +264,18 @@ export class ApprovalService implements Approvals {
    * The one guarded state change. A compare-and-set on `state`: the update matches only while
    * the row is still in `from`. So of two reviewers that race, one wins, and the other gets
    * `approvals.transition.conflict`. A change that `TRANSITIONS` does not allow throws
-   * `approvals.transition.invalid`.
+   * `approvals.transition.invalid`. `only` adds conditions on the row.
    */
-  protected async transition(db: Db, id: string, from: ApprovalState, to: ApprovalState, actor: Actor, changes: Changes = {}): Promise<ApprovalRequest> {
+  protected async transition(db: Db, id: string, from: ApprovalState, to: ApprovalState, actor: Actor, changes: Changes = {}, only: SQL[] = []): Promise<ApprovalRequest> {
     if (!TRANSITIONS[from]?.includes(to)) {
       throw new LaunchwrightError('approvals.transition.invalid', `An approval request cannot go from "${from}" to "${to}".`, { context: { id, from, to } });
     }
     const table = this.table(db, actor.tenantId);
-    const [row] = await table.update({ ...changes, state: to, decidedAt: this.now() }, eq(requests.id, id), eq(requests.state, from));
+    const [row] = await table.update({ ...changes, state: to, decidedAt: this.now() }, eq(requests.id, id), eq(requests.state, from), ...only);
     if (row) return toRequest(row);
     const found = await table.first(eq(requests.id, id));
     if (!found) throw notFound(id, actor.tenantId);
+    if (found.state === from) throw changedReviewer(toRequest(found));
     throw new LaunchwrightError('approvals.transition.conflict', `Approval request ${id} is "${found.state}", not "${from}". Another change came first.`, {
       context: { id, from, to, state: found.state },
     });

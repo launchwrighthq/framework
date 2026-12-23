@@ -2,7 +2,7 @@
 
 # Module auth {#auth}
 
-One account across devices: identities, visitors, devices, sessions with place, time zone and end reason, link tokens and handoff, the account ledger with fold hooks, auth events, AuthMethod drivers (magic-link, email-otp, password, telegram-initdata, telegram-oidc, google), a second-factor seam with TOTP, recovery codes, trusted browsers and step-up, password reset, invites, impersonation with banner and audit of the real actor
+One account across devices: identities, visitors, devices, sessions with place, time zone and end reason, link tokens and handoff, the account ledger with fold hooks, auth events, AuthMethod drivers (magic-link, email-otp, password, telegram-initdata, telegram-oidc, google, apple, device), a second-factor seam with TOTP, recovery codes, trusted browsers and step-up, password reset, invites, impersonation with banner and audit of the real actor
 
 - Languages: `ts`, `py`
 - Required modules: `kernel`, `db`, `http`, `rbac`, `audit`, `secrets`, `cache`
@@ -20,14 +20,14 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | Part | Exports |
 |---|---|
 | Service | token `AUTH`, `AuthService`: `start`, `signIn`, `openSession`, `completeSecondFactor`, `impersonate`, `stopImpersonation`, `setPassword`, `requestPasswordReset`, `confirmPasswordReset`, `invite`, `acceptInvite`, `confirmTotp`, `disableTotp`, `secondFactorMissing` |
-| Methods | token `AUTH_METHODS`, `AuthMethodManager`; `MagicLinkMethod`, `EmailOtpMethod`, `PasswordMethod`, `TelegramInitDataMethod`, `TelegramOidcMethod`, `GoogleMethod`, `FakeMethod`; contract `AuthMethod` |
+| Methods | token `AUTH_METHODS`, `AuthMethodManager`; `MagicLinkMethod`, `EmailOtpMethod`, `PasswordMethod`, `TelegramInitDataMethod`, `TelegramOidcMethod`, `GoogleMethod`, `AppleMethod`, `FakeMethod`; contract `AuthMethod` |
 | Sessions | token `SESSIONS`, `SessionService`: `create`, `verify`, `list`, `end`, `endAll`, `endWhere`, `revoke`, `revokeAll`, `actorOf` |
 | Users | token `USERS`, `UserRepository`: `find`, `canonical`, `findByEmail`, `create`, `setStatus`, `setTimezone`, `link`, `unlink`, `resolve` |
 | Mini App bots | token `INIT_DATA_BOTS`, `InitDataBotRegistry`, contract `InitDataBotResolver` (`name`, `allows(tenantId, botId)`): the bots other than the brand bot whose Mini App signs in through `telegram-initdata`. A second resolver of one name throws `auth.initdata_bots.duplicate`. |
 | New users | token `USER_CREATED_HOOKS`, `UserCreatedHookRegistry`, contract `UserCreatedHook`: a sign-in that creates a user runs each hook in the transaction of the user row, with the visitor of the sign-up; a failed hook rolls the user back. `resolve` takes the same step as `opts.created`. |
 | Account state | binds `ACCOUNTS` of the kernel: `blocked` for a blocked user, `deleted` for a missing or merged one, else `active`. The `api` module reads it. |
 | Devices | token `DEVICES`, `DeviceService`: `seen`, `list`, `rename`, `forget`, `timezoneOf` |
-| Visitors | token `VISITORS`, `VisitorService`: `ensure`, `find`, `touch`, `attach`, `claimFor`, `redeemClaim`, `setPending`, `takePending`, `purge` |
+| Visitors | token `VISITORS`, `VisitorService`: `ensure`, `find`, `touch`, `attach`, `claimFor`, `redeemClaim`, `setPending`, `takePending`, `takeJoin` (the pending user with the continuation of the join), `purge` |
 | Link tokens | token `LINK_TOKENS`, `LinkTokenService`: `mint`, `peek`, `spend`, `list`, `revoke`, `purge` |
 | Console kinds | token `CONSOLE_KINDS`, `ConsoleKindRegistry` (`register`, `get`, `ofAudience`, `linkKind`, `principalOf`), `OPERATOR_KIND`; token `CONSOLE_LINKS`, `ConsoleLinkService` (`mint`, `spend`, `revokeOf`); token `CONSOLE_SESSIONS`, `ConsoleSessionService` (`enter`, `list`, `endAccess`); `consoleKindRoutes(app, kind)`. See [Console kinds](#console-kinds). |
 | Account ledger | token `ACCOUNT_LINKER`, `AccountLinker` (`plan`, `planUsers`, `claim`); token `ACCOUNT_MERGER`, `AccountMerger` (`decide`, `merge`, `resume`, `list`, `get`); token `AUTH_FOLD_HOOKS`, `FoldHookRegistry`, contract `AccountFoldHook`, `rbacFoldHook` |
@@ -58,11 +58,12 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | `edge.region` | `string` | optional | Header names of a trusted proxy for the place, for example `cf-ipcountry`, `cf-ipcity`, `cf-region`, `cf-timezone`. They count only after a trusted proxy. `country` falls back to `countryHeader`. |
 | `edge.timezone` | `string` | optional | Header names of a trusted proxy for the place, for example `cf-ipcountry`, `cf-ipcity`, `cf-region`, `cf-timezone`. They count only after a trusted proxy. `country` falls back to `countryHeader`. |
 | `events.retentionDays` | `integer` | `90` | `auth_events` rows are purged after this many days. |
-| `handoff.app` | `string` | optional | The URL of each handoff target, with `{token}`. A target without a URL gives 400 `auth.handoff.target`. |
-| `handoff.pwa` | `string` | optional | The URL of each handoff target, with `{token}`. A target without a URL gives 400 `auth.handoff.target`. |
-| `handoff.telegram` | `string` | optional | The URL of each handoff target, with `{token}`. A target without a URL gives 400 `auth.handoff.target`. |
-| `handoff.web` | `string` | optional | The URL of each handoff target, with `{token}`. A target without a URL gives 400 `auth.handoff.target`. |
-| `identities.onePerProvider` | `boolean` | `true` | A user holds at most one identity of each provider. A second one gives 409 `auth.identity.provider`, and a link of two users that hold one provider gives `provider_conflict`. An identity never moves to another user: `UserRepository.link` of an identity that another user holds gives 409 `auth.identity.taken`. |
+| `handoff.app` | `string \| unknown` | optional | The URL of each handoff target, with `{token}`, or a function `(ctx, target)` of the request that gives it, for example per brand. `handoff.start` and `link.start` share it. A function that gives nothing leaves the default. A target without a URL gives 400 `auth.handoff.target`, and mints no token. |
+| `handoff.pwa` | `string \| unknown` | optional | The URL of each handoff target, with `{token}`, or a function `(ctx, target)` of the request that gives it, for example per brand. `handoff.start` and `link.start` share it. A function that gives nothing leaves the default. A target without a URL gives 400 `auth.handoff.target`, and mints no token. |
+| `handoff.telegram` | `string \| unknown` | optional | The URL of each handoff target, with `{token}`, or a function `(ctx, target)` of the request that gives it, for example per brand. `handoff.start` and `link.start` share it. A function that gives nothing leaves the default. A target without a URL gives 400 `auth.handoff.target`, and mints no token. |
+| `handoff.web` | `string \| unknown` | optional | The URL of each handoff target, with `{token}`, or a function `(ctx, target)` of the request that gives it, for example per brand. `handoff.start` and `link.start` share it. A function that gives nothing leaves the default. A target without a URL gives 400 `auth.handoff.target`, and mints no token. |
+| `identities.many` | `array` | `[]` | The providers of which a user may hold several while `onePerProvider` is `true`, such as `device`. A link, a link start and a merge then pass, and a merge moves every identity of the provider. |
+| `identities.onePerProvider` | `boolean` | `true` | A user holds at most one identity of each provider. A second one gives 409 `auth.identity.provider`, and a link of two users that hold one provider gives `provider_conflict`. A link start of a provider that the user holds gives the 409 at once, before a code or a token goes out. An identity never moves to another user: `UserRepository.link` of an identity that another user holds gives 409 `auth.identity.taken`. |
 | `impersonation.absoluteMs` | `integer` | `28800000` | The expiry of an impersonation session. |
 | `impersonation.idleMs` | `integer` | `1800000` | The expiry of an impersonation session. |
 | `invites` | `boolean \| object` | `{}` | `false` turns the feature off. The invite call answers 404 `auth.invite.off`, and both reset routes answer 404 `auth.password-reset.off`. An object turns it on: `url` is the page of the link, with `{token}` (default `<origin>/invite?token={token}` and `<origin>/reset-password?token={token}`), and `passwordReset.perEmail` (default `3/15m`) limits reset requests per email address. |
@@ -75,9 +76,10 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | `linkTokens.ttl.pwa-claim` | `integer` | `604800000` | The life of each link token kind. |
 | `linkTokens.ttl.visitor-sign-in` | `integer` | `600000` | The life of each link token kind. |
 | `linkTokens.ttl.web-login` | `integer` | `600000` | The life of each link token kind. |
-| `mail.emailOtpTemplate` | `string` | optional | `mail` templates. The link template gets `url` and `minutes`, the code template `code` and `minutes`. Without one, a plain text message goes out. Auth ships `auth.magic-link` and `auth.email-otp` in `ts/mail/`, a module template folder of `mail`; a project file or an override row of the same id wins. |
+| `mail.emailCodeLinkTemplate` | `string` | optional | `mail` templates. The link template gets `url` and `minutes`, the code template `code` and `minutes`, and the template of a message with both `code`, `url` and `minutes`. Without one, a plain text message goes out. Auth ships `auth.magic-link`, `auth.email-otp` and `auth.email-code-link` in `ts/mail/`, a module template folder of `mail`; a project file or an override row of the same id wins. |
+| `mail.emailOtpTemplate` | `string` | optional | `mail` templates. The link template gets `url` and `minutes`, the code template `code` and `minutes`, and the template of a message with both `code`, `url` and `minutes`. Without one, a plain text message goes out. Auth ships `auth.magic-link`, `auth.email-otp` and `auth.email-code-link` in `ts/mail/`, a module template folder of `mail`; a project file or an override row of the same id wins. |
 | `mail.inviteTemplate` | `string` | optional | `mail` templates of the reset link (`url`, `minutes`) and the invite (`url`). Without one, a plain text message goes out. |
-| `mail.magicLinkTemplate` | `string` | optional | `mail` templates. The link template gets `url` and `minutes`, the code template `code` and `minutes`. Without one, a plain text message goes out. Auth ships `auth.magic-link` and `auth.email-otp` in `ts/mail/`, a module template folder of `mail`; a project file or an override row of the same id wins. |
+| `mail.magicLinkTemplate` | `string` | optional | `mail` templates. The link template gets `url` and `minutes`, the code template `code` and `minutes`, and the template of a message with both `code`, `url` and `minutes`. Without one, a plain text message goes out. Auth ships `auth.magic-link`, `auth.email-otp` and `auth.email-code-link` in `ts/mail/`, a module template folder of `mail`; a project file or an override row of the same id wins. |
 | `mail.passwordResetTemplate` | `string` | optional | `mail` templates of the reset link (`url`, `minutes`) and the invite (`url`). Without one, a plain text message goes out. |
 | `mergeVerifiedEmail` | `boolean` | `true` | A new identity with a verified email joins the user with that email. `false` gives 409 `auth.email.taken`. |
 | `methods.default` | `string` | `"magic-link"` | The sign-in methods. A method is on when it is the default or is in `drivers`. A method that is off gives 404 `auth.method.off`. |
@@ -87,6 +89,7 @@ One account across devices: identities, visitors, devices, sessions with place, 
 | `redirects.afterSignIn` | `string` | `"/"` | The 303 targets of the link and OIDC routes. |
 | `redirects.secondFactor` | `string` | `"/?auth=totp"` | The 303 targets of the link and OIDC routes. |
 | `routes.disable` | `array` | `[]` | Spec 2.26.5: move the prefix, turn off route ids, replace handlers. |
+| `routes.options.<name>` | `object` | `{}` | The `admission`, `rateLimit`, `bodyLimit` and `timeout` of one route. See [Routes](#routes). |
 | `routes.prefix` | `string` | optional | Spec 2.26.5: move the prefix, turn off route ids, replace handlers. |
 | `routes.replace.<name>` | `unknown` | `{}` | Spec 2.26.5: move the prefix, turn off route ids, replace handlers. |
 | `secondFactor.default` | `string` | `"totp"` | The `SecondFactorDriver` of a sign-in and a step-up. A project adds one with `app.get(AUTH_SECOND_FACTORS).extend(name, factory)`. |

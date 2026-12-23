@@ -9,10 +9,10 @@
     "notify.route",
     "partners.builder.run",
     "partners.deliver",
+    "partners.deliveries.retention",
     "queue.outbox_relay",
     "queue.retention",
     "referrals.sweep",
-    "renderer.render",
     "webhooks.deliver"
   ]
 }

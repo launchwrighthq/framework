@@ -8,8 +8,8 @@ sources:
   - modules/http/ts/src/services/context.mts
   - modules/http/ts/src/testing/index.mts
 synced:
-  commit: d7c8172a3
-  hash: sha256:02693bfdf48c0d292386c1f494f782b0acb3122c955b1d4bb42284e50b183ad7
+  commit: e1eef5e35
+  hash: sha256:099190396148ed4bc03f570b92d055001eeba0826668ab6e0c5121b7e14e92b2
 ---
 
 # Validation
@@ -18,6 +18,7 @@ synced:
 - [Declaring Input](#declaring-input)
   - [Where Input Comes From](#where-input-comes-from)
   - [Defaults and Text Values](#defaults-and-text-values)
+  - [Files](#files)
 - [Validation Errors](#validation-errors)
 - [Rules Across Fields](#rules-across-fields)
 - [Checking the Output](#checking-the-output)
@@ -79,8 +80,10 @@ that reads the last would act on two inputs. The message names the key and holds
 ### Defaults and Text Values {#defaults-and-text-values}
 
 A query value and a path parameter are text. The endpoint parses a number or a boolean field from
-that text before it checks the schema, so `?page=2` gives the number 2. A field of the body keeps
-its JSON type. The list endpoint of the `podcasts` API uses a default for the page:
+that text before it checks the schema, so `?page=2` gives the number 2. A number is a plain
+decimal: digits, with an optional `-` before them and an optional fraction after them. `?page=1e3`,
+`?page=0x10` and `?page=+5` answer 400 `api.input.invalid`. A field of the body keeps its JSON type.
+The list endpoint of the `podcasts` API uses a default for the page:
 
 ```ts
 export const listEpisodes = endpoint({
@@ -99,6 +102,29 @@ export const listEpisodes = endpoint({
 
 `GET /v1/episodes?page=2&published=true` gives `{ page: 2, published: true }`. `GET /v1/episodes`
 gives `{ page: 1 }`.
+
+### Files {#files}
+
+`upload: 'binary'` takes one file as the whole body, and `upload: 'multipart'` takes a form with
+files. The schema then parses the query and the path values only, and the handler reads the file from
+`ctx.req`. The OpenAPI document and the typed clients know the file:
+
+```ts
+export const putCover = endpoint({
+  summary: 'Replace the cover of an episode',
+  input: z.object({ id: z.string() }),
+  permission: 'episodes.write',
+  upload: 'binary',
+  async handle({ input, ctx }) {
+    return ctx.get(COVERS).put(input.id, ctx.req.body);
+  },
+});
+```
+
+Mount it on `POST`, `PUT` or `PATCH`. The route option `bodyLimit` sets the largest file. An upload
+is no MCP tool, and the module stores no `Idempotency-Key` for it. With `csrf: 'origin'`, an upload
+must name its origin with `Origin` or `Sec-Fetch-Site: same-origin`, else it gets 403
+`http.csrf.origin`.
 
 ## Validation Errors {#validation-errors}
 

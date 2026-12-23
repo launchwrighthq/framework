@@ -68,7 +68,7 @@ export { FORWARD_AUTH_SPEC_VERSION, type ForwardAuthDriver, type ForwardRequest 
 export { HmacForwardAuth, hmacForwardConfig } from './drivers/forward-auth/hmac.mts';
 export { FAKE_ACTOR_HEADER, FakeForwardAuth } from './drivers/forward-auth/fake.mts';
 export { type ClientHeader, CLIENT_HEADER, parseClientHeader, RELEASE_HEADER, withRelease } from './services/release.mts';
-export { type CsrfOptions, type CsrfOriginOptions, csrf, csrfOrigin } from './services/csrf.mts';
+export { type CsrfOptions, type CsrfOriginCheck, type CsrfOriginOptions, csrf, csrfOrigin } from './services/csrf.mts';
 export { type LambdaHandler, type WorkersHandler, entries } from './services/entries.mts';
 export { type BodyLimitRefusal, bodyLimit, parseSize, timeout } from './services/limits.mts';
 export {
@@ -102,20 +102,23 @@ export {
   type ForwardOptions,
   type GroupOg,
   type GroupOptions,
+  type VersionOptions,
   type Method,
   type ModuleRouteTable,
   type PageMeta,
   type RouteBuilder,
   type RouteConfig,
   type RouteEntry,
+  type RouteLimits,
   type RouteOptions,
   type RouteSettings,
   type RouteTable,
   applyRouteConfig,
   moduleRoutes,
+  routeLimitsConfig,
   routes,
 } from './services/routes.mts';
-export { type LookupFn, type SafeFetch, type SafeFetchDeps, type SafeFetchInit, createSafeFetch, SAFE_FETCH_DEFAULTS, safeFetch } from './services/safe-fetch.mts';
+export { type LookupFn, type SafeFetch, type SafeFetchDeps, type SafeFetchInit, type PublicUrlOptions, checkPublicUrl, createSafeFetch, SAFE_FETCH_DEFAULTS, safeFetch } from './services/safe-fetch.mts';
 export {
   type CounterSink,
   counterMetrics,

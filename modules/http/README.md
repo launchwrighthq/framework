@@ -24,13 +24,15 @@ when a handler fails. It omits request parameters, query strings and exception m
 |---|---|
 | `routes(fn)` | Builds the route table of a project. The table is data. |
 | `RouteBuilder`: `group`, `api`, `page`, `pages`, `get`, `post`, `put`, `patch`, `delete` | Adds groups and routes. A nested group inherits the options of its parent. |
-| `moduleRoutes(module, fn)`, `applyRouteConfig(table, { prefix, disable, replace })` | The routes of a module. The project moves the prefix, turns off a route or replaces its handler by route id. |
+| `moduleRoutes(module, fn)`, `applyRouteConfig(table, { prefix, disable, replace, options })` | The routes of a module. The project moves the prefix, turns off a route, replaces its handler or sets its limits by route id. |
+| `routeLimitsConfig`, `RouteLimits` | The zod schema of one entry of `options`: `admission`, `rateLimit`, `bodyLimit` and `timeout`. A module puts it in its config section. |
 | `middleware(fn)` | Declares a middleware `(ctx, next) => Promise<Response>`. |
 | `buildHonoApp(app, tables)` | Builds the Hono app. Each request gets its own container scope with `REQUEST` bound. The scope is disposed after the response. |
 | `entries.node`, `cluster`, `workers`, `fastly`, `lambda`, `bunny` | The entry of each runtime. `node` drains through the app lifecycle. |
 | `readSizing`, `Admission`, `defaultAdmissionClasses` | Container sizing from cgroup and the admission classes. |
 | `createHttpClient`, `HTTP_CLIENT` | The shared HTTP client with retry, backoff and a total deadline. |
 | `safeFetch(url, init)`, `createSafeFetch(deps)` | A `fetch` that refuses private addresses. |
+| `checkPublicUrl(url, opts?)` | The address check of `safeFetch` without a request. |
 | `rateLimit('60/min')`, `MemoryRateStore`, `RateStore`, `isRateSpec` | A fixed window limiter. |
 | `cors`, `csrf`, `clientIp`, `bodyLimit`, `timeout` | Middleware factories. |
 | `staticFiles({ dir, prefix, immutable, revalidate, maxAge, exclude, fallback })` | Serves the files of a build folder for GET and HEAD. A file under `assets/` gets `public, max-age=31536000, immutable`, a file under a folder of `revalidate` (default `['~partytown/']`) gets `no-cache`, another file `max-age=300`. With `fallback: { file, except }`, a request that accepts `text/html` and that no route answers gets `index.html` with `Cache-Control: no-store`. A path that a route owns, a forward route too, keeps its answer, and a path under `except` (default `['/api']`) keeps its 404. `fallback.headers` is a `DocumentHeaders` function `(html) => Record<string, string>`: its headers go on each answer that sends the document and on no file answer, and `Content-Type`, `Content-Length` and `Cache-Control: no-store` stay. The function runs again only when the change time or the size of the document changes. A file answer streams from one open handle in 64 KiB reads, and its `Content-Length` comes from `fstat` of that handle. No `Range` request is served: a range request gets the whole file. |
@@ -77,7 +79,9 @@ gives text. Any other value gives JSON. A thrown `HttpError` gives its status. A
 `rateLimit`, `cache`, `csrf`, `bodyLimit`, `bodyLimitAfterMiddleware`, `timeout` and `admission`, and can add middleware. The route option `body: 'raw'` leaves the request
 body unread: `input` holds the query and the path values, `body` is undefined, and the handler reads
 `ctx.req`, also when the body is bad JSON. `r.api({ version: 'v1' })` puts its routes
-under `/v1` and gives each route `version`. The `api` module adds the 410, `Deprecation` and `Sunset`
+under `/v1` and gives each route `version`. With `path: false` the routes carry the version and
+the path has no version segment. A handler object can hold `body: 'raw'` in place of the route
+option. The `api` module adds the 410, `Deprecation` and `Sunset`
 rules of spec 2.15.
 
 `cors` on a group sets the CORS rules of its routes (`CorsOptions`, or `false` for none). They
@@ -254,8 +258,13 @@ skips both. Three keys of a rule change its answers:
 | Mode | Check |
 |---|---|
 | `true` | The double-submit cookie: an unsafe request with cookies sends `x-csrf-token` equal to the `__Host-lw_csrf` cookie, else 403 `http.csrf.invalid`. |
-| `'origin'` | For clients that send no CSRF header. A write gets 403 `http.csrf.origin` when its `Origin` is not the request host (`ctx.host`) or an allowed origin, or when `Sec-Fetch-Site` is `cross-site`. A write with a body that is not JSON gets 415 `http.csrf.media_type`. |
+| `'origin'` | For clients that send no CSRF header. A write gets 403 `http.csrf.origin` when its `Origin` is not the request host (`ctx.host`) or an allowed origin, or when `Sec-Fetch-Site` is `cross-site`. A write with a body that is not JSON gets 415 `http.csrf.media_type`, except on an upload route. |
 | `false` | No check. |
+
+An upload route has a handler with `body: 'raw'` and `upload`, as an `api` endpoint with `upload`. A
+form on another site can send a file with no preflight, so with `'origin'` an upload must name its
+origin: an allowed `Origin`, or `Sec-Fetch-Site: same-origin`. Without both, it gets 403
+`http.csrf.origin`.
 
 Config `http.csrfOrigin` and the group option `csrfOrigin` (`CsrfOriginOptions`) set the origin
 check. A key of the group replaces the same key of config, and an inner group replaces the group.
@@ -314,6 +323,14 @@ Errors: `http.fetch.blocked`, `http.fetch.dns`, `http.fetch.redirects`, `http.fe
 `http.fetch.timeout`, `http.fetch.too_large`, `http.fetch.invalid`. The Python `safe_fetch` has
 the same ranges and the keywords `ports`, `max_bytes`, `timeout_ms` and `connect_timeout_ms`.
 Unset, its `connect_timeout_ms` leaves the connect bounded by `timeout_ms` only.
+
+`checkPublicUrl(url, { ports?, timeoutMs?, lookup?, isBlocked? })` applies the same scheme,
+credential, port and address rules and sends no request. Use it when a user saves a URL. It gives
+the `URL`, or throws `http.fetch.blocked`, `http.fetch.dns` or `http.fetch.timeout`. A text that is no
+URL is `http.fetch.blocked` too. `ports: 'any'`
+turns the port rule off. DNS can change after the check, so the later request still goes through
+`safeFetch`. Python: `await check_public_url(url)` with the keywords `ports`, `timeout_ms`, `lookup` and
+`is_blocked`. It gives no value.
 
 ## Rate limits
 

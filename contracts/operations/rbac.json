@@ -146,6 +146,10 @@
       "ts": "roleUnassigned",
       "reason": "ts-event"
     },
+    "roleUpdated": {
+      "ts": "roleUpdated",
+      "reason": "ts-event"
+    },
     "SyncRbacReader": {
       "py": "SyncRbacReader",
       "reason": "py-sync"

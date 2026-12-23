@@ -75,12 +75,13 @@ const policyObject = z
      * take. A value outside the clamps is clamped. By default config may only tighten the policy:
      * `maxLimit` is `limit` and `minWindow` is `window`. `limit` may be a function of the subject
      * that gives the key, so one policy and one bucket serve subjects with different limits.
+     * With `minLimit: 0`, a value of 0 closes the policy: each take is refused before the store.
      */
     dynamic: z
       .strictObject({
         limit: z.union([z.string().min(1), z.custom<LimitKeyFn>((v) => typeof v === 'function', 'must be a config key or a function')]).optional(),
         window: z.string().min(1).optional(),
-        minLimit: z.number().int().positive().default(1),
+        minLimit: z.number().int().nonnegative().default(1),
         maxLimit: z.number().int().positive().optional(),
         minWindow: windowSchema.optional(),
         maxWindow: windowSchema.optional(),

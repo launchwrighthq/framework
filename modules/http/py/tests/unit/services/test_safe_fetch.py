@@ -6,7 +6,13 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
-from launchwright.http import IpAddress, is_blocked_address, parse_ip, safe_fetch
+from launchwright.http import (
+    IpAddress,
+    check_public_url,
+    is_blocked_address,
+    parse_ip,
+    safe_fetch,
+)
 from launchwright.http.services.safe_fetch import (
     DEFAULT_MAX_BYTES,
     DEFAULT_PORTS,
@@ -398,3 +404,43 @@ async def test_refuses_a_connect_timeout_that_is_not_positive() -> None:
         with pytest.raises(LaunchwrightError) as e:
             await safe_fetch("http://public.test/", lookup=LOOKUP, connect_timeout_ms=bad)
         assert e.value.code == "http.fetch.invalid"
+
+async def _check_code(url: str, **opts: Any) -> str:
+    lookup, _calls = fake_lookup(
+        {"public.test": ["93.184.216.34"], "mixed.test": ["93.184.216.34", "192.168.1.10"]}
+    )
+    try:
+        await check_public_url(url, lookup=lookup, **opts)
+    except LaunchwrightError as error:
+        return error.code
+    return "ok"
+
+
+def test_check_public_url_has_the_rules_of_safe_fetch() -> None:
+    cases = {
+        "https://public.test/a?b=1": "ok",
+        "https://mixed.test/": "http.fetch.blocked",
+        "http://127.0.0.1/": "http.fetch.blocked",
+        "ftp://public.test/": "http.fetch.blocked",
+        "https://user:pw@public.test/": "http.fetch.blocked",
+        "https://public.test:8443/": "http.fetch.blocked",
+        "https://unknown.test/": "http.fetch.dns",
+        "http://[::1": "http.fetch.blocked",
+        "https://public.test:port/": "http.fetch.blocked",
+    }
+    assert {url: asyncio.run(_check_code(url)) for url in cases} == cases
+
+
+async def test_check_public_url_takes_the_ports_of_the_caller() -> None:
+    assert await _check_code("https://public.test:8443/", ports=[8443]) == "ok"
+    assert await _check_code("https://public.test:9/", ports="any") == "ok"
+
+
+async def test_check_public_url_ends_a_slow_lookup_at_the_deadline() -> None:
+    async def slow(_host: str) -> list[str]:
+        await asyncio.Event().wait()
+        return []
+
+    with pytest.raises(LaunchwrightError) as e:
+        await check_public_url("https://slow.test/", lookup=slow, timeout_ms=5)
+    assert e.value.code == "http.fetch.timeout"

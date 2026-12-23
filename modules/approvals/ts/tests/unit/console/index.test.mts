@@ -1,5 +1,6 @@
 // The console endpoints of `approvals` (`approvalsConsole`), through the test console.
 import { AUDIT } from '@launchwrighthq/audit';
+import { DB } from '@launchwrighthq/db';
 import { bootConsoleTest, type ConsoleTest, json, OWNER_USER, T1, T2 } from '@launchwrighthq/console/testing';
 import type { Me } from '@launchwrighthq/console';
 import { provider } from '@launchwrighthq/kernel';
@@ -7,7 +8,7 @@ import { type Actor, PERMISSIONS } from '@launchwrighthq/rbac';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type ApprovalKindView, type ApprovalPageView, approvalsConsole, type ApprovalView } from '../../../src/console/index.mts';
 import { APPROVALS, approvalsProvider, AUDIT_ENTITY, requests } from '../../../src/index.mts';
-import { broadcastPermissions, control, effects, sendBroadcast } from '../../support/kinds.mts';
+import { broadcastPermissions, control, effects, payOut, sendBroadcast } from '../../support/kinds.mts';
 
 let t: ConsoleTest;
 beforeEach(() => {
@@ -159,5 +160,54 @@ describe('approvals extension', () => {
     const res = await t.call(REVIEWER, `/v1/console/approvals/${req.id}/review`, json('POST', { decision: 'maybe' }));
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ error: { code: 'api.input.invalid' } });
+  });
+});
+
+describe('a kind with a detail and an input', () => {
+  const paying = provider({ name: 'paying', requires: ['approvals', 'broadcasts'], register: (app) => app.get(APPROVALS).register(payOut) });
+
+  async function filed(): Promise<string> {
+    t = await bootConsoleTest({ providers: [approvalsProvider, broadcasts, paying], tables: [requests, effects], extensions: [approvalsConsole] });
+    await t.grant(READER, ['console.enter', 'approvals.read']);
+    await t.grant(REVIEWER, ['console.enter', 'approvals.read', 'approvals.review', 'broadcasts.approve']);
+    return (await t.app.get(APPROVALS).request(payOut, { amount: 500 }, actor(PLAIN))).id;
+  }
+
+  it('gives the detail of the kind to an operator who may review it, and to no other reader', async () => {
+    const id = await filed();
+    const read = async (user: string) => (await (await t.call(user, `/v1/console/approvals/${id}`)).json()) as ApprovalView;
+    expect((await read(REVIEWER)).detail).toEqual({ amount: 500, state: 'pending' });
+    expect((await read(READER)).detail).toBeNull();
+  });
+
+  it('gives a null detail for a stored request of a kind that no module registers', async () => {
+    await filed();
+    const [row] = await t.app.get(DB).insert(requests).values({ tenantId: T1, kind: 'gone.kind', payload: {}, requestedBy: PLAIN }).returning();
+    const res = await t.call(REVIEWER, `/v1/console/approvals/${row?.id}`);
+    expect([res.status, ((await res.json()) as ApprovalView).detail]).toEqual([200, null]);
+  });
+
+  it('gives the request without its detail when the kind cannot load it, so a reviewer can still reject it', async () => {
+    await filed();
+    const [row] = await t.app.get(DB).insert(requests).values({ tenantId: T1, kind: payOut.kind, payload: { sum: 'of an older schema' }, requestedBy: PLAIN }).returning();
+    const res = await t.call(REVIEWER, `/v1/console/approvals/${row?.id}`);
+    expect([res.status, await res.json()]).toMatchObject([200, { id: row?.id, detail: null, detailFailed: true }]);
+    const done = await t.call(REVIEWER, `/v1/console/approvals/${row?.id}/review`, json('POST', { decision: 'reject', reviewedBy: null }));
+    expect(done.status).toBe(200);
+  });
+
+  it('answers 409 to a rejection that names another reviewer than the stored one', async () => {
+    const id = await filed();
+    const res = await t.call(REVIEWER, `/v1/console/approvals/${id}/review`, json('POST', { decision: 'reject', reviewedBy: 'u-9' }));
+    expect([res.status, await res.json()]).toMatchObject([409, { error: { code: 'approvals.transition.conflict' } }]);
+  });
+
+  it('passes the input of the reviewer to apply and answers 400 for an input the kind refuses', async () => {
+    const id = await filed();
+    const path = `/v1/console/approvals/${id}/review`;
+    const refused = await t.call(REVIEWER, path, json('POST', { decision: 'approve' }));
+    expect([refused.status, await refused.json()]).toMatchObject([400, { error: { code: 'approvals.input.invalid' } }]);
+    expect((await t.call(REVIEWER, path, json('POST', { decision: 'approve', input: { txHash: '0xabc' } }))).status).toBe(200);
+    expect((await t.app.get(DB).select().from(effects)).map((r) => r.note)).toEqual(['paid 500 in 0xabc']);
   });
 });

@@ -11,6 +11,7 @@ import {
   catalogTranslator,
   createAuthClient,
   errorText,
+  otherMethods,
   placeDigits,
   qrMatrix,
   qrSvg,
@@ -210,5 +211,13 @@ describe('the QR code', () => {
     const svg = qrSvg(uri);
     expect(svg.viewBox).toBe(`0 0 ${m.size + 8} ${m.size + 8}`);
     expect(svg.path.startsWith('M4 4h1v1h-1z')).toBe(true);
+  });
+});
+
+describe('otherMethods', () => {
+  it('leaves out a method that has no redirect to start', () => {
+    const options = { default: 'magic-link', methods: ['magic-link', 'google', 'telegram-oidc', 'apple'], redirects: { afterSignIn: '/', secondFactor: '/' } };
+    expect(otherMethods(options)).toEqual(['google', 'telegram-oidc']);
+    expect(otherMethods({ ...options, idTokenOnly: ['google', 'apple'] })).toEqual(['telegram-oidc']);
   });
 });

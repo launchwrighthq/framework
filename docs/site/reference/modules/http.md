@@ -21,13 +21,15 @@ Route groups, middleware, the Hono app with a request scope, runtime entries, sa
 |---|---|
 | `routes(fn)` | Builds the route table of a project. The table is data. |
 | `RouteBuilder`: `group`, `api`, `page`, `pages`, `get`, `post`, `put`, `patch`, `delete` | Adds groups and routes. A nested group inherits the options of its parent. |
-| `moduleRoutes(module, fn)`, `applyRouteConfig(table, { prefix, disable, replace })` | The routes of a module. The project moves the prefix, turns off a route or replaces its handler by route id. |
+| `moduleRoutes(module, fn)`, `applyRouteConfig(table, { prefix, disable, replace, options })` | The routes of a module. The project moves the prefix, turns off a route, replaces its handler or sets its limits by route id. |
+| `routeLimitsConfig`, `RouteLimits` | The zod schema of one entry of `options`: `admission`, `rateLimit`, `bodyLimit` and `timeout`. A module puts it in its config section. |
 | `middleware(fn)` | Declares a middleware `(ctx, next) => Promise<Response>`. |
 | `buildHonoApp(app, tables)` | Builds the Hono app. Each request gets its own container scope with `REQUEST` bound. The scope is disposed after the response. |
 | `entries.node`, `cluster`, `workers`, `fastly`, `lambda`, `bunny` | The entry of each runtime. `node` drains through the app lifecycle. |
 | `readSizing`, `Admission`, `defaultAdmissionClasses` | Container sizing from cgroup and the admission classes. |
 | `createHttpClient`, `HTTP_CLIENT` | The shared HTTP client with retry, backoff and a total deadline. |
 | `safeFetch(url, init)`, `createSafeFetch(deps)` | A `fetch` that refuses private addresses. |
+| `checkPublicUrl(url, opts?)` | The address check of `safeFetch` without a request. |
 | `rateLimit('60/min')`, `MemoryRateStore`, `RateStore`, `isRateSpec` | A fixed window limiter. |
 | `cors`, `csrf`, `clientIp`, `bodyLimit`, `timeout` | Middleware factories. |
 | `staticFiles({ dir, prefix, immutable, revalidate, maxAge, exclude, fallback })` | Serves the files of a build folder for GET and HEAD. A file under `assets/` gets `public, max-age=31536000, immutable`, a file under a folder of `revalidate` (default `['~partytown/']`) gets `no-cache`, another file `max-age=300`. With `fallback: { file, except }`, a request that accepts `text/html` and that no route answers gets `index.html` with `Cache-Control: no-store`. A path that a route owns, a forward route too, keeps its answer, and a path under `except` (default `['/api']`) keeps its 404. `fallback.headers` is a `DocumentHeaders` function `(html) => Record<string, string>`: its headers go on each answer that sends the document and on no file answer, and `Content-Type`, `Content-Length` and `Cache-Control: no-store` stay. The function runs again only when the change time or the size of the document changes. A file answer streams from one open handle in 64 KiB reads, and its `Content-Length` comes from `fstat` of that handle. No `Range` request is served: a range request gets the whole file. |

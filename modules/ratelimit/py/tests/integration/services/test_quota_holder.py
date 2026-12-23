@@ -8,6 +8,7 @@ from launchwright.db import create_engine
 from launchwright.kernel import EventBus
 from launchwright.ratelimit import (
     QuotaHeld,
+    QuotaHolder,
     QuotaRefused,
     Quotas,
     QuotaTables,
@@ -15,7 +16,12 @@ from launchwright.ratelimit import (
     create_quota_tables_sql,
     quota_holder,
 )
-from launchwright.ratelimit.services.events import QUOTA_COMMITTED, QUOTA_RELEASED, QUOTA_RESERVED
+from launchwright.ratelimit.services.events import (
+    QUOTA_COMMITTED,
+    QUOTA_REFUNDED,
+    QUOTA_RELEASED,
+    QUOTA_RESERVED,
+)
 from launchwright.testing import FakeClock
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -101,6 +107,20 @@ async def test_emits_one_event_per_reserve_commit_and_release_that_moves_a_hold(
         ),
         ("ratelimit.quota_committed", {"reservationId": taken.id}),
     ]
+
+
+async def test_refunds_a_committed_reservation_once_with_one_event(engine: AsyncEngine) -> None:
+    seen: list[object] = []
+    bus = EventBus()
+    bus.on(QUOTA_REFUNDED, seen.append)
+    holder = QuotaHolder(engine, quotas(), events=bus)
+    held = await holder.reserve([ITEM], "effect:1")
+    assert isinstance(held, QuotaHeld)
+    await holder.commit(held.id)
+    assert await holder.refund(held.id)
+    assert not await holder.refund(held.id)
+    assert await state(engine) == (0, 0, ["committed"])
+    assert seen == [{"reservationId": held.id, "cost": 1}]
 
 
 async def test_returns_each_committed_change_when_an_event_handler_fails(

@@ -354,7 +354,8 @@ After the reader has an app user, a launch captures nothing.
 The bot request kind keeps its request open after the approval: the approval runs `apply` and
 records the reviewer, and the request stays `pending` until the lease activates. A second review
 gets 409 `approvals.held.conflict`. The `activated` hook of the lease closes the request in the
-lease transaction. The operator sheet offers no Reject on an approved bot.
+lease transaction. The operator sheet offers no Reject on an approved bot, and a rejection through the
+queue gets 409 `partners.bot.moved`.
 
 The guest route `POST /v1/partners/bot-launch` of `partnerBotLaunchRoutes()` (subpath `telegram`)
 checks the Ed25519 signature of the Telegram `initData` for the bot id, so it needs no bot token. It

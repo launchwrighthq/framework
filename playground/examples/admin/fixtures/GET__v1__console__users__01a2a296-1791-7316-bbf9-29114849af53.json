@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2a296-1791-7316-bbf9-29114849af53",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2a296-1791-7316-bbf9-29114849af53",
+    "email": "sofia.ward@example.com",
+    "displayName": "Sofia Ward",
+    "locale": "en",
+    "status": "blocked",
+    "createdAt": "2026-11-30T04:07:55.267Z",
+    "identities": [],
+    "sessions": {
+      "live": 0,
+      "lastSeenAt": null
+    }
+  }
+}

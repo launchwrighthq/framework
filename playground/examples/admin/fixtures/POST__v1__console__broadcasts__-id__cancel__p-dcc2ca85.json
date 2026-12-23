@@ -4,7 +4,7 @@
   "query": "",
   "status": 200,
   "body": {
-    "id": "01a29bbd-3cda-7565-a4ac-c75bd1406340",
+    "id": "01a2a298-b61a-7612-92a1-837a99ec189f",
     "name": "Holiday hours",
     "state": "cancelled",
     "channels": [
@@ -23,12 +23,12 @@
     },
     "abtest": null,
     "groupWords": null,
-    "sendAt": "2026-12-25T03:13:19.580Z",
+    "sendAt": "2026-12-26T11:10:46.932Z",
     "startedAt": null,
     "pausedAt": null,
-    "finishedAt": "2026-12-22T03:14:25.557Z",
+    "finishedAt": "2026-12-23T11:12:49.952Z",
     "recipientCount": 0,
     "queuedCount": 0,
-    "createdAt": "2026-12-22T03:13:19.578Z"
+    "createdAt": "2026-12-23T11:10:46.928Z"
   }
 }

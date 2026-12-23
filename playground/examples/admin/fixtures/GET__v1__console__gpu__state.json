@@ -7,13 +7,13 @@
     "environments": [
       {
         "name": "local",
-        "at": "2026-12-22T03:11:27.290Z"
+        "at": "2026-12-23T11:07:57.554Z"
       }
     ],
     "state": {
       "version": 1,
       "environment": "local",
-      "at": "2026-12-22T03:11:27.290Z",
+      "at": "2026-12-23T11:07:57.554Z",
       "intervalSeconds": 86400,
       "currency": [
         "USD"
@@ -251,7 +251,7 @@
           "cut": "want 3 is above max 2",
           "reason": "hold",
           "text": "group livestream is on hold",
-          "since": "2026-12-22T03:11:27.290Z",
+          "since": "2026-12-23T11:07:57.554Z",
           "error": null
         }
       ],
@@ -297,7 +297,7 @@
           "priceMinor": 220,
           "currency": "USD",
           "spentMinor": 807,
-          "createdAt": "2026-12-21T23:31:27.290Z",
+          "createdAt": "2026-12-23T07:27:57.554Z",
           "stopAt": null,
           "purpose": null,
           "waitsForImage": false
@@ -316,7 +316,7 @@
           "priceMinor": 40,
           "currency": "USD",
           "spentMinor": 67,
-          "createdAt": "2026-12-22T01:31:27.290Z",
+          "createdAt": "2026-12-23T09:27:57.554Z",
           "stopAt": null,
           "purpose": null,
           "waitsForImage": false
@@ -335,7 +335,7 @@
           "priceMinor": 40,
           "currency": "USD",
           "spentMinor": 27,
-          "createdAt": "2026-12-22T02:31:27.290Z",
+          "createdAt": "2026-12-23T10:27:57.554Z",
           "stopAt": null,
           "purpose": null,
           "waitsForImage": false
@@ -1605,22 +1605,22 @@
       {
         "key": "gpu.group.livestream.mode",
         "scope": "environment",
-        "updatedBy": "01a29bbb-812d-7131-ad5b-4f8da39b3f82",
-        "updatedAt": "2026-12-22T03:11:27.285Z",
+        "updatedBy": "01a2a296-12eb-70cb-afcc-5e538bedce48",
+        "updatedAt": "2026-12-23T11:07:57.538Z",
         "reason": "No livestream is planned this week"
       },
       {
         "key": "gpu.limit.daily",
         "scope": "environment",
-        "updatedBy": "01a29bbb-812d-7131-ad5b-4f8da39b3f82",
-        "updatedAt": "2026-12-22T03:11:27.271Z",
+        "updatedBy": "01a2a296-12eb-70cb-afcc-5e538bedce48",
+        "updatedAt": "2026-12-23T11:07:57.487Z",
         "reason": "Lower spend until the end of the month"
       },
       {
         "key": "gpu.pool.chat.idle_seconds",
         "scope": "environment",
-        "updatedBy": "01a29bbb-812d-7131-ad5b-4f8da39b3f82",
-        "updatedAt": "2026-12-22T03:11:27.279Z",
+        "updatedBy": "01a2a296-12eb-70cb-afcc-5e538bedce48",
+        "updatedAt": "2026-12-23T11:07:57.518Z",
         "reason": "Short chats leave the machines idle"
       }
     ],

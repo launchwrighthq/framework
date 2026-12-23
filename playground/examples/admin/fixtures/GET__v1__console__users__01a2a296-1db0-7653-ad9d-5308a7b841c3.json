@@ -1,0 +1,19 @@
+{
+  "method": "GET",
+  "path": "/v1/console/users/01a2a296-1db0-7653-ad9d-5308a7b841c3",
+  "query": "",
+  "status": 200,
+  "body": {
+    "id": "01a2a296-1db0-7653-ad9d-5308a7b841c3",
+    "email": "daniel.kelly@example.com",
+    "displayName": "Daniel Kelly",
+    "locale": "ru",
+    "status": "active",
+    "createdAt": "2026-12-18T09:07:56.836Z",
+    "identities": [],
+    "sessions": {
+      "live": 1,
+      "lastSeenAt": "2026-12-18T09:07:56.841Z"
+    }
+  }
+}

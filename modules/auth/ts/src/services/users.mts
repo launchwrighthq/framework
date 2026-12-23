@@ -7,6 +7,7 @@ import type { VerifiedIdentity } from '../drivers/method/contract.mts';
 import { identities, users } from '../schema/index.mts';
 import { normalEmail } from './crypto.mts';
 import { authError } from './errors.mts';
+import { holdsOne } from './provider-rule.mts';
 
 export type User = typeof users.$inferSelect;
 export type Identity = typeof identities.$inferSelect;
@@ -38,6 +39,10 @@ const TELEGRAM_ID = /^[1-9][0-9]{0,19}$/;
 
 const IDENTITY_TAKEN = 'auth.identity.taken';
 
+function providerHeld(provider: string): HttpError {
+  return authError(409, 'auth.identity.provider', `The account has another ${provider} identity already`);
+}
+
 function identityTaken(cause?: unknown): HttpError {
   return authError(409, IDENTITY_TAKEN, 'Another account has this identity', cause === undefined ? undefined : { cause });
 }
@@ -49,6 +54,8 @@ export class UserRepository {
     protected readonly clock: Clock = systemClock,
     /** `auth.identities.onePerProvider`: a user holds at most one identity of each provider. */
     protected readonly onePerProvider = true,
+    /** `auth.identities.many`: the providers that `onePerProvider` leaves out. */
+    protected readonly many: readonly string[] = [],
   ) {}
 
   find(tenantId: string, id: string): Promise<User | undefined> {
@@ -75,16 +82,16 @@ export class UserRepository {
   }
 
   /**
-   * Removes the identity of `provider` from a user. The last sign-in identity stays: 409
+   * Removes the identities of `provider` from a user, or only the one with `opts.id`. The last sign-in identity stays: 409
    * `auth.identity.last`. An unknown provider gives 404 `auth.identity.unknown`. Gives the row.
    */
-  async unlink(tenantId: string, userId: string, provider: string, opts: WriteOptions = {}): Promise<Identity> {
-    if (opts.tx) return withTx(this, opts.tx).unlink(tenantId, userId, provider);
+  async unlink(tenantId: string, userId: string, provider: string, opts: WriteOptions & { id?: string | undefined } = {}): Promise<Identity> {
+    if (opts.tx) return withTx(this, opts.tx).unlink(tenantId, userId, provider, { id: opts.id });
     const held = await this.identitiesOf(tenantId, userId);
-    const gone = held.filter((i) => i.provider === provider);
+    const gone = held.filter((i) => i.provider === provider && (opts.id === undefined || i.id === opts.id));
     if (gone.length === 0) throw authError(404, 'auth.identity.unknown', `The account has no ${provider} identity`);
     if (held.length === gone.length) throw authError(409, 'auth.identity.last', 'The last sign-in method of an account cannot be removed');
-    await scopedQuery(this.db, identities, tenantScope(tenantId)).delete(and(eq(identities.userId, userId), eq(identities.provider, provider)));
+    await scopedQuery(this.db, identities, tenantScope(tenantId)).delete(and(eq(identities.userId, userId), inArray(identities.id, gone.map((i) => i.id))));
     return gone[0] as Identity;
   }
 
@@ -155,13 +162,27 @@ export class UserRepository {
     if (held !== undefined && held.userId !== userId) throw identityTaken();
   }
 
+  /**
+   * With `onePerProvider`, 409 `auth.identity.provider` when the user holds an identity of the
+   * provider. A link start checks with it, before a code or a token goes out.
+   */
+  async assertProviderFree(tenantId: string, userId: string, provider: string): Promise<void> {
+    if (!this.holdsOne(provider)) return;
+    const held = await scopedQuery(this.db, identities, tenantScope(tenantId)).first(and(eq(identities.userId, userId), eq(identities.provider, provider)));
+    if (held !== undefined) throw providerHeld(provider);
+  }
+
+  private holdsOne(provider: string): boolean {
+    return holdsOne({ onePerProvider: this.onePerProvider, many: this.many }, provider);
+  }
+
   /** With `onePerProvider`, 409 `auth.identity.provider` when the user holds another identity of the provider. */
   private async assertOnePerProvider(tenantId: string, userId: string, identity: Pick<VerifiedIdentity, 'provider' | 'subject'>): Promise<void> {
-    if (!this.onePerProvider) return;
+    if (!this.holdsOne(identity.provider)) return;
     const other = await scopedQuery(this.db, identities, tenantScope(tenantId)).first(
       and(eq(identities.userId, userId), eq(identities.provider, identity.provider), ne(identities.subject, identity.subject)),
     );
-    if (other !== undefined) throw authError(409, 'auth.identity.provider', `The account has another ${identity.provider} identity already`);
+    if (other !== undefined) throw providerHeld(identity.provider);
   }
 
   /**
@@ -231,7 +252,7 @@ export class UserRepository {
     }
     if (!opts.signUp) throw authError(403, 'auth.signup.closed', 'Sign-up is closed');
     const user = await this.db.transaction(async (tx) => {
-      const repo = new UserRepository(tx, this.clock, this.onePerProvider);
+      const repo = new UserRepository(tx, this.clock, this.onePerProvider, this.many);
       const created = await repo
         .create(tenantId, {
           email: email ?? null,

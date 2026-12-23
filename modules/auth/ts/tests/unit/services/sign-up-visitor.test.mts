@@ -4,7 +4,7 @@
 import { DB } from '@launchwrighthq/db';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
-import { USER_CREATED_HOOKS, VISITORS, visitors } from '../../../src/index.mts';
+import { type HandoffUrlResolver, USER_CREATED_HOOKS, VISITORS, visitors } from '../../../src/index.mts';
 import { startParamToken } from '../../../src/services/sign-up-visitor.mts';
 import { signInitData } from '../../../src/testing/index.mts';
 import { closeApps, Jar, lastLinkToken, TENANT, type TestApp, testApp } from '../../support/app.mts';
@@ -19,11 +19,12 @@ interface Probe {
   seen: Array<string | null>;
 }
 
-async function probe(): Promise<Probe> {
+async function probe(telegram: string | HandoffUrlResolver = 'https://t.me/test_bot/app?startapp=link_{token}', link = false): Promise<Probe> {
   const t = await testApp({
     auth: {
-      methods: { default: 'magic-link', drivers: { 'magic-link': {}, 'email-otp': {}, 'telegram-initdata': { botToken: BOT_TOKEN } } },
-      handoff: { telegram: 'https://t.me/test_bot/app?startapp=link_{token}' },
+      ...(link ? { baseUrl: 'https://app.example.com' } : {}),
+      methods: { default: 'magic-link', drivers: { 'magic-link': {}, 'email-otp': { link }, 'telegram-initdata': { botToken: BOT_TOKEN } } },
+      handoff: { telegram },
     },
   });
   const seen: Array<string | null> = [];
@@ -64,6 +65,14 @@ describe('the visitor of an email sign-up', () => {
     await asked.jar.post(t, '/auth/magic-link', { email: 'ada@example.com' });
     const opened = await browser(t);
     await opened.jar.openLink(t, lastLinkToken(t));
+    expect(seen).toEqual([asked.visitorId]);
+  });
+
+  it('is the visitor that asked for the code when another browser opens the link of the same mail', async () => {
+    const { t, seen } = await probe(undefined, true);
+    const asked = await browser(t, 'r_first');
+    await asked.jar.post(t, '/auth/otp', { email: 'ada@example.com' });
+    await (await browser(t)).jar.openLink(t, lastLinkToken(t));
     expect(seen).toEqual([asked.visitorId]);
   });
 
@@ -115,6 +124,14 @@ describe('the visitor of a Mini App sign-up', () => {
     const start = await continueInTelegram(t, web.jar);
     const res = await mini.jar.post(t, '/auth/telegram/initdata', { initData: initData(start) });
     expect([res.status, seen]).toEqual([200, [web.visitorId]]);
+  });
+
+  it('is the visitor of the token when auth.handoff.telegram is a function of the request', async () => {
+    const { t, seen } = await probe(async () => 'https://t.me/brand_bot/app?startapp=brand_{token}');
+    const web = await browser(t, 'r_web');
+    const start = await continueInTelegram(t, web.jar);
+    await new Jar().post(t, '/auth/telegram/initdata', { initData: initData(start) });
+    expect([start.startsWith('brand_'), seen]).toEqual([true, [web.visitorId]]);
   });
 
   it('is the visitor of the Mini App for a token that is not live', async () => {

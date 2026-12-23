@@ -72,6 +72,37 @@ describe('RetentionService', () => {
     expect(cutoffs).toEqual([new Date(NOW - 365 * DAY)]);
   });
 
+  it('reads the days of a function on each run and in policies()', async () => {
+    await seed(db, 3, 40);
+    await seed(db, 2, 20);
+    let days = 30;
+    const r = service();
+    expect(r.policy({ name: 'logins', table: events, column: 'createdAt', days: () => days })).toEqual({ name: 'logins', days: 30, kind: 'table' });
+    expect((await r.run()).policies[0]?.deleted).toBe(3);
+    days = 10;
+    expect(r.policies()).toEqual([{ name: 'logins', days: 10, kind: 'table' }]);
+    expect((await r.run()).policies[0]).toEqual({ name: 'logins', cutoff: new Date(NOW - 10 * DAY), deleted: 2 });
+  });
+
+  it('fails only the policy whose function gives bad days, and deletes nothing for it', async () => {
+    await seed(db, 3, 40);
+    let days = 30;
+    const cutoffs: Date[] = [];
+    const r = service();
+    r.policy({ table: events, column: 'createdAt', days: () => days });
+    r.policy({ name: 'exports', days: () => 7, prune: async (cutoff) => (cutoffs.push(cutoff), 1) });
+    days = 0;
+    await expect(r.run()).rejects.toMatchObject({ code: 'abuse.retention.failed', cause: { code: 'abuse.retention.days' }, context: { policies: ['abusetest_events'], done: ['exports'] } });
+    expect(await left(db)).toBe(3);
+    expect(cutoffs).toEqual([new Date(NOW - 7 * DAY)]);
+  });
+
+  it('lets the days of config win over a function', () => {
+    const r = service({ days: { logins: 7 } });
+    r.policy({ name: 'logins', table: events, column: 'createdAt', days: () => 90 });
+    expect(r.policies()).toEqual([{ name: 'logins', days: 7, kind: 'table' }]);
+  });
+
   it('refuses a duplicate name, an unknown column and bad days', () => {
     const r = service({ days: { odd: 0 } });
     r.policy({ table: events, column: 'createdAt', days: 30 });

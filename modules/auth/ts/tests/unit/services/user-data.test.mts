@@ -14,6 +14,7 @@ import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { authCommand } from '../../../src/commands/auth.command.mts';
 import {
+  ACCOUNT_MERGER,
   AUTH_USER_DATA_HOOKS,
   auditUserDataHook,
   authTables,
@@ -27,6 +28,8 @@ import {
   UserDataService,
   USERS,
   users,
+  VISITORS,
+  visitors,
 } from '../../../src/index.mts';
 import { TENANT, type TestApp, testApp } from '../../support/app.mts';
 
@@ -129,6 +132,130 @@ describe('UserDataService', () => {
     expect(out.tables.notes_notes?.map((r) => r.body)).toEqual([PEOPLE.ann.note]);
     expect((out.modules.audit as Array<{ actorId: string }>).map((r) => r.actorId)).toEqual([ids.ann]);
     expect(JSON.stringify(out)).not.toContain(PEOPLE.bob.email);
+  });
+
+  it('deletes the user and its soft-delete rows at once with hard, and keeps the other user whole', async () => {
+    const report = await service().eraseUser(ids.ann, { hard: true });
+    expect(report.deleted).toEqual({ auth_users: 1, notes_notes: 1 });
+    expect(await t.app.get(USERS).find(TENANT, ids.ann)).toBeUndefined();
+    expect((await db.select().from(withDeleted(notes))).map((r) => r.userId)).toEqual([ids.bob]);
+    expect((await db.select().from(auditLog)).map((r) => r.actorId).sort()).toEqual([erasedActor(ids.ann), ids.bob].sort());
+    const text = await everything();
+    for (const value of Object.values(PEOPLE.ann)) expect(text).not.toContain(value);
+    for (const value of Object.values(PEOPLE.bob)) expect(text).toContain(value);
+    await expect(service().eraseUser(ids.ann, { hard: true })).rejects.toMatchObject({ code: 'auth.user.missing' });
+  });
+
+  it('deletes at once a user that an earlier erasure kept for the grace period', async () => {
+    await service().eraseUser(ids.ann);
+    expect((await service().eraseUser(ids.ann, { hard: true })).deleted).toEqual({ auth_users: 1, notes_notes: 1 });
+  });
+
+  describe('of a user that other accounts were merged into', () => {
+    const OLD = { email: 'ann.old@example.com', displayName: 'Ann Maiden-Name', timezone: 'Pacific/Auckland' };
+    const OLDER = { email: 'ann.older@example.com', displayName: 'Annie Nickname', timezone: 'Asia/Tokyo' };
+    const NAMES = [OLD.displayName, OLD.timezone, OLDER.displayName, OLDER.timezone, '203.0.113.7', '203.0.113.8'];
+    let merged: string[];
+
+    // The older account goes into the old one, and that one into ann, so one tombstone points at another.
+    beforeEach(async () => {
+      const merger = t.app.get(ACCOUNT_MERGER);
+      const old = (await t.app.get(USERS).create(TENANT, { email: OLD.email, displayName: OLD.displayName })).id;
+      const older = (await t.app.get(USERS).create(TENANT, { email: OLDER.email, displayName: OLDER.displayName })).id;
+      merged = [old, older];
+      await db.update(users).set({ timezone: OLD.timezone }).where(eq(users.id, old));
+      await db.update(users).set({ timezone: OLDER.timezone }).where(eq(users.id, older));
+      await db.insert(events).values({ tenantId: TENANT, at: clock.date(), kind: 'sign-in', userId: old, place: { ip: '203.0.113.7' } });
+      await db.insert(auditLog).values({ tenantId: TENANT, actorId: older, action: 'notes.create', entity: 'notes', entityId: older, ip: '203.0.113.8' });
+      await merger.merge({ tenantId: TENANT, from: older, into: old, origin: 'console', actor: 'system' });
+      await merger.merge({ tenantId: TENANT, from: old, into: ids.ann, origin: 'console', actor: 'system' });
+    });
+
+    async function traces(): Promise<string> {
+      return `${await everything()}${JSON.stringify(await db.select().from(events))}`;
+    }
+
+    it('wipes the merged accounts too, and the purge deletes them', async () => {
+      await service().eraseUser(ids.ann);
+      const text = await traces();
+      for (const value of NAMES) expect(text).not.toContain(value);
+      expect(text).toContain(PEOPLE.bob.name);
+      await clock.advance((GRACE_DAYS + 1) * DAY);
+      expect((await service().purge()).users).toBe(3);
+      expect((await db.select().from(users)).map((u) => u.id)).toEqual([ids.bob]);
+    });
+
+    it('deletes them at once with hard', async () => {
+      const report = await service().eraseUser(ids.ann, { hard: true });
+      expect(report.deleted?.auth_users).toBe(3);
+      const text = await traces();
+      for (const value of NAMES) expect(text).not.toContain(value);
+      expect((await db.select().from(users)).map((u) => u.id)).toEqual([ids.bob]);
+    });
+
+    it('keeps them merged after a restore, and exports their rows', async () => {
+      const exported = (await service().exportUser(ids.ann)).tables.auth_users?.map((r) => r.display_name).sort();
+      expect(exported).toEqual([PEOPLE.ann.name, OLD.displayName, OLDER.displayName].sort());
+      await service().eraseUser(ids.ann);
+      await service().restoreUser(ids.ann);
+      const rows = await db.select().from(users);
+      expect(rows.filter((u) => merged.includes(u.id)).map((u) => u.status)).toEqual(['merged', 'merged']);
+      expect(rows.find((u) => u.id === ids.ann)?.status).toBe('active');
+    });
+  });
+
+  describe('of a user with a visitor', () => {
+    beforeEach(async () => {
+      const store = t.app.get(VISITORS);
+      const row = await store.touch(TENANT, 'v'.repeat(43), { landing: '/ann-only', channel: 'ads' });
+      await store.attach(TENANT, row.id, ids.ann);
+      const now = clock.date();
+      const device = { tenantId: TENANT, visitorId: row.id, firstSeenAt: now, lastSeenAt: now };
+      await db.insert(devices).values([
+        { ...device, userId: ids.ann, deviceKey: 'shared-key-ann' },
+        { ...device, userId: ids.bob, deviceKey: 'shared-key-bob' },
+      ]);
+    });
+
+    it('leaves no visitor that the next person on the browser could take, with hard', async () => {
+      expect((await service().eraseUser(ids.ann, { hard: true })).deleted).toMatchObject({ auth_visitors: 1 });
+      expect(await db.select().from(visitors)).toEqual([]);
+      expect((await db.select().from(devices)).map((d) => [d.userId, d.visitorId])).toEqual([[ids.bob, null]]);
+    });
+
+    it('deletes the visitor at the purge of a soft erasure', async () => {
+      await service().eraseUser(ids.ann);
+      await clock.advance((GRACE_DAYS + 1) * DAY);
+      await service().purge();
+      expect(await db.select().from(visitors)).toEqual([]);
+      expect((await db.select().from(devices)).map((d) => d.userId)).toEqual([ids.bob]);
+    });
+  });
+
+  it('runs the hooks before the delete and keeps every row when a hook fails', async () => {
+    const seen: string[] = [];
+    t.app.get(AUTH_USER_DATA_HOOKS).register({
+      module: 'orders',
+      order: 95,
+      async erase({ tx, userId }) {
+        seen.push(...(await tx.select({ id: users.id }).from(users).where(eq(users.id, userId))).map((u) => u.id));
+        throw new Error('orders are locked');
+      },
+    });
+    await expect(service().eraseUser(ids.ann, { hard: true })).rejects.toThrow('orders are locked');
+    expect(seen).toEqual([ids.ann]);
+    expect(await t.app.get(USERS).find(TENANT, ids.ann)).toMatchObject({ status: 'active', email: PEOPLE.ann.email });
+    expect(await db.select().from(notes)).toHaveLength(2);
+  });
+
+  it('deletes the rows of a soft-delete table before the rows that they reference', async () => {
+    const albums = table('a_shop', 'albums', { id: col.id(), userId: col.text() }, { softDelete: true });
+    const songs = table('b_shop', 'songs', { id: col.id(), userId: col.text(), albumId: col.ref(() => albums.id) }, { softDelete: true });
+    await createTables(db, [albums, songs]);
+    const [album] = await db.insert(albums).values({ userId: ids.ann }).returning();
+    await db.insert(songs).values({ userId: ids.ann, albumId: album?.id ?? '' });
+    const shop = new UserDataService({ db, hooks: t.app.get(AUTH_USER_DATA_HOOKS), clock, graceDays: GRACE_DAYS, tables: () => [...authTables, auditLog, albums, songs] });
+    expect((await shop.eraseUser(ids.ann, { hard: true })).deleted).toEqual({ a_shop_albums: 1, auth_users: 1, b_shop_songs: 1 });
   });
 
   it('refuses a user id that has no user', async () => {

@@ -10,7 +10,7 @@ import { exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
 export interface Emulator {
   fetch: typeof fetch;
   /** Signs an ID token with the current key. */
-  sign(claims: Record<string, unknown>, opts?: { kid?: string; iatOffsetSeconds?: number }): Promise<string>;
+  sign(claims: Record<string, unknown>, opts?: { kid?: string; iatOffsetSeconds?: number; issuer?: string; audience?: string }): Promise<string>;
   /** Registers an authorization code that gives an ID token with `claims` plus the nonce of the authorize URL. */
   authorize(redirect: string, claims: Record<string, unknown>): string;
   /** Replaces the signing key, as a provider does in a rotation. */
@@ -43,8 +43,8 @@ export async function emulateOidc(opts: { issuer: string; clientId: string; toke
       const now = Math.floor(Date.now() / 1000) + (o.iatOffsetSeconds ?? 0);
       return new SignJWT(claims)
         .setProtectedHeader({ alg, kid: o.kid ?? kid })
-        .setIssuer(opts.issuer)
-        .setAudience(opts.clientId)
+        .setIssuer(o.issuer ?? opts.issuer)
+        .setAudience(o.audience ?? opts.clientId)
         .setIssuedAt(now)
         .setExpirationTime(now + 600)
         .sign(key.privateKey);

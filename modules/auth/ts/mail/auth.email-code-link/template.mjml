@@ -1,0 +1,5 @@
+<mj-text>{{ t.intro }}</mj-text>
+<mj-text font-size="28px" font-weight="700">{{ v.code }}</mj-text>
+<mj-text>{{ t.link }}</mj-text>
+<mj-button href="{{ v.url }}">{{ t.button }}</mj-button>
+<mj-text>{{ t.expiry }}</mj-text>

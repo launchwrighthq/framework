@@ -120,6 +120,11 @@ export interface RatePolicies {
   take(name: string, subject: RateSubject, opts?: { cost?: number }): Promise<RateTake>;
   /** The state of the bucket of `subject`, without a take. */
   peek(name: string, subject: RateSubject): Promise<RateTake>;
+  /**
+   * Gives a passed take back, for a call that a later limit refused. Gives true when the store gave
+   * it back. Without it, the take stays.
+   */
+  refund?(take: RateTake): Promise<boolean>;
   /** The route middleware of a policy. Throws for an unknown name. */
   route(name: string): RatePolicyRoute;
   /**

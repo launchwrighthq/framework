@@ -47,7 +47,12 @@ from launchwright.http.services.rate_register import (
     check_rate_register,
     rate_register,
 )
-from launchwright.http.services.safe_fetch import LookupFn, default_lookup, safe_fetch
+from launchwright.http.services.safe_fetch import (
+    LookupFn,
+    check_public_url,
+    default_lookup,
+    safe_fetch,
+)
 from launchwright.http.services.trace import (
     REQUEST_ID_HEADER,
     TRACEPARENT_HEADER,
@@ -106,6 +111,7 @@ __all__ = [
     "RequestScopeMiddleware",
     "TraceMiddleware",
     "TraceSettings",
+    "check_public_url",
     "check_rate_register",
     "client_ip",
     "create_app",

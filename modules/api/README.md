@@ -18,7 +18,7 @@ The module is TS only. Python reads API keys later through the `auth` module.
 
 | Part | Exports |
 |---|---|
-| Endpoint | `endpoint`, `isEndpoint`, `ApiError`, `Endpoint`, `EndpointDef`, `EndpointExample`, `EndpointErrorDoc`, `z` |
+| Endpoint | `endpoint`, `isEndpoint`, `ApiError`, `Endpoint`, `EndpointDef`, `EndpointExample`, `EndpointErrorDoc`, `EndpointRate`, `RateCharge`, `UploadKind`, `z` |
 | Errors | `errorResponse`, `mappedErrors`, `wireCode`, `bodyShape`, `errorFields`, `errorsMapped` |
 | Scopes | `scopeLeaf`, `scopesAllow`, `validScope` |
 | Catalogue | `buildCatalogue`, `Catalogue`, `CatalogueEntry` |
@@ -26,8 +26,8 @@ The module is TS only. Python reads API keys later through the `auth` module.
 | Versions | `versionGate`, `deprecationHeaders` |
 | Keys | `ApiKeyService`, `KeyService`, `KeyFormat`, `apiKeyGuard`, `keyEndpoints`, `suspended`, token `API_KEYS` |
 | Bearer limit | `checkBadBearer`, `countBadBearer` |
-| Idempotency | `IdempotencyStore`, `withIdempotency`, `IdempotencyLength`, `IDEMPOTENCY_LENGTH`, `idempotencyKeySchema`, token `IDEMPOTENCY` |
-| MCP | `McpServer`, `McpServerOptions`, `McpPrompt`, `McpHost`, `toolOf`, `mcpEntries`, `mcpResources`, `McpResource`, `McpInstructions`, `MCP_PROTOCOL_VERSIONS`, tokens `MCP_RESOURCES`, `MCP_HOSTS` |
+| Idempotency | `IdempotencyStore`, `withIdempotency`, `IdempotencyOptions`, `IdempotencyLength`, `IDEMPOTENCY_LENGTH`, `idempotencyKeySchema`, token `IDEMPOTENCY` |
+| MCP | `McpServer`, `McpServerOptions`, `McpPrompt`, `McpHost`, `toolOf`, `mcpEntries`, `mcpResources`, `McpResource`, `mcpPrompts`, `McpInstructions`, `MCP_PROTOCOL_VERSIONS`, tokens `MCP_RESOURCES`, `MCP_PROMPTS`, `MCP_HOSTS` |
 | OAuth | `OAuthService`, `OAuthError`, `ApproveOptions`, `validRedirect`, `isMetadataClientId`, `OAuthIssuer`, `registerHandlerOf`, `tokenHandlerOf`, token `OAUTH` |
 | Events | `keyCreated`, `keyRevoked`, `keyRotated`, `clientRegistered`, `grantCreated`, `grantRevoked` (`contracts/events/api.json`). The services emit each one after the change commits. No payload holds a key, a token or a hash. |
 | Import | `renderImport`, `sampleOf`, `pascal`, `apiCommand` |
@@ -40,13 +40,13 @@ The module is TS only. Python reads API keys later through the `auth` module.
 
 ## Endpoints
 
-`endpoint({ title?, summary, description?, tags?, input?, output?, permission, authorize?, rateLimit?, audit?, mcp?, deprecated?, status?, idempotency?, examples?, errors?, meta?, gate?, handle })`
+`endpoint({ title?, summary, description?, tags?, input?, output?, permission, authorize?, rateLimit?, audit?, mcp?, deprecated?, status?, idempotency?, upload?, examples?, errors?, meta?, gate?, handle })`
 gives `{ ...meta, handle }`. The route table keeps this object, so the catalogue reads the metadata.
 `handle({ input, ctx })` gets the parsed input and the `RequestContext` of `http`.
 
 A call runs these steps in this order. An MCP tool call runs the same steps.
 
-1. The per-caller bucket of config `api.rateLimit`, then the bucket of the endpoint `rateLimit`.
+1. The per-caller bucket of config `api.rateLimit`, then each bucket of the endpoint `rateLimit`.
    Over the limit: 429 `api.rate.limited` with `Retry-After`.
 2. The permission. No actor: 401 `api.auth.required`. A key or token whose scopes do not have the
    leaf (or an alias of it, `api.scopes.aliases`): 403 `api.scope.missing`. A leaf that the user
@@ -60,7 +60,9 @@ A call runs these steps in this order. An MCP tool call runs the same steps.
    for example an account that waits for approval. It runs before the input parse, so a refused
    caller learns nothing about the input rules.
 4. The input. The zod schema parses the query, the body and the path parameters. Number and boolean
-   fields of the query and the path are parsed from text. A bad input gives 400
+   fields of the query and the path are parsed from text. A number is a plain decimal:
+   `^-?[0-9]+(\.[0-9]+)?$`, for example `2`, `-3` or `0.5`. A text such as `1e3`, `0x10`, `+5`,
+   `.5` or one with a space stays a text, so the schema refuses it. A bad input gives 400
    `{ "error": { "code": "api.input.invalid", "message", "fields": { "<path>": ["..."] } } }`.
 5. The handler. `audit: true` wraps it with `withAudit` of the `audit` module. The default action is
    the permission (else the route id). The default entity is the action without its last part. The
@@ -91,6 +93,34 @@ stores and replays nothing for an `Idempotency-Key` header, and its MCP tool has
 key outside it gives 400 `api.idempotency.key`, on HTTP and on MCP. The MCP argument and the
 OpenAPI header carry the length. A bound outside 1 to 255 throws `api.endpoint.idempotency` when
 the endpoint is declared.
+
+`idempotency: { keepRefusals: true }` makes a refusal of the handler the answer of the key. See
+"Idempotency keys".
+
+### Uploads
+
+`upload: 'binary'` takes one file as the whole body, and `upload: 'multipart'` takes a form with
+files. The server parses no body: `input` holds the query and the path values, and the handler
+reads `ctx.req` (`ctx.req.body` or `await ctx.req.formData()`).
+
+```ts
+export const putPhoto = endpoint({
+  summary: 'Replace the photo of a note',
+  input: z.object({ id: z.string() }),
+  permission: 'notes.write',
+  upload: 'binary',
+  handle: ({ input, ctx }) => ctx.get(PHOTOS).put(input.id, ctx.req.body),
+});
+```
+
+- Only `POST`, `PUT` and `PATCH` take an upload. Another method throws `api.catalogue.upload`.
+- `mcp` or a key option of `idempotency` next to `upload` throws `api.endpoint.upload`. The module
+  keeps no `Idempotency-Key` of an upload, because its hash does not cover the file.
+- The route option `bodyLimit` sets the largest file.
+- With `csrf: 'origin'`, an upload needs an allowed `Origin` or `Sec-Fetch-Site: same-origin`, else 403
+  `http.csrf.origin`.
+- The OpenAPI body is `application/octet-stream` or `multipart/form-data`. The clients take the
+  file as the first argument.
 
 ### Error codes and body shapes
 
@@ -124,6 +154,17 @@ policy of the `ratelimit` module. The `ratelimit` provider binds `RATE_POLICIES`
 - Over the limit: 429 `api.rate.limited` with `Retry-After` and the `X-RateLimit-*` headers.
 - A name that is not a rate and that no policy has gives 500 with code `api.rate.policy`.
 
+The endpoint `rateLimit` also takes a list. An entry is a rate, a policy name or `{ policy, cost }`:
+
+```ts
+rateLimit: ['notes.write', { policy: 'tenant.write', cost: 5 }],
+```
+
+The call charges the entries in order. The first entry over its limit refuses the call, and the
+policies before it get their takes back. An inline rate and the per-caller bucket stay charged. When a
+refund fails, the log gets the warning `api.rate.refund_failed`. `cost` is a positive integer and belongs to a policy. Another cost,
+or a cost on an inline rate, throws `api.endpoint.rate` when the endpoint is declared.
+
 ## Catalogue, docs and llms.txt
 
 `buildCatalogue(tables)` collects each route whose handler is an `endpoint()`. An entry has `id`,
@@ -132,7 +173,9 @@ else the route id, else the method and the path in `[a-z0-9_]`, for example
 `post_v1_notes_id_publish`. Two entries with one tool name throw `api.catalogue.duplicate`.
 
 `apiRoutes(app, catalogue)` gives the module routes. Config `api.routes` moves the prefix, turns off
-a route or replaces its handler by id.
+a route or replaces its handler by id. `api.routes.options` sets the `admission`, `rateLimit`,
+`bodyLimit` and `timeout` of a route by id, for example `{ mcp: { admission: 'bulk', bodyLimit: '2mb' } }`.
+Another key, such as `auth`, fails boot. An unknown id throws `http.route.unknown`.
 
 | Id | Route | Answer |
 |---|---|---|
@@ -157,10 +200,19 @@ In OpenAPI, the path parameters are `in: path`. The other input fields are query
 `GET` and `DELETE`, and the JSON body for `POST`, `PUT` and `PATCH`. An unsafe method also lists the
 `Idempotency-Key` header. Each operation carries `x-permission`, and `x-mcp-tool` for a tool.
 
+The access of an operation comes from the endpoint and from its route. `x-permission` is the
+`permission` of the endpoint, else the `permission` of the route. An operation with a permission or
+with a route `auth` lists the 401 and 403 answers. The Markdown page names the same access.
+
 ## Versions (spec 2.15)
 
 `r.api({ version: 'v1' })` of `http` gives each route its version. Config `api.versions` sets the
 state of a version. A version without an entry is active.
+
+`r.api({ version: 'v1', path: false })` leaves the version out of the path: `/notes` in place of
+`/v1/notes`. The routes still carry `version`, so the catalogue, the clients and the states below
+work as for any version. The `replacement` of such a version adds the segment of the next one:
+`/api/notes` points at `/api/v2/notes`.
 
 - `retired`: each route of the version gives 410 `api.version.retired`. With `replacement`, the
   response has `Link: </v2/same/path>; rel="successor-version"` and the body has `replacement`. A
@@ -313,8 +365,16 @@ method, the path and the input, and the response. A row lives `api.idempotency.t
 - The same key with the same request gives the stored response with `Idempotent-Replayed: true`.
 - The same key with another request gives 422 `api.idempotency.mismatch`.
 - The same key while the first request runs gives 409 `api.idempotency.running`.
-- A failed call frees the key, so the client can retry with it.
+- A refusal (4xx) frees the key, so the client can retry with it. With
+  `idempotency: { keepRefusals: true }`, a 4xx `HttpError` of the handler completes the key: a
+  repeat gives the same status and body with `Idempotent-Replayed: true`, and the handler does not
+  run again. The other headers of the refusal are not stored. A 408, 425 or 429, a `Response`, and a
+  refusal before the handler (rate, permission, gate, input) still free the key.
+- A server fault (5xx) can come after a write, so the key stays taken. A repeat gives the same status
+  and code with `Idempotent-Replayed: true`. The client reads the state, then uses a new key.
 - A key that is not 1 to 255 visible ASCII characters gives 400 `api.idempotency.key`.
+- A call without a user counts by client address in the tenant of the request (`requestTenant`), so
+  two tenant hosts never share a key.
 
 `IdempotencyStore.prune()` deletes expired rows of every tenant. An endpoint with
 `idempotency: false` leaves the header to its handler (see Endpoints).
@@ -324,7 +384,7 @@ method, the path and the input, and the response. A row lives `api.idempotency.t
 `POST /mcp` is JSON-RPC 2.0 over HTTP. It is stateless and answers JSON only, with no event stream.
 It takes one message or a batch of 1 to 100. A body of notifications only gives 202.
 
-- Methods: `initialize`, `ping`, `tools/list`, `tools/call`, and the resource methods below.
+- Methods: `initialize`, `ping`, `tools/list`, `tools/call`, and the resource and prompt methods below.
 - `initialize` gives `serverInfo` with `api.mcp.name`, `api.title` and the version: config
   `api.mcp.serverVersion`, else `version` of config section `stamp`. `api.mcp.instructions` is a
   text, or a function of the request context (`McpInstructions`) that each `initialize` calls, so
@@ -380,6 +440,24 @@ app.instance(MCP_RESOURCES, [
 ]);
 ```
 
+`visible(ctx)` on a resource hides it from a caller when it gives false. The lists leave it out,
+and `resources/read` answers as for an unknown URI. `capabilities.resources` stays.
+
+### Prompts
+
+Append `McpPrompt` objects (`{ name, title?, description?, arguments?, visible?(ctx), text(args,
+ctx) }`) to token `MCP_PROMPTS`. With one prompt or more, `initialize` adds `capabilities.prompts`,
+and `/mcp` answers `prompts/list` and `prompts/get`. A missing required argument gives error -32602.
+Without prompts, both methods give -32601. Two prompts with one name throw `api.mcp.prompt`.
+`visible(ctx)` hides a prompt as it hides a resource.
+
+```ts
+app.instance(MCP_PROMPTS, [
+  ...(app.has(MCP_PROMPTS) ? app.get(MCP_PROMPTS) : []),
+  { name: 'summary', arguments: [{ name: 'id', required: true }], text: ({ id }) => `Summarize note ${id}.` },
+]);
+```
+
 ### Servers of other hosts
 
 A module that runs a second MCP server on its own host, such as the host of a console kind, appends
@@ -389,9 +467,7 @@ whose `matches` is true, else to the server of the module.
 
 Such a server builds `new McpServer(ctx, entries, info, log, opts)`. `opts.filter(entry)` hides a
 tool as a tool that the caller may not call. `opts.resources` replaces `MCP_RESOURCES`.
-`opts.prompts` (`McpPrompt`: `{ name, title?, description?, arguments?, text(args, ctx) }`) adds
-`capabilities.prompts`, `prompts/list` and `prompts/get`. A missing required argument gives error
--32602. Without prompts, both methods give -32601.
+`opts.prompts` gives its prompts. Such a server does not read `MCP_PROMPTS`.
 
 `registerHandlerOf(issuer)` and `tokenHandlerOf(issuer)` give `POST /oauth/register` and
 `POST /oauth/token` for a second `OAuthService`: `issuer` is `{ service(ctx), scopes?(ctx),
@@ -512,7 +588,9 @@ fails with `api.import.operation`; a file that is not OpenAPI 3 fails with `api.
 the snapshot and `tables.py` stale, so the check fails until `lw contract` runs.
 
 The Python client: `ApiClient(base_url, headers=..., client=httpx.Client())`, then
-`client.v1.notes.list({"page": 2}, idempotency_key=None)`. A refusal raises `ApiClientError`.
+`client.v1.notes.list({"page": 2}, idempotency_key=None)`. A refusal raises `ApiClientError`. An
+upload takes the file first: `content` (bytes or an iterable of bytes) for `binary`, `files` (as
+httpx takes it) for `multipart`. It has no `idempotency_key`.
 
 The client has one object per version, one per resource and one function per endpoint:
 `api.v1.notes.list(input, { idempotencyKey })`. A route id with a dot names the function
@@ -520,6 +598,15 @@ The client has one object per version, one per resource and one function per end
 `notes.list`, `GET /notes/:id` is `notes.get`, `POST /notes` is
 `notes.create`, `POST /notes/:id/publish` is `notes.publish`. Two endpoints with one
 name throw `api.client.collision`. A refusal throws `ApiClientError` with `status` and `code`.
+
+Each endpoint is also an exported function, named after the version, the resource and the action:
+`v1NotesList({ baseUrl }, input, options)`. `createClient` calls these functions. A page that
+imports only the functions it needs lets the bundler drop the others.
+
+`CallOptions` has `idempotencyKey`, `signal`, `headers` and `keepalive`. `keepalive: true` lets the
+call finish after the page closes, and a browser then limits the body to 64 KiB. An upload takes the
+file first: `api.v1.photos.replace(blob, { id })`, with a `Blob` for `binary` and a `FormData` for
+`multipart`. Its options have no `idempotencyKey`, because the module keeps none for an upload.
 
 ## Config keys
 
@@ -560,6 +647,7 @@ Section `api`:
 | `oauth.nativeRedirects`, `oauth.metadataDocuments`, `oauth.storedRequests` | `false` | See OAuth options. |
 | `oauth.grants.enabled`, `oauth.grants.max` | `false`, none | See OAuth options. |
 | `routes.prefix`, `routes.disable`, `routes.replace` | none | Moves, turns off or replaces the module routes. |
+| `routes.options.<id>` | none | The `admission`, `rateLimit`, `bodyLimit` and `timeout` of one module route. |
 
 A bad key fails `app.boot()` with `BootError` that names the key, for example
 `api.versions.v1.status`. The provider requires `db`, `http`, `rbac` and `audit`.

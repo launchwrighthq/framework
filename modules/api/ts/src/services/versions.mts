@@ -4,11 +4,21 @@ import type { VersionConfig } from '../config.mts';
 
 const VERSION = /^[a-z0-9][a-z0-9.-]*$/;
 
-/** The address that replaces the request path: the same path in the replacement version, or the replacement URL. */
+/**
+ * The address that replaces the request path: the same path in the replacement version, or the
+ * replacement URL. A route without a version segment gets the segment at its place.
+ */
 export function replacementUrl(ctx: RequestContext, version: string, replacement: string): string {
   if (!VERSION.test(replacement)) return replacement;
   const marker = `/${version}`;
   const path = ctx.url.pathname;
+  const base = ctx.route?.versionBase;
+  if (base !== undefined) {
+    // `base` is a pattern such as `/orgs/:org`, so it marks a count of segments and not a length.
+    const parts = path.split('/');
+    const at = base.split('/').length;
+    return [...parts.slice(0, at), replacement, ...parts.slice(at)].join('/');
+  }
   const at = path.indexOf(`${marker}/`) >= 0 ? path.indexOf(`${marker}/`) : path.endsWith(marker) ? path.length - marker.length : -1;
   if (at < 0) return `/${replacement}`;
   return `${path.slice(0, at)}/${replacement}${path.slice(at + marker.length)}`;

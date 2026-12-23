@@ -72,6 +72,6 @@ export function typecheckInputs(root: string, dir: string): string[] {
     `${reference}/package.json`,
     `${reference}/tsconfig.json`,
   ]);
-  const globs = [`${dir}/**`, ...included(root, dir), ...others, 'tsconfig.base.json', 'pnpm-lock.yaml', 'tools/repo/projects.mts', 'tools/repo/typecheck.mts'];
+  const globs = [`${dir}/**`, ...included(root, dir), ...others, 'tsconfig.base.json', 'pnpm-lock.yaml', 'tools/repo/build-record.mts', 'tools/repo/projects.mts', 'tools/repo/typecheck.mts'];
   return [...new Set(globs)].filter((glob) => glob === `${dir}/**` || !glob.startsWith(`${dir}/`));
 }

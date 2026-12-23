@@ -1,7 +1,7 @@
 {
   "method": "GET",
   "path": "/v1/console/modals",
-  "query": "from=2026-12-15T03%3A13%3A46.948Z&to=2026-12-22T03%3A13%3A46.948Z",
+  "query": "from=2026-12-16T11%3A11%3A32.641Z&to=2026-12-23T11%3A11%3A32.641Z",
   "status": 200,
   "body": {
     "rows": [

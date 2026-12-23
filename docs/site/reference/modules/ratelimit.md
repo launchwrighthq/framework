@@ -24,7 +24,7 @@ Named rate limit policies (fixed window, sliding window, token bucket) on a Rate
 | http | `rateLimitPolicy(name, { subject? })`, `subjectOf(ctx)`, `rateHeaders(take)`; the provider binds `RATE_POLICIES` of `http` |
 | Stores | token `RATE_STORES` (`RateStoreManager`); `MemoryRateStoreDriver`, `RedisRateStoreDriver`, `DatabaseRateStoreDriver`, `CacheRateStoreDriver`, `FakeRateStoreDriver` |
 | Algorithms | `step`, `outcome`, `keepMs`, `slidingUsed`, `windowStart` (pure functions) |
-| Quotas | token `QUOTAS` (`Quotas`): `reserve`, `commit`, `release`, `sweep`, `usage`; `quotaHolder` (the `EffectQuota` hook of `queue`) |
+| Quotas | token `QUOTAS` (`Quotas`): `reserve`, `commit`, `release`, `refund`, `sweep`, `usage`; `quotaHolder` (the `EffectQuota` hook of `queue`) |
 | Table | `buckets` (`ratelimit_buckets`), `quotaWindows` (`ratelimit_quota_windows`), `quotaReservations` (`ratelimit_reservations`), `ratelimitTables`; also `@launchwrighthq/ratelimit/schema` |
 | Job | `ratelimit.sweep` (the sweeper of the `database` store and of the quota holds) |
 | Command | `lw ratelimit status` |

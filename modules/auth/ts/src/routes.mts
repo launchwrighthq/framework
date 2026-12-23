@@ -1,5 +1,5 @@
-// The routes of `auth`. The project moves the prefix, turns off routes
-// or replaces handlers by id through config `auth.routes`, and mounts `authRoutes(app)`.
+// The routes of `auth`. The project moves the prefix, and turns off, replaces or limits a route by
+// id, through config `auth.routes`. It mounts `authRoutes(app)`.
 import { applyRouteConfig, moduleRoutes, type ModuleRouteTable } from '@launchwrighthq/http';
 import { type App, CONFIG } from '@launchwrighthq/kernel';
 import type { AuthConfig } from './config.mts';
@@ -28,6 +28,7 @@ export const authRouteTable: ModuleRouteTable = moduleRoutes('auth', (r) => {
     g.post('/password/reset', security.requestPasswordReset, { id: 'password.reset.request' });
     g.post('/password/reset/confirm', security.confirmPasswordReset, { id: 'password.reset.confirm' });
     g.post('/telegram/initdata', h.telegramInitData, { id: 'telegram.initdata' });
+    g.post('/device', h.deviceSignIn, { id: 'device.sign-in' });
     g.get('/oidc/:method/start', h.oidcStart, { id: 'oidc.start' });
     g.get('/oidc/:method/callback', h.oidcCallback, { id: 'oidc.callback' });
     g.post('/oidc/:method/id-token', h.oidcIdToken, { id: 'oidc.id-token' });
@@ -94,6 +95,7 @@ export function authRoutes(app: App, opts: AuthRouteOptions = {}): ModuleRouteTa
   const { routes } = app.get(CONFIG).section<AuthConfig>('auth');
   const prefix = opts.prefix ?? routes.prefix;
   const table = applyRouteConfig(authRouteTable, {
+    options: routes.options,
     ...(prefix !== undefined ? { prefix } : {}),
     disable: opts.handoff === false ? [...routes.disable, ...HANDOFF_ROUTES] : routes.disable,
     replace: routes.replace,

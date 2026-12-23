@@ -43,4 +43,20 @@ export const openBot = defineApprovalKind({
   async apply(payload, ctx) {
     await scopedQuery(ctx.db, effects, tenantScope(ctx.tenantId)).insert({ note: `approved ${payload.bot}` });
   },
+  async reject(payload, ctx) {
+    await scopedQuery(ctx.db, effects, tenantScope(ctx.tenantId)).insert({ note: `rejected ${payload.bot}` });
+  },
+});
+
+/** A kind with a review detail and an input of the reviewer, as a payout takes its transaction hash. */
+export const payOut = defineApprovalKind({
+  kind: 'payouts.send',
+  schema: z.object({ amount: z.number().int() }),
+  permission: 'broadcasts.approve',
+  input: z.object({ txHash: z.string().min(1) }),
+  load: async (payload, ctx) => ({ amount: payload.amount, state: ctx.request.state }),
+  async apply(payload, ctx) {
+    const { txHash } = ctx.input as { txHash: string };
+    await scopedQuery(ctx.db, effects, tenantScope(ctx.tenantId)).insert({ note: `paid ${payload.amount} in ${txHash}` });
+  },
 });

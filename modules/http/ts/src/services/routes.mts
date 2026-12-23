@@ -1,4 +1,4 @@
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError, z } from '@launchwrighthq/kernel';
 import type { Handler } from './context.mts';
 import type { CorsOptions } from './cors.mts';
 import type { CsrfOriginOptions } from './csrf.mts';
@@ -136,6 +136,11 @@ export interface RouteSettings {
   readonly cache?: string;
   /** The API version of an `api()` group, for example `v1`. */
   readonly version?: string;
+  /**
+   * Set for an `api()` group with `path: false`: the path before the place where the version
+   * segment would stand, for example `/api` for `/api/notes`. Empty at the root.
+   */
+  readonly versionBase?: string;
   readonly csrf?: CsrfMode;
   /** The origin check options of the innermost group that sets `csrfOrigin`. */
   readonly csrfOrigin?: CsrfOriginOptions;
@@ -193,12 +198,22 @@ export interface ApiBuilder {
   delete: AddRoute;
 }
 
+/** The options of an API version group. */
+export interface VersionOptions extends GroupOptions {
+  version: string;
+  /**
+   * `false` leaves the version out of the path, for an API that had no version segment before. The
+   * routes still carry `version`, so the catalogue, the client and the version states work the same.
+   */
+  path?: false;
+}
+
 export interface RouteBuilder extends Omit<ApiBuilder, 'group'> {
   group(o: GroupOptions, fn: (g: RouteBuilder) => void): void;
   page(path: string, page: string, o?: RouteOptions): void;
   pages(list: PageMeta[]): void;
   /** An API group under `/<version>`. Its routes carry `version`. */
-  api(o: GroupOptions & { version: string }, fn: (a: ApiBuilder) => void): void;
+  api(o: VersionOptions, fn: (a: ApiBuilder) => void): void;
   /** A forward route group to an app process. */
   forward(o: ForwardOptions): void;
 }
@@ -245,9 +260,11 @@ function defined<T extends object>(o: T): { [K in keyof T]?: Exclude<T[K], undef
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
 }
 
-function mergeGroup(parent: Frame, o: GroupOptions, version?: string): Frame {
+function mergeGroup(parent: Frame, o: GroupOptions, api?: Pick<VersionOptions, 'version' | 'path'>): Frame {
   const prefix = checkPrefix(o.prefix ?? '');
-  const versionPrefix = version === undefined ? '' : `/${version}`;
+  const version = api?.version;
+  const inPath = version !== undefined && api?.path !== false;
+  const versionPrefix = inPath ? `/${version}` : '';
   const own = `${prefix}${versionPrefix}`;
   const s = parent.settings;
   return {
@@ -274,6 +291,7 @@ function mergeGroup(parent: Frame, o: GroupOptions, version?: string): Frame {
         og: o.og,
         csp: o.csp,
         version,
+        versionBase: version !== undefined && !inPath ? `${parent.prefix}${prefix}` : undefined,
       }),
       groups: o.name === undefined ? s.groups : [...s.groups, o.name],
       middleware: [...s.middleware, ...(o.middleware ?? [])],
@@ -332,7 +350,7 @@ function collect(fn: (r: RouteBuilder) => void, module?: string): RouteEntry[] {
       if (!/^[a-z0-9][a-z0-9.-]*$/.test(o.version)) {
         throw routeError(`API version "${o.version}" must match [a-z0-9][a-z0-9.-]*, for example v1`, { version: o.version });
       }
-      inner(builder(mergeGroup(frame, { locales: 'none', ...o }, o.version)));
+      inner(builder(mergeGroup(frame, { locales: 'none', ...o }, o)));
     },
     page: (path, page, o) =>
       add(frame, { kind: 'page', method: 'GET', path: joinPath(frame.prefix, path), page, ...(o?.id !== undefined ? { id: o.id } : {}) }, o),
@@ -384,8 +402,26 @@ export function moduleRoutes(module: string, fn: (r: RouteBuilder) => void): Mod
   return Object.freeze({ module, routes: Object.freeze(collect(fn, module)) });
 }
 
+/**
+ * The limits of one route in the project config of a module. A strict object, so config never sets
+ * the auth, the permission, the CSRF check or the middleware of a route.
+ */
+export const routeLimitsConfig = z.strictObject({
+  /** A class of `http.admission.classes`, or a built-in class such as `critical`. */
+  admission: z.string().min(1).optional(),
+  /** A rate such as `60/min`, or the name of a `ratelimit` policy. */
+  rateLimit: z.string().min(1).optional(),
+  /** The largest request body, in bytes or as `1mb`. */
+  bodyLimit: z.union([z.number().int().positive(), z.string().min(1)]).optional(),
+  /** The longest time for a response, in milliseconds. */
+  timeout: z.number().int().positive().optional(),
+});
+export type RouteLimits = z.infer<typeof routeLimitsConfig>;
+
 /** The project config of the routes of one module. */
 export interface RouteConfig {
+  /** The limits of a route, by route id. They replace the limits of the module. */
+  options?: Record<string, RouteLimits>;
   /** Replaces the prefix of each outermost group of the module. */
   prefix?: string;
   /** Route ids to remove. */
@@ -394,13 +430,18 @@ export interface RouteConfig {
   replace?: Record<string, Handler>;
 }
 
+/** `limits` without every other key, so the auth and the middleware of a route always stay. */
+function limitsOf({ admission, rateLimit, bodyLimit, timeout }: RouteLimits): Partial<RouteSettings> {
+  return defined({ admission, rateLimit, bodyLimit, timeout });
+}
+
 /**
  * Applies the project config to a module route table: move the prefix, turn off routes, replace
- * handlers. An id that the table does not have throws `http.route.unknown`.
+ * handlers, set limits. An id that the table does not have throws `http.route.unknown`.
  */
 export function applyRouteConfig(table: ModuleRouteTable, cfg: RouteConfig): ModuleRouteTable {
   const ids = new Set(table.routes.flatMap((r) => (r.id === undefined ? [] : [r.id])));
-  const unknown = [...(cfg.disable ?? []), ...Object.keys(cfg.replace ?? {})].filter((id) => !ids.has(id));
+  const unknown = [...(cfg.disable ?? []), ...Object.keys(cfg.replace ?? {}), ...Object.keys(cfg.options ?? {})].filter((id) => !ids.has(id));
   if (unknown.length > 0) {
     throw new LaunchwrightError(
       'http.route.unknown',
@@ -413,7 +454,8 @@ export function applyRouteConfig(table: ModuleRouteTable, cfg: RouteConfig): Mod
   const out = table.routes
     .filter((r) => r.id === undefined || !disabled.has(r.id))
     .map((r): RouteEntry => {
-      let next: RouteEntry = r;
+      const limits = r.id !== undefined && cfg.options !== undefined && Object.hasOwn(cfg.options, r.id) ? cfg.options[r.id] : undefined;
+      let next: RouteEntry = limits === undefined ? r : { ...r, ...limitsOf(limits) };
       const replacement = r.id !== undefined && cfg.replace !== undefined && Object.hasOwn(cfg.replace, r.id) ? cfg.replace[r.id] : undefined;
       if (replacement !== undefined) {
         if (r.kind !== 'handler') {
@@ -425,7 +467,12 @@ export function applyRouteConfig(table: ModuleRouteTable, cfg: RouteConfig): Mod
       }
       if (prefix !== undefined) {
         const rest = r.path.slice(r.basePrefix.length);
-        next = { ...next, path: joinPath(prefix, rest === '' ? '/' : rest), basePrefix: prefix };
+        next = {
+          ...next,
+          path: joinPath(prefix, rest === '' ? '/' : rest),
+          ...(r.versionBase !== undefined ? { versionBase: `${prefix}${r.versionBase.slice(r.basePrefix.length)}` } : {}),
+          basePrefix: prefix,
+        };
       }
       return next;
     });

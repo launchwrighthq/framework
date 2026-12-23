@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { HTTP_ERROR_BODY, HttpError, routes } from '@launchwrighthq/http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { apiConfig, buildCatalogue, endpoint, MCP_RESOURCES, type McpResource, mcpEntries, mcpResources, toolOf, z } from '../../../src/index.mts';
+import { apiConfig, buildCatalogue, endpoint, MCP_PROMPTS, MCP_RESOURCES, type McpPrompt, type McpResource, mcpEntries, mcpPrompts, mcpResources, toolOf, z } from '../../../src/index.mts';
 import { gate, gatedTable } from '../../support/gated-routes.mts';
 import { store } from '../../support/routes.mts';
 import { AUDIT, bearer, bootApi, EDITOR, json, READER, T1, type TestApi } from '../../support/api.mts';
@@ -214,6 +214,46 @@ describe('MCP resources', () => {
   it('refuses two resources with one URI', () => {
     api.app.instance(MCP_RESOURCES, [reference, { ...reference, name: 'copy' }]);
     expect(() => mcpResources(api.app)).toThrow(expect.objectContaining({ code: 'api.mcp.resource' }));
+  });
+});
+
+describe('MCP prompts and items per caller', () => {
+  const summary: McpPrompt = { name: 'summary', arguments: [{ name: 'topic', required: true }], text: (args, ctx) => `${args.topic} for ${ctx.actor?.id}` };
+  const editorOnly = async (ctx: { actor?: { id: string } }): Promise<boolean> => ctx.actor?.id === EDITOR.userId;
+
+  it('lists and gets the prompts of MCP_PROMPTS and announces the capability', async () => {
+    api.app.instance(MCP_PROMPTS, [summary]);
+    expect((await mcp(editorKey, rpc('initialize'))).body.result.capabilities).toEqual({ tools: { listChanged: false }, prompts: { listChanged: false } });
+    expect((await mcp(editorKey, rpc('prompts/list'))).body.result).toEqual({ prompts: [{ name: 'summary', arguments: [{ name: 'topic', required: true }] }] });
+    const got = await mcp(editorKey, rpc('prompts/get', { name: 'summary', arguments: { topic: 'notes' } }));
+    expect(got.body.result).toEqual({ messages: [{ role: 'user', content: { type: 'text', text: `notes for ${EDITOR.userId}` } }] });
+  });
+
+  it('refuses two prompts with one name', () => {
+    api.app.instance(MCP_PROMPTS, [summary, { ...summary }]);
+    expect(() => mcpPrompts(api.app)).toThrow(expect.objectContaining({ code: 'api.mcp.prompt' }));
+  });
+
+  it('hides a prompt and a resource from a caller that visible refuses', async () => {
+    api.app.instance(MCP_PROMPTS, [summary, { ...summary, name: 'secret', visible: editorOnly }]);
+    api.app.instance(MCP_RESOURCES, [reference, { ...reference, uri: 'notes://secret', name: 'secret', visible: editorOnly }]);
+    const names = async (key: string): Promise<string[][]> => [
+      (await mcp(key, rpc('prompts/list'))).body.result.prompts.map((p: { name: string }) => p.name),
+      (await mcp(key, rpc('resources/list'))).body.result.resources.map((r: { name: string }) => r.name),
+    ];
+    const readerKey = await api.key(READER, ['notes.read']);
+    expect(await names(editorKey)).toEqual([['summary', 'secret'], ['reference', 'secret']]);
+    expect(await names(readerKey)).toEqual([['summary'], ['reference']]);
+    expect((await mcp(readerKey, rpc('prompts/get', { name: 'secret', arguments: { topic: 'x' } }))).body.error).toEqual({ code: -32602, message: 'Unknown prompt: secret' });
+    expect((await mcp(readerKey, rpc('resources/read', { uri: 'notes://secret' }))).body.error).toEqual({ code: -32002, message: 'Resource not found: notes://secret' });
+    expect((await mcp(editorKey, rpc('resources/list'))).body.result.resources[1]).not.toHaveProperty('visible');
+  });
+
+  it('answers as a server without prompts when the caller sees none', async () => {
+    api.app.instance(MCP_PROMPTS, [{ ...summary, visible: editorOnly }]);
+    const readerKey = await api.key(READER, ['notes.read']);
+    expect((await mcp(readerKey, rpc('initialize'))).body.result.capabilities).toEqual({ tools: { listChanged: false } });
+    expect((await mcp(readerKey, rpc('prompts/list'))).body.error.code).toBe(-32601);
   });
 });
 

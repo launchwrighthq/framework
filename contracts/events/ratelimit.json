@@ -13,7 +13,8 @@
       "enum": [
         "ratelimit.quota_reserved",
         "ratelimit.quota_committed",
-        "ratelimit.quota_released"
+        "ratelimit.quota_released",
+        "ratelimit.quota_refunded"
       ]
     },
     "payload": {
@@ -29,6 +30,9 @@
     },
     {
       "$ref": "#/$defs/ratelimit.quota_released"
+    },
+    {
+      "$ref": "#/$defs/ratelimit.quota_refunded"
     }
   ],
   "$defs": {
@@ -137,6 +141,37 @@
           ]
         }
       }
+    },
+    "ratelimit.quota_refunded": {
+      "title": "quotaRefunded",
+      "description": "A committed reservation went back to its windows, in full or in part. cost is the most that went back to one window. A refund that finds nothing to give back emits nothing.",
+      "type": "object",
+      "required": [
+        "name",
+        "payload"
+      ],
+      "properties": {
+        "name": {
+          "const": "ratelimit.quota_refunded"
+        },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "reservationId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "cost": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "reservationId",
+            "cost"
+          ]
+        }
+      }
     }
   },
   "examples": [
@@ -164,6 +199,13 @@
       "name": "ratelimit.quota_released",
       "payload": {
         "reservationId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10"
+      }
+    },
+    {
+      "name": "ratelimit.quota_refunded",
+      "payload": {
+        "reservationId": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d10",
+        "cost": 1
       }
     }
   ]

@@ -10,7 +10,7 @@ import json
 import uuid
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
@@ -26,6 +26,7 @@ from launchwright.ratelimit.services.quota_plan import (
 )
 from launchwright.ratelimit.services.quota_sql import (
     ensure_windows_sql,
+    refund_sql,
     reserve_sql,
     settle_sql,
     states_sql,
@@ -38,26 +39,6 @@ from sqlalchemy.orm import Session
 
 SyncSession = Session | Connection
 AsyncRunner = AsyncSession | AsyncConnection
-
-
-@dataclass(frozen=True)
-class QuotaHeld:
-    """Every window is held. ``id`` names the reservation for ``commit`` and ``release``."""
-
-    id: str
-    refused: Literal[False] = False
-
-
-@dataclass(frozen=True)
-class QuotaRefused:
-    """A window has no room, and nothing is held. ``policy`` is the quota whose window ends last."""
-
-    retry_after_ms: int
-    policy: str
-    refused: Literal[True] = True
-
-
-QuotaAnswer = QuotaHeld | QuotaRefused
 
 
 @dataclass(frozen=True)
@@ -75,6 +56,33 @@ class QuotaUsage:
     held: int
     remaining: int
     reset_at: int
+    subject: str = field(default="", compare=False)
+
+
+@dataclass(frozen=True)
+class QuotaHeld:
+    """Every window is held. ``id`` names the reservation for ``commit`` and ``release``.
+
+    ``windows`` holds the window of each item and of its parents, in that order, with the new hold.
+    """
+
+    id: str
+    refused: Literal[False] = False
+    windows: tuple[QuotaUsage, ...] = field(default=(), compare=False)
+
+
+@dataclass(frozen=True)
+class QuotaRefused:
+    """A window has no room, and nothing is held. ``policy`` is the quota whose window ends last.
+    ``windows`` holds the windows of the reserve as the refusal found them."""
+
+    retry_after_ms: int
+    policy: str
+    refused: Literal[True] = True
+    windows: tuple[QuotaUsage, ...] = field(default=(), compare=False)
+
+
+QuotaAnswer = QuotaHeld | QuotaRefused
 
 
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -119,12 +127,24 @@ def build_release(reservation_id: str, *, at: datetime, tables: QuotaTables) -> 
     return [text(sql).bindparams(id=_id(reservation_id), at=at, to="released")]
 
 
+def build_refund(
+    reservation_id: str, *, cost: int | None = None, at: datetime, tables: QuotaTables
+) -> list[Executable]:
+    """Lowers ``used`` of each window of a committed reservation by ``cost``, or by all that is
+    left. Raises ``ratelimit.cost``. No I/O."""
+    if cost is not None and cost < 1:
+        raise LaunchwrightError(
+            "ratelimit.cost", f"A quota refund gives back a positive integer, not {cost}."
+        )
+    return [text(refund_sql(tables)).bindparams(id=_id(reservation_id), at=at, cost=cost)]
+
+
 def reserve_sync(
     session: SyncSession, quotas: Quotas, items: Iterable[QuotaInput], *, owner: str
 ) -> QuotaAnswer:
     """Holds every item and its parents in the local day of each, or nothing."""
     rid, at, lines, statements = _reserve(quotas, items, owner)
-    return _answer(rid, at, len(lines), _execute_sync(session, "reserve", statements))
+    return _answer(rid, at, lines, _execute_sync(session, "reserve", statements))
 
 
 async def reserve(
@@ -132,7 +152,7 @@ async def reserve(
 ) -> QuotaAnswer:
     """The async form of ``reserve_sync``."""
     rid, at, lines, statements = _reserve(quotas, items, owner)
-    return _answer(rid, at, len(lines), await _execute(session, "reserve", statements))
+    return _answer(rid, at, lines, await _execute(session, "reserve", statements))
 
 
 def commit_sync(session: SyncSession, quotas: Quotas, reservation_id: str) -> bool:
@@ -161,6 +181,25 @@ async def release(session: AsyncRunner, quotas: Quotas, reservation_id: str) -> 
     return await _settle(session, quotas, reservation_id, "release", statements)
 
 
+def refund_sync(
+    session: SyncSession, quotas: Quotas, reservation_id: str, *, cost: int | None = None
+) -> bool:
+    """Gives a committed reservation back to its windows. Returns False when nothing went back.
+
+    A second full refund changes nothing, and parts never add up to more than the committed cost.
+    Two calls with a ``cost`` are two refunds, so record the reason of each in this transaction.
+    Raises ``ratelimit.quota.reservation.unknown``.
+    """
+    return refund_cost_sync(session, quotas, reservation_id, cost=cost) > 0
+
+
+async def refund(
+    session: AsyncRunner, quotas: Quotas, reservation_id: str, *, cost: int | None = None
+) -> bool:
+    """The async form of ``refund_sync``."""
+    return await refund_cost(session, quotas, reservation_id, cost=cost) > 0
+
+
 def usage_sync(
     session: SyncSession,
     quotas: Quotas,
@@ -175,7 +214,7 @@ def usage_sync(
     count. ``vars`` fill the key of a config limit, and ``scope`` is the scope of its read."""
     limit = _limit(quotas, policy, subject, tz, vars, scope)
     statements = build_usage(policy, subject, tz=tz, at=quotas.now(), tables=quotas.tables)
-    return _usage(policy, limit, _execute_sync(session, "usage", statements))
+    return _usage(policy, subject, limit, _execute_sync(session, "usage", statements))
 
 
 async def usage(
@@ -191,7 +230,7 @@ async def usage(
     """The async form of ``usage_sync``."""
     limit = _limit(quotas, policy, subject, tz, vars, scope)
     statements = build_usage(policy, subject, tz=tz, at=quotas.now(), tables=quotas.tables)
-    return _usage(policy, limit, await _execute(session, "usage", statements))
+    return _usage(policy, subject, limit, await _execute(session, "usage", statements))
 
 
 def _limit(
@@ -206,16 +245,34 @@ def _limit(
     return quotas.limit(policy, quotas.quota(policy), item)
 
 
-def _usage(policy: str, limit: int, rows: Sequence[RowMapping]) -> QuotaUsage:
+def _usage(policy: str, subject: str, limit: int, rows: Sequence[RowMapping]) -> QuotaUsage:
     if not rows:
         raise LaunchwrightError(
             "ratelimit.quota.store", "Quota usage returned no row.", context={"op": "usage"}
         )
-    row = rows[0]
-    used, held = int(row["used"]), int(row["held"])
+    return _window(policy, subject, limit, rows[0])
+
+
+def _window(
+    policy: str, subject: str, limit: int, row: RowMapping, *, added: int = 0
+) -> QuotaUsage:
+    """The answer for one window row, with ``added`` more held than the row says."""
+    used, held = int(row["used"]), int(row["held"]) + added
     reset_at = (row["ends_at"] - EPOCH) // timedelta(milliseconds=1)
     remaining = max(0, limit - used - held)
-    return QuotaUsage(policy, str(row["day"]), limit, used, held, remaining, reset_at)
+    return QuotaUsage(policy, str(row["day"]), limit, used, held, remaining, reset_at, subject)
+
+
+def _windows(
+    lines: Sequence[QuotaLine], rows: Sequence[RowMapping], *, passed: bool
+) -> tuple[QuotaUsage, ...]:
+    """The windows of ``rows`` in the order of ``lines``. A passed reserve adds each cost."""
+    by_key = {(str(r["policy"]), str(r["subject"])): r for r in rows}
+    found = [(x, by_key[(x.policy, x.subject)]) for x in lines if (x.policy, x.subject) in by_key]
+    return tuple(
+        _window(x.policy, x.subject, int(r["lim"]), r, added=int(r["cost"]) if passed else 0)
+        for x, r in found
+    )
 
 
 def _settle_sync(
@@ -236,6 +293,30 @@ async def _settle(
     return False
 
 
+def refund_cost_sync(
+    session: SyncSession, quotas: Quotas, rid: str, *, cost: int | None = None
+) -> int:
+    """``refund_sync`` that returns the most that went back to one window, 0 for nothing."""
+    statements = build_refund(rid, cost=cost, at=quotas.now(), tables=quotas.tables)
+    rows = _execute_sync(session, "refund", statements)
+    if not _moved(rows):
+        _known(rid, _execute_sync(session, "refund", _states(rid, quotas)))
+        return 0
+    return int(rows[0]["cost"])
+
+
+async def refund_cost(
+    session: AsyncRunner, quotas: Quotas, rid: str, *, cost: int | None = None
+) -> int:
+    """The async form of ``refund_cost_sync``."""
+    statements = build_refund(rid, cost=cost, at=quotas.now(), tables=quotas.tables)
+    rows = await _execute(session, "refund", statements)
+    if not _moved(rows):
+        _known(rid, await _execute(session, "refund", _states(rid, quotas)))
+        return 0
+    return int(rows[0]["cost"])
+
+
 def _reserve(
     quotas: Quotas, items: Iterable[QuotaInput], owner: str
 ) -> tuple[str, datetime, list[QuotaLine], list[Executable]]:
@@ -246,9 +327,12 @@ def _reserve(
     return rid, at, lines, statements
 
 
-def _answer(rid: str, at: datetime, n: int, rows: Sequence[RowMapping]) -> QuotaAnswer:
+def _answer(
+    rid: str, at: datetime, lines: Sequence[QuotaLine], rows: Sequence[RowMapping]
+) -> QuotaAnswer:
+    n = len(lines)
     if rows and rows[0]["ok"] and rows[0]["added"] == n:
-        return QuotaHeld(rid)
+        return QuotaHeld(rid, windows=_windows(lines, rows, passed=True))
     refused = [r for r in rows if not r["fits"]]
     if not refused:
         raise LaunchwrightError(
@@ -258,7 +342,8 @@ def _answer(rid: str, at: datetime, n: int, rows: Sequence[RowMapping]) -> Quota
         )
     last = max(refused, key=lambda r: r["ends_at"])
     wait_ms = int((last["ends_at"] - at).total_seconds() * 1000)
-    return QuotaRefused(max(0, wait_ms), str(last["policy"]))
+    windows = _windows(lines, rows, passed=False)
+    return QuotaRefused(max(0, wait_ms), str(last["policy"]), windows=windows)
 
 
 def _states(reservation_id: str, quotas: Quotas) -> list[Executable]:

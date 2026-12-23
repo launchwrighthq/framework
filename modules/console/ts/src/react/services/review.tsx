@@ -5,7 +5,23 @@ import { type ComponentType, createContext, type ReactNode, useContext } from 'r
 
 export interface ReviewProps {
   /** The request, as `GET /v1/console/approvals/:id` gives it. */
-  request: { id: string; kind: string; payload: unknown; state: string; requestedBy: string; createdAt: string };
+  request: {
+    id: string;
+    kind: string;
+    payload: unknown;
+    /** What `load` of the kind gives. Null without one, and for a reader who may not review the kind. */
+    detail?: unknown;
+    /** True when `load` failed, so the request has no detail. */
+    detailFailed?: boolean | undefined;
+    state: string;
+    requestedBy: string;
+    createdAt: string;
+  };
+  /**
+   * Sets the input that an approval posts, such as a transaction hash. The `input` schema of the kind
+   * parses it. Present while the reader can approve the request.
+   */
+  setInput?: ((input: unknown) => void) | undefined;
 }
 
 export interface ReviewComponent {

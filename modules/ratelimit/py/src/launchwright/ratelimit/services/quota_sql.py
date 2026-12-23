@@ -31,7 +31,8 @@ def ensure_windows_sql(t: QuotaTables) -> str:
 
 
 def reserve_sql(t: QuotaTables) -> str:
-    """Holds every line in one statement, or none. One output row per window.
+    """Holds every line in one statement, or none. One output row per window, with the counts
+    before the hold.
 
     ``locked`` takes the row lock of each window in key order, so it reads the newest ``used``
     and ``held``. ``fits`` is the room of one window, ``ok`` the room of all, ``added`` the holds.
@@ -52,7 +53,9 @@ def reserve_sql(t: QuotaTables) -> str:
         "SELECT CAST(:id AS uuid), m.policy, m.subject, m.day, m.cost, :owner, 'held', "
         f"{AT}, {AT} + make_interval(secs => m.hold) FROM moved m RETURNING id) "
         "SELECT l.policy, l.ends_at, l.used + l.held + l.cost <= l.lim AS fits, v.ok, "
-        "CAST((SELECT count(*) FROM added) AS int) AS added FROM locked l CROSS JOIN verdict v"
+        "CAST((SELECT count(*) FROM added) AS int) AS added, l.subject, "
+        "CAST(l.day AS text) AS day, l.used, l.held, l.cost, l.lim "
+        "FROM locked l CROSS JOIN verdict v"
     )
 
 
@@ -77,6 +80,31 @@ def settle_sql(t: QuotaTables, *, commit: bool) -> str:
         f"updated_at = {AT} FROM sums s WHERE {SAME_DAY.format(a='s')} RETURNING 1) "
         "SELECT CAST((SELECT count(*) FROM moved) AS int) AS moved, "
         "CAST((SELECT count(*) FROM windows) AS int) AS windows"
+    )
+
+
+def refund_sql(t: QuotaTables) -> str:
+    """Lowers the cost of a committed reservation and ``used`` of each of its windows by ``:cost``,
+    or by all that is left for NULL.
+
+    The row lock of ``old`` makes a second refund wait and read the cost that the first one left,
+    so the sum of the refunds is never above the committed cost.
+    """
+    return (
+        "WITH old AS (SELECT r.policy, r.subject, r.day, "
+        "least(r.cost, coalesce(CAST(:cost AS int), r.cost)) AS back "
+        f"FROM {t.reservations} r WHERE r.id = CAST(:id AS uuid) AND r.state = 'committed' "
+        "AND r.cost > 0 FOR UPDATE), "
+        "locked AS (SELECT w.policy, w.subject, w.day, old.back "
+        f"FROM {t.windows} w JOIN old ON {SAME_DAY.format(a='old')} "
+        "ORDER BY w.policy, w.subject, w.day FOR UPDATE OF w), "
+        f"moved AS (UPDATE {t.reservations} r SET cost = r.cost - old.back FROM old "
+        "WHERE r.id = CAST(:id AS uuid) AND r.policy = old.policy AND r.subject = old.subject "
+        "AND r.day = old.day RETURNING old.back), "
+        f"windows AS (UPDATE {t.windows} w SET used = greatest(w.used - l.back, 0), "
+        f"updated_at = {AT} FROM locked l WHERE {SAME_DAY.format(a='l')} RETURNING 1) "
+        "SELECT CAST(count(*) AS int) AS moved, CAST(coalesce(max(back), 0) AS int) AS cost, "
+        "CAST((SELECT count(*) FROM windows) AS int) AS windows FROM moved"
     )
 
 

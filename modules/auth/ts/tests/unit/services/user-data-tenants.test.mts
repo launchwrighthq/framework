@@ -61,6 +61,12 @@ describe('UserDataService on a tenant table', () => {
     expect((await rows()).every((r) => r.deletedAt === null)).toBe(true);
     expect(hookTenants).toEqual([OTHER_TENANT, OTHER_TENANT]);
   });
+
+  it('deletes the rows of the user at once with hard and leaves the other tenant whole', async () => {
+    expect((await service.eraseUser(ids.bob, { hard: true })).deleted).toEqual({ auth_users: 1, journal_diaries: 1 });
+    expect((await rows()).map((r) => [r.userId, r.deletedAt])).toEqual([[ids.ann, null]]);
+    expect(hookTenants).toEqual([OTHER_TENANT]);
+  });
 });
 
 describe('auth.erasure_purge', () => {

@@ -25,7 +25,7 @@ export { secondFactorContract, type SecondFactorHarness, secondFactorHarness } f
 export class MemoryChallengeStore implements ChallengeStore, PasswordStore {
   constructor(private readonly clock: Clock = systemClock) {}
 
-  readonly links = new Map<string, { tenantId: string; email: string; expiresAt: Date; usedAt: Date | null; visitorId: string | null }>();
+  readonly links = new Map<string, { tenantId: string; email: string; expiresAt: Date; usedAt: Date | null; visitorId: string | null; codeHash?: string }>();
   readonly codes: Array<{ tenantId: string; email: string; codeHash: string; expiresAt: Date; attempts: number; usedAt: Date | null; visitorId: string | null }> = [];
   readonly passwords = new Map<string, string>();
 
@@ -39,12 +39,16 @@ export class MemoryChallengeStore implements ChallengeStore, PasswordStore {
     if (row.usedAt !== null) return { ok: false, reason: 'used' };
     if (row.expiresAt <= now) return { ok: false, reason: 'expired' };
     row.usedAt = now;
+    for (const c of this.codes) if (c.tenantId === tenantId && c.codeHash === row.codeHash && c.usedAt === null) c.usedAt = now;
     return { ok: true, email: row.email, visitorId: row.visitorId };
   }
 
-  async saveCode(tenantId: string, email: string, codeHash: string, expiresAt: Date, opts: ChallengeOptions = {}): Promise<void> {
+  async saveCode(tenantId: string, email: string, codeHash: string, expiresAt: Date, opts: ChallengeOptions & { linkHash?: string } = {}): Promise<void> {
     for (const c of this.codes) if (c.tenantId === tenantId && c.email === email && c.usedAt === null) c.usedAt = this.clock.date();
-    this.codes.push({ tenantId, email, codeHash, expiresAt, attempts: 0, usedAt: null, visitorId: opts.visitorId ?? null });
+    for (const l of this.links.values()) if (l.tenantId === tenantId && l.email === email && l.codeHash !== undefined) l.usedAt ??= this.clock.date();
+    const visitorId = opts.visitorId ?? null;
+    this.codes.push({ tenantId, email, codeHash, expiresAt, attempts: 0, usedAt: null, visitorId });
+    if (opts.linkHash !== undefined) this.links.set(opts.linkHash, { tenantId, email, expiresAt, usedAt: null, visitorId, codeHash });
   }
 
   async useCode(tenantId: string, email: string, codeHash: string, now: Date, maxAttempts: number): Promise<CodeUse> {
@@ -55,6 +59,7 @@ export class MemoryChallengeStore implements ChallengeStore, PasswordStore {
     c.attempts += 1;
     if (safeEqual(c.codeHash, codeHash)) {
       c.usedAt = now;
+      for (const l of this.links.values()) if (l.tenantId === tenantId && l.codeHash === codeHash) l.usedAt ??= now;
       return { ok: true, visitorId: c.visitorId };
     }
     if (c.attempts >= maxAttempts) {
