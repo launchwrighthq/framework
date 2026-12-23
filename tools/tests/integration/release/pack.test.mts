@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpDir } from '@launchwrighthq/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultVersion, moduleNames, packAll, packModule, pyprojectVersion, releaseRange, ROOT, themeNames } from '../../../release/pack.mjs';
-import { HOST_STORE_CACHE, installTarballs } from '../../../release/registry.mjs';
+import { installTarballs } from '../../../release/registry.mjs';
 
 // The output sits under the ignored `tools/.lw/` folder, so the packed `ci` and `harness` sources
 // resolve `@launchwrighthq/kernel` and `smol-toml` from the packages of `tools/` when the test
@@ -159,7 +159,7 @@ describe('packed tarballs installed with npm', () => {
    * store tarballs and the npm cache.
    */
   beforeAll(async () => {
-    install = installTarballs({ tarballs: packed.npm.map((p) => p.tarball as string), dir, cacheDir: INSTALL_CACHE, storeCacheDir: HOST_STORE_CACHE, signal: stop.signal });
+    install = installTarballs({ tarballs: packed.npm.map((p) => p.tarball as string), dir, cacheDir: INSTALL_CACHE, runtimeOnly: true, signal: stop.signal });
     await install;
   });
 

@@ -41,8 +41,8 @@ export const FRAMEWORK_TEST_CONFIG = {
         wantTokens: 6,
         // The release install test serves these store tarballs. Written in a test hook on a cold
         // host, they passed the 120 s hook limit in a full gate.
-        setup: 'node tools/release/warm-store.mjs',
-        setupOutputs: ['~/.cache/lw-release-install/store'],
+        setup: 'node tools/release/warm-runtime-store.mjs',
+        setupOutputs: ['~/.cache/lw-release-install/runtime-store'],
         // The playground deploy tests read the tree of HEAD (git rev-parse HEAD:playground).
         gitObjects: 'head',
       },

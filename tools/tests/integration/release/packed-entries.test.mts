@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { tmpDir } from '@launchwrighthq/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { defaultVersion, packAll, ROOT } from '../../../release/pack.mjs';
-import { HOST_STORE_CACHE, installTarballs } from '../../../release/registry.mjs';
+import { installTarballs } from '../../../release/registry.mjs';
 
 const TSX = pathToFileURL(createRequire(join(ROOT, 'package.json')).resolve('tsx')).href;
 const SCOPE = '@launchwrighthq/';
@@ -59,7 +59,7 @@ describe('packed entries that another tool loads', () => {
     mkdirSync(dir);
     const playwright = manifest('testing').devDependencies?.['@playwright/test'];
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'packed-entries', private: true, type: 'module', dependencies: { '@playwright/test': playwright } }));
-    await installTarballs({ tarballs: packed.npm.map((p) => p.tarball), dir, cacheDir: INSTALL_CACHE, storeCacheDir: HOST_STORE_CACHE });
+    await installTarballs({ tarballs: packed.npm.map((p) => p.tarball), dir, cacheDir: INSTALL_CACHE, runtimeOnly: true });
   });
 
   it.each(['workers', 'fastly', 'bunny'])('builds an edge app for %s with the packed kernel', (target) => {
