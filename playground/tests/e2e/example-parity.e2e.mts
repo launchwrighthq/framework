@@ -112,12 +112,15 @@ function adminFaults(page: Page): Promise<string[]> {
   }, INPUT_PROMPTS);
 }
 
+/** A grid that still reads. A story preset named `loading` never ends its read, so its grid does not count. */
+const READING_GRID = ['[data-state="loading"]', '[aria-busy="true"]'].map((state) => `table.lw-console-table${state}:not([data-preset="loading"] *)`).join(', ');
+
 /** Opens `path` of the Admin example and waits until its grids and its network are done. */
 async function openAdmin(page: Page, path: string): Promise<void> {
   await page.goto(`${origin()}${entryOf('admin').base}${path.replace(/^\//, '')}`);
   await expect(page.locator('.lw-console-demo-banner')).toBeVisible();
   await page.waitForLoadState('networkidle');
-  await expect(page.locator('table.lw-console-table[data-state="loading"], table.lw-console-table[aria-busy="true"]')).toHaveCount(0);
+  await expect(page.locator(READING_GRID)).toHaveCount(0);
 }
 
 /** The first row of the visible grid that holds `text`. */
