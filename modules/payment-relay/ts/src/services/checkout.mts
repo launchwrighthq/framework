@@ -83,7 +83,7 @@ export async function prepare(rt: Runtime, input: RelayRequest, scope: Selection
       .where(and(eq(checkouts.tenantId, tenantId), eq(checkouts.attempt, attempt)))
   )[0];
   if (prior) {
-    if (prior.digest !== fingerprint) refuse('attempt_conflict');
+    if (!safeEqual(prior.digest, fingerprint)) refuse('attempt_conflict');
     return prior;
   }
   const route = selectRoute(rt.cfg, { consumer: r.consumer, product: r.product, plan: r.plan.key, billing: r.plan.billing, method: r.method, currency: r.plan.currency }, scope);
@@ -91,7 +91,7 @@ export async function prepare(rt: Runtime, input: RelayRequest, scope: Selection
   if (tenantId !== s.tenantId) refuse('denied', 403);
   const binding = await bound(rt, route.connection, r.consumer, r.product, r.plan);
   const { product, plan } = await rt.products(route.store).quote({ consumer: r.consumer, product: r.product, plan: r.plan.key, registered: [binding.product] });
-  if (digest(plan) !== digest(binding.plan)) refuse('price_changed');
+  if (!safeEqual(digest(plan), digest(binding.plan))) refuse('price_changed');
   const base = origin(s.host);
   const allowed = client ? client.returnUrls : [base + (product.returnPath ?? '/')];
   if (!allowed.includes(r.returnUrl)) refuse('return', 403);
@@ -140,7 +140,7 @@ export async function prepare(rt: Runtime, input: RelayRequest, scope: Selection
       .select()
       .from(checkouts)
       .where(and(eq(checkouts.tenantId, tenantId), eq(checkouts.attempt, attempt)));
-    if (!saved || saved.digest !== fingerprint) refuse('attempt_conflict');
+    if (!saved || !safeEqual(saved.digest, fingerprint)) refuse('attempt_conflict');
     return saved;
   });
 }

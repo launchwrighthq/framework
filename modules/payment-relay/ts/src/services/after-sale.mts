@@ -136,7 +136,7 @@ export function relayOperations(rt: Runtime, connection: string): RelayOperation
       const { status } = await refund(rt, row, p, amount === undefined ? p.amount - p.refunded : BigInt(amount), requestId, reason ?? 'operator', actor);
       return { status, payment: requireItem(await rt.payments.getPayment(actor.tenantId, id)) };
     },
-    async cancel(actor, orderId, atPeriodEnd) {
+    async cancel(actor, orderId, { atPeriodEnd }) {
       if (!atPeriodEnd) refuse('period_end_only');
       const row = requireItem(await find(actor.tenantId, orderId));
       const { subscriptionId } = await readState(rt, row);

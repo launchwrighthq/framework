@@ -2,7 +2,7 @@ import { DB } from '@launchwrighthq/db';
 import { z } from '@launchwrighthq/kernel';
 import { job, leader } from '@launchwrighthq/queue';
 import { PAYMENT_RELAY } from '../tokens.mts';
-export const PROCESS_LOCK = 'payment-relay.process';
+export const PROCESS_LOCK = 'payment_relay.process';
 export const processJob = job({
   kind: PROCESS_LOCK,
   schema: z.void(),

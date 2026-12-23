@@ -1,6 +1,6 @@
 import type { Db } from '@launchwrighthq/db';
 import { randomUUID } from 'node:crypto';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError, safeEqual } from '@launchwrighthq/kernel';
 import { and, eq } from 'drizzle-orm';
 import { relayOperations as ops } from '../schema.mts';
 import { digest, refuse, requireItem, type Runtime } from './common.mts';
@@ -36,7 +36,7 @@ export async function perform<T>(rt: Runtime, op: Operation<T>): Promise<T> {
   const record = await rt.db.transaction(async (tx) => {
     await tx.insert(ops).values({ id, connection, kind, source, claim, lease, digest: fingerprint, state: 'running' }).onConflictDoNothing();
     const row = requireItem((await tx.select().from(ops).where(eq(ops.id, id)).for('update'))[0]);
-    if (row.digest !== fingerprint) refuse('operation_conflict');
+    if (!safeEqual(row.digest, fingerprint)) refuse('operation_conflict');
     if (row.state === 'done' || row.claim === claim) return row;
     if (row.lease > now) refuse('operation_pending', 503);
     if (!op.recover && row.state !== 'retry' && row.state !== 'ready') refuse('operation_review');

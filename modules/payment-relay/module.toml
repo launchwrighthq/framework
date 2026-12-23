@@ -9,7 +9,7 @@ providers = ["paymentRelayProvider"]
 schema = "ts/src/schema.mts"
 tables = ["payment-relay.identities", "payment-relay.bindings", "payment-relay.checkouts", "payment-relay.operations", "payment-relay.receipts", "payment-relay.references", "payment-relay.deliveries"]
 permissions = ["payment-relay.read", "payment-relay.catalogue", "payment-relay.routes", "payment-relay.recover"]
-jobs = ["payment-relay.process"]
+jobs = ["payment_relay.process"]
 commands = ["lw payment-relay plans", "lw payment-relay routes", "lw payment-relay status", "lw payment-relay recover", "lw payment-relay replay"]
 routes = [
   "payment-relay.listing", "payment-relay.offer", "payment-relay.checkout", "payment-relay.review",

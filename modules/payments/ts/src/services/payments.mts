@@ -258,7 +258,7 @@ export class PaymentService {
       throw new LaunchwrightError('payments.subscription.none', `Order ${orderId} has no subscription at the provider yet.`, { context: { orderId } });
     }
     const relay = this.lookups.relays.get(order.driver);
-    if (relay) return relay.cancel(actor, orderId, atPeriodEnd);
+    if (relay) return relay.cancel(actor, orderId, { atPeriodEnd });
     const driver = this.driver(order.driver);
     const cancel = driver.cancelSubscription?.bind(driver);
     if (!cancel) throw new LaunchwrightError('payments.capability', `Driver "${order.driver}" cannot cancel a subscription.`, { context: { driver: order.driver } });

@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from launchwright.db import uuidv7
 from sqlalchemy.dialects import postgresql
 
-__all__ = ['metadata', 'abtests_events', 'analytics_events', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audience_acquisitions', 'audience_seo_pages', 'audience_seo_queries', 'audit_log', 'auth_console_links', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_fleet_state', 'gpu_hosts', 'gpu_limit_events', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_push_prompts', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_chat', 'ops_status_event', 'ops_status_message', 'ops_status_mute', 'ops_status_target', 'partners_api_confirmations', 'partners_api_keys', 'partners_app_pixels', 'partners_bot_links', 'partners_bot_readers', 'partners_bot_terms', 'partners_bots', 'partners_broadcast_templates', 'partners_broadcasts', 'partners_campaign_ads', 'partners_campaign_links', 'partners_campaign_spend_days', 'partners_campaigns', 'partners_deliveries', 'partners_delivery_attempts', 'partners_delivery_pauses', 'partners_domain_links', 'partners_domains', 'partners_events', 'partners_goals', 'partners_integration_goals', 'partners_integration_links', 'partners_integrations', 'partners_landing_access', 'partners_landing_build_runs', 'partners_landing_builds', 'partners_landing_events', 'partners_landing_files', 'partners_landing_holds', 'partners_landing_placement_variants', 'partners_landing_placements', 'partners_landings', 'partners_ledger', 'partners_links', 'partners_members', 'partners_partners', 'partners_payouts', 'partners_postbacks', 'partners_tag_rows', 'partners_tags', 'partners_terms_history', 'payments_credits', 'payments_entitlements', 'payments_events', 'payments_fx_rates', 'payments_orders', 'payments_payments', 'payments_reversals', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'referrals_claims', 'referrals_invite_counters', 'referrals_links', 'referrals_rate_history', 'referrals_reward_claims', 'referrals_reward_totals', 'referrals_rewards', 'stats_buckets', 'stats_days', 'stats_marks', 'stats_person_days', 'stats_snapshots', 'stats_state', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_leases', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'userbots_accounts', 'userbots_logins', 'userbots_peers', 'webhooks_deliveries', 'webhooks_endpoints']
+__all__ = ['metadata', 'abtests_events', 'analytics_events', 'api_idempotency', 'api_keys', 'api_oauth_clients', 'api_oauth_codes', 'api_oauth_grants', 'api_oauth_requests', 'api_oauth_tokens', 'approvals_requests', 'audience_acquisitions', 'audience_seo_pages', 'audience_seo_queries', 'audit_log', 'auth_console_links', 'auth_devices', 'auth_email_codes', 'auth_events', 'auth_identities', 'auth_link_tokens', 'auth_magic_links', 'auth_merges', 'auth_recovery_codes', 'auth_sessions', 'auth_totp', 'auth_trusted_browsers', 'auth_users', 'auth_visitors', 'broadcasts_campaigns', 'broadcasts_recipients', 'broadcasts_templates', 'cache_entries', 'config_audit', 'config_overrides', 'console_preferences', 'gpu_cost_ledger', 'gpu_fleet_state', 'gpu_hosts', 'gpu_limit_events', 'gpu_machine_strikes', 'llm_calls', 'llm_prices', 'llm_prompts', 'lora_loras', 'mail_outbox', 'mail_suppressions', 'mail_templates', 'modals_events', 'notify_deliveries', 'notify_digest_items', 'notify_inbox', 'notify_mutes', 'notify_preferences', 'notify_push_prompts', 'notify_quiet_windows', 'notify_subscriptions', 'ops_alert_log', 'ops_status_chat', 'ops_status_event', 'ops_status_message', 'ops_status_mute', 'ops_status_target', 'partners_api_confirmations', 'partners_api_keys', 'partners_app_pixels', 'partners_bot_links', 'partners_bot_readers', 'partners_bot_terms', 'partners_bots', 'partners_broadcast_templates', 'partners_broadcasts', 'partners_campaign_ads', 'partners_campaign_links', 'partners_campaign_spend_days', 'partners_campaigns', 'partners_deliveries', 'partners_delivery_attempts', 'partners_delivery_pauses', 'partners_domain_links', 'partners_domains', 'partners_events', 'partners_goals', 'partners_integration_goals', 'partners_integration_links', 'partners_integrations', 'partners_landing_access', 'partners_landing_build_runs', 'partners_landing_builds', 'partners_landing_events', 'partners_landing_files', 'partners_landing_holds', 'partners_landing_placement_variants', 'partners_landing_placements', 'partners_landings', 'partners_ledger', 'partners_links', 'partners_members', 'partners_partners', 'partners_payouts', 'partners_postbacks', 'partners_tag_rows', 'partners_tags', 'partners_terms_history', 'payment_relay_bindings', 'payment_relay_checkouts', 'payment_relay_deliveries', 'payment_relay_identities', 'payment_relay_operations', 'payment_relay_receipts', 'payment_relay_references', 'payments_credits', 'payments_entitlements', 'payments_events', 'payments_fx_rates', 'payments_merchant_pins', 'payments_orders', 'payments_payments', 'payments_reversals', 'payments_write_claims', 'proxy_assignments', 'proxy_bans', 'proxy_exits', 'queue_effects', 'queue_inbound', 'queue_jobs', 'queue_outbox', 'queue_outbox_deliveries', 'queue_pauses', 'queue_schedules', 'ratelimit_buckets', 'ratelimit_quota_windows', 'ratelimit_reservations', 'rbac_role_permissions', 'rbac_roles', 'rbac_user_roles', 'referrals_claims', 'referrals_invite_counters', 'referrals_links', 'referrals_rate_history', 'referrals_reward_claims', 'referrals_reward_totals', 'referrals_rewards', 'stats_buckets', 'stats_days', 'stats_marks', 'stats_person_days', 'stats_snapshots', 'stats_state', 'telegram_blocked', 'telegram_bots', 'telegram_chats', 'telegram_leases', 'telegram_links', 'telegram_roles', 'telegram_sessions', 'telegram_state', 'telegram_users', 'tenancy_domains', 'tenancy_tenants', 'userbots_accounts', 'userbots_logins', 'userbots_peers', 'webhooks_deliveries', 'webhooks_endpoints']
 
 metadata = sa.MetaData()
 
@@ -2048,6 +2048,129 @@ partners_terms_history = sa.Table(
     sa.Index('partners_terms_history_partner', 'partner_id', 'effective_from', unique=False),
 )
 
+payment_relay_bindings = sa.Table(
+    'payment_relay_bindings',
+    metadata,
+    sa.Column('id', sa.Text(), primary_key=True, nullable=False),
+    sa.Column('connection', sa.Text(), nullable=False),
+    sa.Column('consumer', sa.Text(), nullable=False),
+    sa.Column('revision', sa.Text(), nullable=False),
+    sa.Column('product', postgresql.JSONB(), nullable=False),
+    sa.Column('plan', postgresql.JSONB(), nullable=False),
+    sa.Column('binding', postgresql.JSONB(), nullable=False),
+    sa.Column('active', sa.Boolean(), nullable=False),
+    sa.Column('version', sa.Integer(), nullable=False),
+    sa.Index('payment_relay_bindings_connection_consumer_active_index', 'connection', 'consumer', 'active', unique=False),
+)
+
+payment_relay_checkouts = sa.Table(
+    'payment_relay_checkouts',
+    metadata,
+    sa.Column('id', sa.Uuid(as_uuid=False), primary_key=True, nullable=False, server_default=sa.text('gen_random_uuid()'), default=uuidv7),
+    sa.Column('attempt', sa.Text(), nullable=False),
+    sa.Column('digest', sa.Text(), nullable=False),
+    sa.Column('tenant_id', sa.Text(), nullable=False),
+    sa.Column('consumer', sa.Text(), nullable=False),
+    sa.Column('buyer', sa.Text(), nullable=False),
+    sa.Column('store', sa.Text(), nullable=False),
+    sa.Column('origin', sa.Text(), nullable=False),
+    sa.Column('connection', sa.Text(), nullable=False),
+    sa.Column('version', sa.Integer(), nullable=False),
+    sa.Column('binding_id', sa.Text(), nullable=False),
+    sa.Column('product', postgresql.JSONB(), nullable=False),
+    sa.Column('plan', postgresql.JSONB(), nullable=False),
+    sa.Column('plan_ref', sa.Text(), nullable=False),
+    sa.Column('return_url', sa.Text(), nullable=False),
+    sa.Column('external_id', sa.Text(), nullable=True),
+    sa.Column('payment_id', sa.Text(), nullable=True),
+    sa.Column('order_id', sa.Text(), nullable=True),
+    sa.Column('provider_ref', sa.Text(), nullable=True),
+    sa.Column('hosted', sa.Text(), nullable=True),
+    sa.Column('state', sa.Text(), nullable=False, server_default=sa.text("'prepared'")),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('expires', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('poll_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('paid_through', sa.DateTime(timezone=True), nullable=True),
+    sa.Index('payment_relay_checkouts_tenant_id_index', 'tenant_id', unique=False),
+    sa.Index('payment_relay_checkouts_attempt_index', 'attempt', unique=True),
+    sa.Index('payment_relay_checkouts_connection_provider_ref_index', 'connection', 'provider_ref', unique=True),
+    sa.Index('payment_relay_checkouts_order_id_index', 'order_id', unique=True),
+    sa.Index('payment_relay_checkouts_poll_at_index', 'poll_at', unique=False),
+)
+
+payment_relay_deliveries = sa.Table(
+    'payment_relay_deliveries',
+    metadata,
+    sa.Column('id', sa.Text(), primary_key=True, nullable=False),
+    sa.Column('connection', sa.Text(), nullable=False),
+    sa.Column('state', sa.Text(), nullable=False, server_default=sa.text("'pending'")),
+    sa.Column('claim', sa.Text(), nullable=True),
+    sa.Column('due', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('attempts', sa.Integer(), nullable=False, server_default=sa.text('0')),
+    sa.Column('error', sa.Text(), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('checkout_id', sa.Text(), nullable=False),
+    sa.Column('consumer', sa.Text(), nullable=False),
+    sa.Column('body', postgresql.JSONB(), nullable=False),
+    sa.Index('payment_relay_deliveries_due_index', 'due', unique=False),
+    sa.Index('payment_relay_deliveries_checkout_id_index', 'checkout_id', unique=False),
+)
+
+payment_relay_identities = sa.Table(
+    'payment_relay_identities',
+    metadata,
+    sa.Column('id', sa.Text(), primary_key=True, nullable=False),
+    sa.Column('value', sa.Text(), nullable=False),
+    sa.Column('version', sa.Integer(), nullable=False, server_default=sa.text('0')),
+)
+
+payment_relay_operations = sa.Table(
+    'payment_relay_operations',
+    metadata,
+    sa.Column('id', sa.Text(), primary_key=True, nullable=False),
+    sa.Column('connection', sa.Text(), nullable=False),
+    sa.Column('kind', sa.Text(), nullable=False),
+    sa.Column('source', sa.Text(), nullable=False),
+    sa.Column('digest', sa.Text(), nullable=False),
+    sa.Column('state', sa.Text(), nullable=False),
+    sa.Column('claim', sa.Text(), nullable=False),
+    sa.Column('lease', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('result', postgresql.JSONB(), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Index('payment_relay_operations_connection_state_index', 'connection', 'state', unique=False),
+)
+
+payment_relay_receipts = sa.Table(
+    'payment_relay_receipts',
+    metadata,
+    sa.Column('id', sa.Text(), primary_key=True, nullable=False),
+    sa.Column('connection', sa.Text(), nullable=False),
+    sa.Column('state', sa.Text(), nullable=False, server_default=sa.text("'pending'")),
+    sa.Column('claim', sa.Text(), nullable=True),
+    sa.Column('due', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('attempts', sa.Integer(), nullable=False, server_default=sa.text('0')),
+    sa.Column('error', sa.Text(), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.Column('digest', sa.Text(), nullable=False),
+    sa.Column('raw', sa.Text(), nullable=True),
+    sa.Column('headers', postgresql.JSONB(), nullable=False),
+    sa.Index('payment_relay_receipts_due_index', 'due', unique=False),
+)
+
+payment_relay_references = sa.Table(
+    'payment_relay_references',
+    metadata,
+    sa.Column('id', sa.Text(), primary_key=True, nullable=False),
+    sa.Column('checkout_id', sa.Text(), nullable=False),
+    sa.Column('native', sa.Text(), nullable=False),
+    sa.Column('kind', sa.Text(), nullable=False),
+    sa.Column('at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('total', sa.Text(), nullable=True),
+    sa.Column('gross', sa.Text(), nullable=True),
+    sa.Column('refunded', sa.Text(), nullable=False, server_default=sa.text("'0'")),
+    sa.Index('payment_relay_references_checkout_id_kind_index', 'checkout_id', 'kind', unique=False),
+)
+
 payments_credits = sa.Table(
     'payments_credits',
     metadata,
@@ -2115,6 +2238,19 @@ payments_fx_rates = sa.Table(
     sa.PrimaryKeyConstraint('currency', 'day'),
 )
 
+payments_merchant_pins = sa.Table(
+    'payments_merchant_pins',
+    metadata,
+    sa.Column('driver', sa.Text(), nullable=False),
+    sa.Column('provider', sa.Text(), nullable=False),
+    sa.Column('account', sa.Text(), nullable=False),
+    sa.Column('environment', sa.Text(), nullable=False),
+    sa.Column('usage', sa.Text(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.PrimaryKeyConstraint('driver'),
+    sa.Index('payments_merchant_pins_provider_environment_account_index', 'provider', 'environment', 'account', unique=True),
+)
+
 payments_orders = sa.Table(
     'payments_orders',
     metadata,
@@ -2133,6 +2269,7 @@ payments_orders = sa.Table(
     sa.Column('plan_ref', sa.Text(), nullable=True),
     sa.Column('subscription_ref', sa.Text(), nullable=True),
     sa.Column('subscription_state', sa.Text(), nullable=True),
+    sa.Column('subscription_updated_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('subscription_period_end', sa.DateTime(timezone=True), nullable=True),
     sa.Column('paid_payment_id', sa.Text(), nullable=True),
     sa.Column('metadata', postgresql.JSONB(), nullable=True),
@@ -2189,6 +2326,20 @@ payments_reversals = sa.Table(
     sa.Column('kind', sa.Text(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
     sa.Index('payments_reversals_driver_ref_index', 'driver', 'ref', unique=True),
+)
+
+payments_write_claims = sa.Table(
+    'payments_write_claims',
+    metadata,
+    sa.Column('payment_id', sa.Uuid(as_uuid=False), nullable=False),
+    sa.Column('kind', sa.Text(), nullable=False),
+    sa.Column('operation_id', sa.Text(), nullable=False),
+    sa.Column('amount', sa.BigInteger(), nullable=True),
+    sa.Column('reference', sa.Text(), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.PrimaryKeyConstraint('payment_id', 'kind'),
+    sa.ForeignKeyConstraint(['payment_id'], ['payments_payments.id'], name='payments_write_claims_payment_id_payments_payments_id_fk', ondelete='CASCADE', onupdate='NO ACTION'),
+    sa.Index('payments_write_claims_operation_id_index', 'operation_id', unique=True),
 )
 
 proxy_assignments = sa.Table(

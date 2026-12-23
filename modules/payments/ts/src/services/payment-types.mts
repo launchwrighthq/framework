@@ -23,7 +23,7 @@ export interface PaymentDeps {
 export interface RelayOperations {
   detail(tenantId: string, orderId: string): Promise<{ store: string; delivery: string } | undefined>;
   refund(actor: Actor, paymentId: string, amount?: bigint | number, reason?: string): Promise<{ status: 'succeeded' | 'pending'; payment: PaymentRow }>;
-  cancel(actor: Actor, orderId: string, atPeriodEnd: boolean): Promise<void>;
+  cancel(actor: Actor, orderId: string, opts: { atPeriodEnd: boolean }): Promise<void>;
 }
 
 export interface MerchantIdentity {

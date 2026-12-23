@@ -58,7 +58,7 @@ export class FakeStorefrontPayment extends ProviderAdapter<FakePaymentDriver> {
   async lookupOperation(input: CheckoutInput, candidate?: string, billing: ProviderOffer['billing'] = { kind: 'one_time' }): Promise<RedirectCheckout | null> {
     const saved = this.payment.checkouts.get(candidate ?? ('fake_' + input.idempotencyKey));
     if (!saved) return null;
-    this.verifyCandidate(input, saved.input.metadata);
+    this.verifyCandidate(input, { ...saved.input.metadata, order_id: saved.input.orderId });
     const binding = [...this.bindings.values()].find(item => item.binding.planRef === input.planRef);
     requireEvidence(!binding || isDeepStrictEqual(binding.offer.billing, billing));
     requireEvidence(saved.input.amount.minor === input.amount.minor && saved.input.amount.currency === input.amount.currency);

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { providerRequest } from '@launchwrighthq/kernel/fetch';
-import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { LaunchwrightError, safeEqual } from '@launchwrighthq/kernel';
 import { normalizeHeaders } from '@launchwrighthq/payments';
 import { lwSignatureHeader } from '@launchwrighthq/webhooks';
 import { and, eq, inArray, lte } from 'drizzle-orm';
@@ -31,7 +31,7 @@ export async function ingest(rt: Runtime, store: string, endpoint: string, raw: 
     .returning({ id: receipts.id });
   if (inserted.length) return 'stored';
   const [old] = await rt.db.select().from(receipts).where(eq(receipts.id, id));
-  if (old?.digest === fingerprint) return 'duplicate';
+  if (old && safeEqual(old.digest, fingerprint)) return 'duplicate';
   await rt.db.update(receipts).set({ state: 'review', due: null, error: 'identity_conflict' }).where(eq(receipts.id, id));
   return 'review';
 }

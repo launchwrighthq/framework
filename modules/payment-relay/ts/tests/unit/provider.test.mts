@@ -48,7 +48,7 @@ it('boots two merchants of each factory without making a provider request', asyn
       expect(storefront.payment).toBe(app.get(PAYMENT_DRIVERS).driver(name));
       expect(app.get(STOREFRONT_PRODUCTS).driver(store).describe()).toEqual({ mode: 'catalogue' });
     }
-    expect(registeredSchedules().some((s) => s.name === 'payment-relay.process')).toBe(true);
+    expect(registeredSchedules().some((s) => s.name === 'payment_relay.process')).toBe(true);
   } finally {
     await app.shutdown();
   }

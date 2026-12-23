@@ -69,7 +69,7 @@ describe('payment relay', () => {
     await rt.payments.refund(actor, payment!.id, 500, 'returned');
     expect(fake.refunds).toHaveLength(1);
     expect(await rt.db.select().from(payments)).toMatchObject([{ refunded: 500n }]);
-    await expect(rt.payments.refund(actor, payment!.id, 701, 'returned')).rejects.toMatchObject({ code: 'payment-relay.balance' });
+    await expect(rt.payments.refund(actor, payment!.id, 701, 'returned')).rejects.toMatchObject({ code: 'payments.refund.amount' });
     expect(fake.refunds).toHaveLength(1);
   });
   it('quarantines incorrect totals and refuses reassignment', async () => {
