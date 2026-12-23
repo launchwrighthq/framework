@@ -17,7 +17,7 @@ type Unfinished = { step: string; path: string };
  * epoch. A client from before the unfinished files prints no `unfinished_files` key.
  */
 function json(steps: Step[], at: number | null = null, unfinished?: Unfinished[]): { code: number; lines: string[] } {
-  const record = { run: 'r1', at, client: '4.1.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: unfinished === undefined, steps };
+  const record = { run: 'r1', at, client: '4.15.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: unfinished === undefined, steps };
   return { code: 0, lines: [JSON.stringify(unfinished === undefined ? record : { ...record, unfinished_files: unfinished })] };
 }
 

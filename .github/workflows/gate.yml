@@ -47,7 +47,7 @@ jobs:
   gate:
     if: ${{ !inputs.lw_test_args }}
     # The devbox-client workflow declares and reads no secret, so the call passes none.
-    uses: launchwrighthq/devbox-client/.github/workflows/gate.yml@c3bc48ba080549abca1ef0417fef4d66f004f04d # v4.14.1
+    uses: launchwrighthq/devbox-client/.github/workflows/gate.yml@8d2de56b16e70b9820b28a8737d6ea669da15a6c # v4.15.0
     with:
       runs-on: ubuntu-24.04
       timeout-minutes: 90

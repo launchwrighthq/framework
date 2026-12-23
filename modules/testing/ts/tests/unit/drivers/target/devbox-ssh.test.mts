@@ -19,21 +19,21 @@ async function project(): Promise<string> {
 
 /** The `devbox result --json` line of a gate whose steps are `steps`. */
 function resultLine(steps: Array<{ name: string; outcome: string; code: number; failed_files: string[] }>): string {
-  return JSON.stringify({ run: 'r1', at: null, client: '4.1.0', branch: 'main', commit: 'abc', target: 'lan1', scope: 'full', complete: true, steps });
+  return JSON.stringify({ run: 'r1', at: null, client: '4.15.0', branch: 'main', commit: 'abc', target: 'lan1', scope: 'full', complete: true, steps });
 }
 
 const GREEN_RESULT = resultLine([{ name: 'test', outcome: 'pass', code: 0, failed_files: [] }]);
 
 /** A client of `version`: `devbox verify` prints a green verdict and `devbox result --json` a green record. */
-function client(version = '4.1.0', protocol = 4) {
+function client(version = '4.15.0', protocol = 4) {
   return scriptedExec((_cmd, args) =>
     args[1] === 'version' ? { lines: [`devbox ${version}`, `protocol ${protocol}`] } : args[1] === 'verify' ? { lines: ['devbox: green (1 steps: 1 ran, 0 carried)'] } : { lines: [GREEN_RESULT] },
   );
 }
 
-/** A 4.1.0 client whose `devbox run` prints `answer`. */
+/** A 4.15.0 client whose `devbox run` prints `answer`. */
 function selectionClient(answer: { lines: string[]; code?: number }) {
-  return scriptedExec((_cmd, args) => (args[1] === 'version' ? { lines: ['devbox 4.1.0', 'protocol 4'] } : answer));
+  return scriptedExec((_cmd, args) => (args[1] === 'version' ? { lines: ['devbox 4.15.0', 'protocol 4'] } : answer));
 }
 
 describe('devbox targets', () => {
@@ -189,7 +189,7 @@ describe('devbox targets', () => {
     const root = await project();
     const r = await new DevboxSshTarget({}, { exec: client('4.0.0', 4) }).run(['--all'], { cwd: root, onLine: () => undefined });
     expect(r).toMatchObject({ kind: 'infra', code: 'client-version' });
-    expect(r.kind === 'infra' && r.message).toContain('4.1.0 or a later 4.x release on protocol 4');
+    expect(r.kind === 'infra' && r.message).toContain('4.15.0 or a later 4.x release on protocol 4');
   });
 
   it('runs a later release of the pinned major on the same protocol', async () => {
@@ -211,7 +211,7 @@ describe('devbox targets', () => {
     const exec = client();
     const r = await new DevboxSshTarget({}, { exec }).run(['--all'], { cwd: await tmpDir(), onLine: () => undefined });
     expect(r).toMatchObject({ kind: 'infra', code: 'no-client' });
-    expect(r.kind === 'infra' && r.message).toContain('"@launchwrighthq/devbox-client": "github:launchwrighthq/devbox-client#v4.1.0" in devDependencies; then run pnpm install');
+    expect(r.kind === 'infra' && r.message).toContain('"@launchwrighthq/devbox-client": "github:launchwrighthq/devbox-client#v4.15.0" in devDependencies; then run pnpm install');
     expect(exec.calls).toEqual([]);
   });
 
@@ -219,7 +219,7 @@ describe('devbox targets', () => {
     const root = await project();
     const red = resultLine([{ name: 'ts:a', outcome: 'fail', code: 1, failed_files: ['modules/a/ts/tests/unit/a.test.mts'] }]);
     const exec = scriptedExec((_cmd, args) =>
-      args[1] === 'version' ? { lines: ['devbox 4.1.0', 'protocol 4'] } : args[1] === 'verify' ? { lines: ['==> workspace', 'devbox: red (test failed: 1 files)'], code: 1 } : { lines: [red] },
+      args[1] === 'version' ? { lines: ['devbox 4.15.0', 'protocol 4'] } : args[1] === 'verify' ? { lines: ['==> workspace', 'devbox: red (test failed: 1 files)'], code: 1 } : { lines: [red] },
     );
     const lines: string[] = [];
     const r = await new DevboxSshTarget({}, { exec }).run(['--all'], { cwd: root, onLine: (l) => lines.push(l) });
@@ -229,7 +229,7 @@ describe('devbox targets', () => {
 
   it('asks devbox result nothing when devbox verify exits with a devbox code', async () => {
     const root = await project();
-    const exec = scriptedExec((_cmd, args) => (args[1] === 'version' ? { lines: ['devbox 4.1.0', 'protocol 4'] } : { lines: ['devbox verify: no target can take this gate.'], code: 72 }));
+    const exec = scriptedExec((_cmd, args) => (args[1] === 'version' ? { lines: ['devbox 4.15.0', 'protocol 4'] } : { lines: ['devbox verify: no target can take this gate.'], code: 72 }));
     const r = await new DevboxSshTarget({}, { exec }).run(['--all'], { cwd: root, onLine: () => undefined });
     expect(r).toMatchObject({ kind: 'infra', code: 'devbox-72' });
     expect(exec.calls.map((c) => c.args[1])).toEqual(['version', 'verify']);

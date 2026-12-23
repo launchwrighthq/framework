@@ -19,11 +19,10 @@ import { isRecordLine, resultOf } from './record-line.mts';
 export const DEFAULT_REMOTE_COMMAND = 'npx lw test';
 
 /**
- * The default pin: devbox 4.1.0 of `launchwrighthq/devbox-client`, the first release with the
- * default install `devbox_install_locks`, `DEVBOX_SETUP_OUTPUTS` and the shared CI workflow that
- * `.devbox/config.env` of `lw test targets sync` needs.
+ * The default pin: devbox 4.15.0 of `launchwrighthq/devbox-client`, the first release that reads
+ * the `.devbox/steps` of `lw test targets sync` and selects by the stored passes of each test file.
  */
-export const MIN_CLIENT_VERSION = '4.1.0';
+export const MIN_CLIENT_VERSION = '4.15.0';
 
 /** The npm package of the devbox client. A project installs it as a devDependency. */
 export const CLIENT_PACKAGE = '@launchwrighthq/devbox-client';

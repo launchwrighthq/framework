@@ -139,8 +139,8 @@ async function selector(said = ['devbox: green (0 steps: 0 ran, 0 carried)'], ov
   const root = await workspace();
   const steps = ['kernel', 'cache', 'queue', 'ui'].map((m) => `ts:${m} runner=vitest dir=modules/${m}/ts/ -- vitest run`);
   await put(root, { 'node_modules/.bin/devbox': '', '.devbox/steps': `${[...steps, 'py:queue runner=pytest dir=modules/queue/py/ -- pytest', 'lint -- eslint'].join('\n')}\n` });
-  const green = JSON.stringify({ run: 'r1', at: null, client: '4.1.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: true, steps: [] });
-  const answers: Record<string, string[]> = { version: ['devbox 4.1.0', 'protocol 4'], result: [green], run: [encodeRecordLine(scenarioRecord('green'))] };
+  const green = JSON.stringify({ run: 'r1', at: null, client: '4.15.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: true, steps: [] });
+  const answers: Record<string, string[]> = { version: ['devbox 4.15.0', 'protocol 4'], result: [green], run: [encodeRecordLine(scenarioRecord('green'))] };
   const exec = scriptedExec((_cmd, args) => (over.unreachable === true && args[1] === 'verify' && !args.includes('--local') ? { lines: ['no answer'], code: 67 } : { lines: answers[args[1] ?? ''] ?? said }));
   const config = over.config ?? {};
   const t = io(root, { config, targets: targetManager(testingConfig.parse(config.testing ?? {}), { exec }) });
@@ -361,7 +361,7 @@ describe('lw test', () => {
     expect(await testCommand.run(['cache'], red.opts)).toBe(1);
 
     await put(root, { 'node_modules/.bin/devbox': '' });
-    const answers: Record<string, string[]> = { version: ['devbox 4.1.0', 'protocol 4'], run: [encodeRecordLine(scenarioRecord('green'))] };
+    const answers: Record<string, string[]> = { version: ['devbox 4.15.0', 'protocol 4'], run: [encodeRecordLine(scenarioRecord('green'))] };
     const exec = scriptedExec((_cmd, args) => ({ lines: answers[args[1] ?? ''] ?? [] }));
     const t = io(root, { targets: targetManager(testingConfig.parse({}), { exec }), clock: fakeClock('2026-11-11T11:00:00Z') });
     expect(await testCommand.run(['--failed', '--repeat', '20', '--target', 'devbox-runpod'], t.opts)).toBe(0);
@@ -677,8 +677,8 @@ describe('lw test', () => {
   it('runs devbox verify for --gate --base, as lw verify passes them', async () => {
     const root = await workspace();
     await put(root, { 'node_modules/.bin/devbox': '' });
-    const green = JSON.stringify({ run: 'r1', at: null, client: '4.1.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: true, steps: [] });
-    const answers: Record<string, string[]> = { version: ['devbox 4.1.0', 'protocol 4'], result: [green] };
+    const green = JSON.stringify({ run: 'r1', at: null, client: '4.15.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: true, steps: [] });
+    const answers: Record<string, string[]> = { version: ['devbox 4.15.0', 'protocol 4'], result: [green] };
     const exec = scriptedExec((_cmd, args) => ({ lines: answers[args[1] ?? ''] ?? ['devbox: green (0 steps: 0 ran, 0 carried)'] }));
     const t = io(root, { targets: targetManager(testingConfig.parse({}), { exec }) });
     expect(await testCommand.run(['--gate', '--base', 'main', '--devbox'], t.opts)).toBe(0);
@@ -690,11 +690,11 @@ describe('lw test', () => {
     await put(root, { 'node_modules/.bin/devbox': '' });
     const failed = 'modules/cache/ts/tests/unit/services/keys.test.mts';
     const unfinished = 'modules/queue/ts/tests/unit/lease.test.mts';
-    const stopped = JSON.stringify({ run: 'r1', at: null, client: '4.1.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: false, steps: [{ name: 'ts:cache', outcome: 'fail', code: 1, failed_files: [failed] }], unfinished_files: [{ step: 'ts:queue', path: unfinished }] });
+    const stopped = JSON.stringify({ run: 'r1', at: null, client: '4.15.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: false, steps: [{ name: 'ts:cache', outcome: 'fail', code: 1, failed_files: [failed] }], unfinished_files: [{ step: 'ts:queue', path: unfinished }] });
     const signals = new EventEmitter();
     let aborted = false;
     const exec = scriptedExec((_cmd, args, opts) => {
-      if (args[1] === 'version') return { lines: ['devbox 4.1.0', 'protocol 4'] };
+      if (args[1] === 'version') return { lines: ['devbox 4.15.0', 'protocol 4'] };
       if (args[1] === 'result') return { lines: [stopped] };
       signals.emit('SIGTERM');
       aborted = opts.signal?.aborted === true;
