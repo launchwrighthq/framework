@@ -73,8 +73,8 @@ beforeEach(() => {
   if (UNIT) fakeTimers();
 });
 
-/** Added to the error of a wait that fails on fake timers (rule "A DOM test loads its lazy chunks in `beforeAll`"). */
-export const FAKE_WAIT_HINT = `The wait counted fake time: one frame of ${FRAME_MS} ms per waitFor step. A lazy import() or other real I/O does not land in fake time. Load lazy chunks in beforeAll.`;
+/** Added to the error of a wait that fails on fake timers. */
+export const FAKE_WAIT_HINT = `The wait counted fake time: one frame of ${FRAME_MS} ms per waitFor step. A step lets a running import() finish first. Other real I/O does not land in fake time.`;
 
 function explainWait(err: unknown): unknown {
   if (vi.isFakeTimers() && err instanceof Error) Object.defineProperty(err, 'message', { value: `${err.message}\n\n${FAKE_WAIT_HINT}` });
@@ -84,6 +84,8 @@ function explainWait(err: unknown): unknown {
 // Testing Library steps fake timers only when it finds a `jest` global. Each `waitFor` then
 // alternates: let answered work land and check, then move one frame, let it land and check.
 // So a response still lands before a timer that is due after it, as in real time.
+// Vitest asks its server for every import(), a cached one too, so a wait lets a running import
+// finish before it moves a frame. Else a busy host fails the first test that opens a lazy page.
 let moves = false;
 const outer = getConfig();
 // `waitFor` asks for its 50 ms interval and React Testing Library for 0 ms; a step is one frame at most.
@@ -104,6 +106,7 @@ configure({
     }),
   unstable_advanceTimersWrapper: (step) =>
     outer.unstable_advanceTimersWrapper(async () => {
+      if (!moves) await vi.dynamicImportSettled();
       await vi.advanceTimersByTimeAsync(0);
       if (moves) {
         await step();
