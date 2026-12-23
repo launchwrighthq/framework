@@ -1,18 +1,22 @@
 // `endpoint()`: one API route declared once. The catalogue reads the same object for
 // OpenAPI, the docs, `llms.txt`, MCP tools and the typed client.
 import { AUDIT, withAudit } from '@launchwrighthq/audit';
-import { HttpError, type HandlerArgs, type InlineRate, isRateSpec, parseRate, RATE_POLICIES, RATE_STORE, type RequestContext, withInlineRates } from '@launchwrighthq/http';
-import { CLOCK, CONFIG, type Container, LaunchwrightError, z } from '@launchwrighthq/kernel';
+import { HttpError, type HandlerArgs, type InlineRate, isRateSpec, type RequestContext, withInlineRates } from '@launchwrighthq/http';
+import { CONFIG, type Container, LaunchwrightError, z } from '@launchwrighthq/kernel';
 import { UNSAFE_METHODS } from '@launchwrighthq/kernel/fetch';
 import { canInRequest } from '@launchwrighthq/rbac';
 import { type ApiConfig, apiConfig } from '../config.mts';
-import { actorScopes, callerKey, rbacActor } from './actor.mts';
+import { actorScopes, rbacActor } from './actor.mts';
 import { ApiError, errorResponse, errorsMapped, markMapped } from './errors.mts';
-import { withIdempotency } from './idempotency.mts';
+import { type IdempotentResult, withIdempotency } from './idempotency.mts';
 import type { JsonSchema } from './openapi.mts';
+import { callerBucket, charge, chargeAll, type EndpointRate, type RateCharge, rateCharges, rateText } from './rates.mts';
 import { scopesAllow } from './scopes.mts';
+import { coerceText } from './text-input.mts';
 
 export { ApiError } from './errors.mts';
+export { charge, chargePolicy, DEFAULT_POLICY } from './rates.mts';
+export { objectShape } from './text-input.mts';
 
 /** Marks an endpoint object. A symbol survives the spread of `{ ...meta, handle }`. */
 export const ENDPOINT = Symbol.for('launchwright.api.endpoint');
@@ -84,8 +88,12 @@ export interface EndpointDef<I extends z.ZodType, O extends z.ZodType> {
   output?: O;
   /** A permission leaf, or null for a public endpoint. */
   permission: string | null;
-  /** A per-caller rate such as `60/min`, or the name of a `ratelimit` policy. */
-  rateLimit?: string;
+  /**
+   * A per-caller rate such as `60/min`, or the name of a `ratelimit` policy. A list charges each
+   * entry in order. The first one over its limit refuses the call, and the policies before it get
+   * their takes back. `{ policy, cost }` makes one call cost more than one take.
+   */
+  rateLimit?: EndpointRate;
   /** Writes an audit row with the state before and after. */
   audit?: boolean | AuditOptions<z.output<I>, z.output<O>>;
   /** Exposes the endpoint as an MCP tool. */
@@ -104,8 +112,17 @@ export interface EndpointDef<I extends z.ZodType, O extends z.ZodType> {
    * no `idempotencyKey` argument. The handler reads the header or the argument itself.
    * `{ minLength, maxLength }`: the module keeps the keys, and a key outside that length gives 400
    * `api.idempotency.key`. Default: 1 to 255 characters.
+   * `{ keepRefusals: true }`: a 4xx `HttpError` of the handler is the answer of the key too, so a
+   * repeat replays it. A 408, 425 or 429 and a refusal before the handler still free the key.
    */
-  idempotency?: false | IdempotencyLength;
+  idempotency?: false | IdempotencyOptions;
+  /**
+   * The request body is a file, not JSON: `binary` for one file as the whole body, `multipart` for
+   * a form with files. The server parses no body, so `input` holds the query and the path values
+   * and the handler reads `ctx.req`. Only for POST, PUT and PATCH, without `mcp`. The module keeps
+   * no `Idempotency-Key`, because its hash does not cover the file.
+   */
+  upload?: UploadKind;
   /** Requests and answers for the docs. */
   examples?: EndpointExample[];
   /** The errors the endpoint answers, for the docs. */
@@ -130,7 +147,10 @@ export interface EndpointMeta {
   readonly input: z.ZodType;
   readonly output?: z.ZodType;
   readonly permission: string | null;
+  /** The rate limits as text, for example `60/min` or `notes.write, tenant.write (cost 5)`. */
   readonly rateLimit?: string;
+  /** The charges of one call, in order. */
+  readonly rateCharges: readonly RateCharge[];
   readonly audit: false | AuditOptions<any, any>;
   readonly mcp: false | McpOptions;
   readonly deprecated: boolean;
@@ -140,6 +160,10 @@ export interface EndpointMeta {
   readonly idempotency: boolean;
   /** The length of an `Idempotency-Key` that the endpoint takes. */
   readonly idempotencyLength: Required<IdempotencyLength>;
+  /** True when a repeat replays a 4xx refusal of the handler. */
+  readonly idempotencyKeepsRefusals: boolean;
+  /** The kind of file body, when the endpoint takes one. */
+  readonly upload?: UploadKind;
   readonly examples: readonly EndpointExample[];
   readonly errors: readonly EndpointErrorDoc[];
   readonly meta?: Readonly<Record<string, unknown>>;
@@ -151,6 +175,15 @@ export interface IdempotencyLength {
   maxLength?: number;
 }
 
+/** The idempotency options of an endpoint. */
+export interface IdempotencyOptions extends IdempotencyLength {
+  /** Default: false, so each failed call frees its key. */
+  keepRefusals?: boolean;
+}
+
+/** A file body: one file as the whole body, or a form with files. */
+export type UploadKind = 'binary' | 'multipart';
+
 /** The key length that the `api_idempotency` rows take: 1 to 255 visible ASCII characters. */
 export const IDEMPOTENCY_LENGTH: Required<IdempotencyLength> = { minLength: 1, maxLength: 255 };
 
@@ -158,6 +191,8 @@ export const IDEMPOTENCY_LENGTH: Required<IdempotencyLength> = { minLength: 1, m
 export interface RunOptions {
   /** Keys whose values came as text (query and path). A number or boolean field is parsed from text. */
   textKeys?: ReadonlySet<string>;
+  /** Called after every check passed, right before the handler starts. */
+  onHandle?: () => void;
 }
 
 /** An endpoint: its metadata, `handle` for the http module and `run` for the MCP server. */
@@ -191,106 +226,9 @@ function shouldValidateOutput(c: Container, cfg: ApiConfig): boolean {
   return !c.has(CONFIG) || c.get(CONFIG).env !== 'production';
 }
 
-/** The policy that the per-caller bucket uses when config `api.rateLimit` is absent. */
-export const DEFAULT_POLICY = 'api.default';
-
-/**
- * The subject of a named policy: `api-key` is the caller key (the key, the OAuth client and user,
- * the user, or the address), so each caller gets its own bucket. `route` is the route id.
- */
-function apiSubject(ctx: RequestContext, scope: string): Record<string, string | undefined> {
-  const a = ctx.actor as Record<string, unknown> | undefined;
-  const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
-  return { 'api-key': callerKey(ctx), user: text(a?.userId ?? a?.id), tenant: text(a?.tenantId), ip: ctx.ip ?? ctx.remoteAddr, route: scope };
-}
-
-/** Charges the named policy `name` of the `ratelimit` module. Over the limit: 429 `api.rate.limited`. */
-export async function chargePolicy(ctx: RequestContext, name: string, scope: string): Promise<void> {
-  const policies = ctx.container.has(RATE_POLICIES) ? ctx.get(RATE_POLICIES) : undefined;
-  if (policies === undefined || !policies.has(name)) {
-    throw new LaunchwrightError('api.rate.policy', `Rate limit "${name}" is not a rate such as 600/min, and no ratelimit policy has this name.`, {
-      context: { policy: name },
-    });
-  }
-  const take = await policies.take(name, apiSubject(ctx, scope));
-  if (!take.ok) {
-    throw new HttpError(429, 'api.rate.limited', `Over the rate limit ${name} for this caller`, {
-      headers: {
-        'retry-after': String(Math.max(1, Math.ceil(take.retryAfterMs / 1000))),
-        'x-ratelimit-limit': String(take.limit),
-        'x-ratelimit-remaining': String(take.remaining),
-        'x-ratelimit-reset': String(Math.ceil(take.resetAt / 1000)),
-      },
-    });
-  }
-}
-
-/** The per-caller bucket of all endpoints: config `api.rateLimit`, else policy `api.default` when it exists. */
-function callerBucket(ctx: RequestContext, cfg: ApiConfig): string | undefined {
-  if (cfg.rateLimit !== undefined) return cfg.rateLimit;
-  return ctx.container.has(RATE_POLICIES) && ctx.get(RATE_POLICIES).has(DEFAULT_POLICY) ? DEFAULT_POLICY : undefined;
-}
-
-/**
- * Charges one bucket of the caller. An inline rate (`60/min`) counts in `RATE_STORE`, and a
- * container without it throws `kernel.unbound`; any other text names a `ratelimit` policy. Over
- * the limit: 429 `api.rate.limited` with `Retry-After`.
- */
-export async function charge(ctx: RequestContext, spec: string, scope: string): Promise<void> {
-  if (!isRateSpec(spec)) return chargePolicy(ctx, spec, scope);
-  const rate = parseRate(spec);
-  const store = ctx.get(RATE_STORE);
-  const now = ctx.get(CLOCK).now();
-  const hit = await store.hit(`api:${spec}:${scope}:${callerKey(ctx)}`, rate.windowMs, now);
-  if (hit.count > rate.limit) {
-    const wait = Math.max(1, Math.ceil((hit.resetAt - now) / 1000));
-    throw new HttpError(429, 'api.rate.limited', `At most ${spec} for this caller`, { headers: { 'retry-after': String(wait) } });
-  }
-}
-
 /** The rates of an endpoint that count in `RATE_STORE`: its own `rateLimit` and config `api.rateLimit`, each when it is a rate such as `60/min`. */
-function endpointRates(own: string | undefined, c: Container): InlineRate[] {
-  return [own, apiSettings(c).rateLimit].filter((s): s is string => s !== undefined && isRateSpec(s)).map((spec) => ({ spec }));
-}
-
-/** The schema that a wrapper (optional, nullable, default) or the input side of a pipe holds, or undefined. */
-function innerSchema(schema: z.ZodType): z.ZodType | undefined {
-  const def: object = schema.def;
-  const inner = 'innerType' in def ? def.innerType : schema.def.type === 'pipe' && 'in' in def ? def.in : undefined;
-  return inner instanceof z.ZodType ? inner : undefined;
-}
-
-/** The zod type name of a schema, without optional, nullable and default wrappers. */
-function baseType(schema: z.ZodType): string {
-  let current = schema;
-  for (let i = 0; i < 10; i += 1) {
-    const inner = innerSchema(current);
-    if (inner === undefined) break;
-    current = inner;
-  }
-  return current.def.type;
-}
-
-/** The fields of an object schema, or undefined. */
-export function objectShape(schema: z.ZodType): Record<string, z.ZodType> | undefined {
-  if (schema instanceof z.ZodObject) return schema.shape;
-  const inner = innerSchema(schema);
-  return inner === undefined ? undefined : objectShape(inner);
-}
-
-/** Parses number and boolean fields that came as text from the query or the path. */
-function coerceText(schema: z.ZodType, raw: unknown, keys: ReadonlySet<string>): unknown {
-  const shape = objectShape(schema);
-  if (shape === undefined || typeof raw !== 'object' || raw === null || Array.isArray(raw)) return raw;
-  const out: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
-  for (const [key, field] of Object.entries(shape)) {
-    const value = out[key];
-    if (!keys.has(key) || typeof value !== 'string') continue;
-    const type = baseType(field);
-    if ((type === 'number' || type === 'int') && value.trim() !== '' && Number.isFinite(Number(value))) out[key] = Number(value);
-    else if (type === 'boolean' && (value === 'true' || value === 'false')) out[key] = value === 'true';
-  }
-  return out;
+function endpointRates(own: readonly RateCharge[], c: Container): InlineRate[] {
+  return [...own.map((r) => r.policy), apiSettings(c).rateLimit].filter((s): s is string => s !== undefined && isRateSpec(s)).map((spec) => ({ spec }));
 }
 
 function fieldErrors(error: z.ZodError): Record<string, string[]> {
@@ -332,7 +270,6 @@ function defaultEntityId(input: unknown, result: unknown): string {
  * is a handler for the route table: `a.post('/notes/:id/publish', publishNote)`.
  */
 export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>>, O extends z.ZodType = z.ZodUnknown>(def: EndpointDef<I, O>): Endpoint<I, O> {
-  if (def.rateLimit !== undefined && isRateSpec(def.rateLimit)) parseRate(def.rateLimit);
   if (def.permission !== null && !/^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$/.test(def.permission)) {
     throw new LaunchwrightError('api.endpoint.permission', `Endpoint "${def.summary}": permission "${def.permission}" is not a leaf such as area.verb.`);
   }
@@ -340,18 +277,22 @@ export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>
   const auditOpts: false | AuditOptions<any, any> = def.audit === true ? {} : def.audit === undefined || def.audit === false ? false : def.audit;
   const mcpOpts: false | McpOptions = def.mcp === true ? {} : def.mcp === undefined || def.mcp === false ? false : def.mcp;
   const status = def.status ?? 200;
-  const keyLength = idempotencyLengthOf(def);
+  const rates = rateCharges(def.rateLimit);
+  if (def.upload !== undefined) checkUpload(def);
 
   const run = async (ctx: RequestContext, raw: unknown, opts: RunOptions = {}): Promise<unknown> => {
     const cfg = apiSettings(ctx.container);
     const bucket = callerBucket(ctx, cfg);
     if (bucket !== undefined) await charge(ctx, bucket, 'all');
-    if (def.rateLimit !== undefined) await charge(ctx, def.rateLimit, routeName(ctx));
+    await chargeAll(ctx, rates, routeName(ctx));
     if (def.permission !== null) await checkPermission(ctx, def.permission, def.authorize, cfg);
     if (def.gate !== undefined) await def.gate(ctx);
     const parsed = input.safeParse(opts.textKeys ? coerceText(input, raw, opts.textKeys) : raw);
     if (!parsed.success) throw new ApiError(400, 'api.input.invalid', 'The input is not valid', fieldErrors(parsed.error), { cause: parsed.error });
-    const call = (value: unknown): Promise<unknown> => Promise.resolve(def.handle({ input: value as z.output<I>, ctx }));
+    const call = async (value: unknown): Promise<unknown> => {
+      opts.onHandle?.();
+      return def.handle({ input: value as z.output<I>, ctx });
+    };
     let result: unknown;
     if (auditOpts === false) {
       result = await call(parsed.data);
@@ -370,15 +311,7 @@ export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>
       const ip = ctx.ip ?? ctx.remoteAddr;
       result = await audited(parsed.data, { actor, get: (t) => ctx.get(t), ...(ip !== undefined ? { ip } : {}) });
     }
-    if (def.output !== undefined && !(result instanceof Response) && shouldValidateOutput(ctx.container, cfg)) {
-      const out = def.output.safeParse(result);
-      if (!out.success) {
-        throw new LaunchwrightError('api.output.invalid', `Endpoint "${def.summary}" returned a value that does not match its output schema`, {
-          cause: out.error,
-          context: { fields: fieldErrors(out.error) },
-        });
-      }
-    }
+    checkOutput(def, result, ctx.container, cfg);
     return result;
   };
 
@@ -386,9 +319,9 @@ export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>
     const textKeys = new Set([...Object.keys(ctx.query), ...Object.keys(ctx.params)]);
     const headers: Record<string, string> = def.deprecated ? { deprecation: 'true' } : {};
     try {
-      const key = def.idempotency === false ? null : ctx.req.headers.get('idempotency-key');
+      const key = made.idempotency ? ctx.req.headers.get('idempotency-key') : null;
       if (key !== null && UNSAFE_METHODS.has(ctx.req.method)) {
-        const done = await withIdempotency(ctx, key, `${ctx.req.method} ${ctx.url.pathname}`, raw, () => run(ctx, raw, { textKeys }), keyLength);
+        const done = await runKeyed(made, ctx, key, `${ctx.req.method} ${ctx.url.pathname}`, raw, { textKeys });
         if (done.value instanceof Response) return done.value;
         if (done.replayed) headers['idempotent-replayed'] = 'true';
         return respond(done.value, done.status === 200 ? status : done.status, headers);
@@ -406,30 +339,75 @@ export function endpoint<I extends z.ZodType = z.ZodObject<Record<string, never>
   };
 
   const made: Endpoint<I, O> = {
-    [ENDPOINT]: true,
-    ...(def.title !== undefined ? { title: def.title } : {}),
-    summary: def.summary,
-    ...(def.description !== undefined ? { description: def.description } : {}),
-    ...(def.tags !== undefined ? { tags: def.tags } : {}),
-    input,
-    ...(def.output !== undefined ? { output: def.output } : {}),
-    permission: def.permission,
-    ...(def.rateLimit !== undefined ? { rateLimit: def.rateLimit } : {}),
+    ...metaOf(def, input, status, rates),
     audit: auditOpts,
     mcp: mcpOpts,
-    deprecated: def.deprecated ?? false,
-    ...(def.authorize !== undefined ? { authorize: def.authorize } : {}),
-    status,
-    idempotency: def.idempotency !== false,
-    idempotencyLength: keyLength,
-    examples: def.examples ?? [],
-    errors: def.errors ?? [],
-    ...(def.meta !== undefined ? { meta: def.meta } : {}),
     def,
     run,
     handle,
   };
-  return withInlineRates(made, (c) => endpointRates(def.rateLimit, c));
+  return withInlineRates(made, (c) => endpointRates(rates, c));
+}
+
+/** The metadata of a definition, without its audit and MCP options. */
+function metaOf(def: EndpointDef<any, any>, input: z.ZodType, status: number, rates: readonly RateCharge[]): Omit<EndpointMeta, 'audit' | 'mcp'> {
+  const { title, description, tags, output, authorize, meta, upload } = def;
+  return {
+    [ENDPOINT]: true,
+    ...(title !== undefined ? { title } : {}),
+    summary: def.summary,
+    ...(description !== undefined ? { description } : {}),
+    ...(tags !== undefined ? { tags } : {}),
+    input,
+    ...(output !== undefined ? { output } : {}),
+    permission: def.permission,
+    ...(rates.length > 0 ? { rateLimit: rateText(rates) } : {}),
+    rateCharges: rates,
+    deprecated: def.deprecated ?? false,
+    ...(authorize !== undefined ? { authorize } : {}),
+    status,
+    idempotency: def.idempotency !== false && upload === undefined,
+    idempotencyLength: idempotencyLengthOf(def),
+    idempotencyKeepsRefusals: def.idempotency !== undefined && def.idempotency !== false && def.idempotency.keepRefusals === true,
+    // `http` reads `body: 'raw'` of a handler object and leaves the file unread.
+    ...(upload !== undefined ? { upload, body: 'raw' as const } : {}),
+    examples: def.examples ?? [],
+    errors: def.errors ?? [],
+    ...(meta !== undefined ? { meta } : {}),
+  };
+}
+
+/** Refuses an upload with an option that needs a JSON body: an MCP tool or a stored idempotency key. */
+function checkUpload(def: { summary: string; mcp?: boolean | McpOptions; idempotency?: false | IdempotencyOptions }): void {
+  const option = def.mcp !== undefined && def.mcp !== false ? 'mcp' : def.idempotency !== undefined && def.idempotency !== false ? 'idempotency' : undefined;
+  if (option === undefined) return;
+  throw new LaunchwrightError('api.endpoint.upload', `Endpoint "${def.summary}": an upload cannot set ${option}. Remove it.`, { context: { option } });
+}
+
+/** Throws `api.output.invalid` when the result does not match the output schema and the config asks for the check. */
+function checkOutput(def: { summary: string; output?: z.ZodType }, result: unknown, c: Container, cfg: ApiConfig): void {
+  if (def.output === undefined || result instanceof Response || !shouldValidateOutput(c, cfg)) return;
+  const out = def.output.safeParse(result);
+  if (out.success) return;
+  throw new LaunchwrightError('api.output.invalid', `Endpoint "${def.summary}" returned a value that does not match its output schema`, {
+    cause: out.error,
+    context: { fields: fieldErrors(out.error) },
+  });
+}
+
+/** The 4xx answers that ask the caller to try the same call again. */
+const TRY_AGAIN: ReadonlySet<number> = new Set([408, 425, 429]);
+
+/**
+ * Runs an endpoint once per caller and key, for HTTP and MCP. With `keepRefusals`, a 4xx refusal
+ * of the handler is the stored answer. A refusal before the handler (rate, permission, gate,
+ * input) can change without a new key, so it frees the key.
+ */
+export function runKeyed(ep: Endpoint<any, any>, ctx: RequestContext, key: string, scope: string, raw: unknown, opts: RunOptions = {}): Promise<IdempotentResult> {
+  let handling = false;
+  const run = (): Promise<unknown> => ep.run(ctx, raw, { ...opts, onHandle: () => void (handling = true) });
+  const keep = (err: HttpError): boolean => handling && err.status >= 400 && err.status < 500 && !TRY_AGAIN.has(err.status);
+  return withIdempotency(ctx, key, scope, raw, run, ep.idempotencyLength, ep.idempotencyKeepsRefusals ? keep : undefined);
 }
 
 /** The key length of an endpoint. A bound outside 1 to 255, or a minimum over the maximum, throws `api.endpoint.idempotency`. */

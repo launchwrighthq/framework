@@ -2,10 +2,12 @@
 import { type Db, DEFAULT_TENANT_ID, scopedQuery, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { HttpError, type RequestContext } from '@launchwrighthq/http';
 import { LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
+import { requestTenant } from '@launchwrighthq/rbac';
 import { eq, lte } from 'drizzle-orm';
 import { apiIdempotency } from '../schema.mts';
 import { IDEMPOTENCY } from '../tokens.mts';
 import { callerKey } from './actor.mts';
+import { errorFields } from './errors.mts';
 import { sha256Hex, stableJson } from './secrets.mts';
 
 /** 1 to 255 visible ASCII characters. */
@@ -93,11 +95,25 @@ export interface IdempotentResult {
   replayed: boolean;
 }
 
+/** The stored form of a kept refusal. The row holds its status. */
+interface StoredRefusal {
+  code: string;
+  message: string;
+  fields: Record<string, unknown>;
+}
+
+/** The refusal of a stored answer, marked as a replay. A stored success has a status under 400. */
+function replayedRefusal(status: number, value: unknown): HttpError {
+  const { code, message, fields } = value as StoredRefusal;
+  return new HttpError(status, code, message, { fields, headers: { 'idempotent-replayed': 'true' } });
+}
+
 /**
  * Runs `run` once per caller and key. `scope` names the operation (method and path, or the MCP
  * tool), and goes into the request hash with the input. A result that is a `Response` is not
  * stored. A failure frees the key. `length` narrows the key length of the store: a key outside it
- * gives 400 `api.idempotency.key`.
+ * gives 400 `api.idempotency.key`. When `keep` is true for an `HttpError` of `run`, its status,
+ * code, message and fields are the stored answer, and a repeat throws the same refusal.
  */
 export async function withIdempotency(
   ctx: RequestContext,
@@ -106,6 +122,7 @@ export async function withIdempotency(
   input: unknown,
   run: () => Promise<unknown>,
   length?: { minLength: number; maxLength: number },
+  keep?: (err: HttpError) => boolean,
 ): Promise<IdempotentResult> {
   if (length !== undefined && (key.length < length.minLength || key.length > length.maxLength)) {
     throw new HttpError(400, 'api.idempotency.key', `Idempotency-Key must be ${length.minLength} to ${length.maxLength} visible ASCII characters`);
@@ -115,14 +132,21 @@ export async function withIdempotency(
   }
   const store = ctx.get(IDEMPOTENCY);
   const tenantId = (ctx.actor as { tenantId?: unknown } | undefined)?.tenantId;
-  const tenant = typeof tenantId === 'string' ? tenantId : DEFAULT_TENANT_ID;
+  // An anonymous caller has only an address, which two tenant hosts can share.
+  const tenant = typeof tenantId === 'string' ? tenantId : (requestTenant(ctx) ?? DEFAULT_TENANT_ID);
   const begun = await store.begin({ tenantId: tenant, caller: callerKey(ctx), key, requestHash: sha256Hex(stableJson({ scope, input })) });
+  if (begun.kind === 'replay' && begun.status >= 400) throw replayedRefusal(begun.status, begun.value);
   if (begun.kind === 'replay') return { value: begun.value, status: begun.status, replayed: true };
   let value: unknown;
   try {
     value = await run();
   } catch (err) {
-    await store.abandon(tenant, begun.id);
+    if (err instanceof HttpError && keep?.(err) === true) {
+      const refusal: StoredRefusal = { code: err.code, message: err.message, fields: errorFields(err) };
+      await store.complete(tenant, begun.id, err.status, refusal);
+    } else {
+      await store.abandon(tenant, begun.id);
+    }
     throw err;
   }
   if (value instanceof Response) {

@@ -31,10 +31,13 @@ export {
   type EndpointMeta,
   IDEMPOTENCY_LENGTH,
   type IdempotencyLength,
+  type IdempotencyOptions,
   isEndpoint,
   type McpOptions,
   type RunOptions,
+  type UploadKind,
 } from './services/endpoint.mts';
+export { type EndpointRate, type RateCharge } from './services/rates.mts';
 export { type IdempotencyBegin, type IdempotencyStart, IdempotencyStore, type IdempotentResult, withIdempotency } from './services/idempotency.mts';
 export { keyEndpoints, type KeyEndpointOptions } from './services/key-endpoints.mts';
 export { API_KEY, type ApiKeyOptions, type ApiKeyRecord, ApiKeyService, apiKeyGuard, bearerOf, keyActor, KeyFormat, type KeyFormatConfig, type NewApiKey, suspended, wrongTenant } from './services/keys.mts';
@@ -42,6 +45,7 @@ export {
   MCP_PROTOCOL_VERSIONS,
   type McpHost,
   type McpPrompt,
+  mcpPrompts,
   type McpResource,
   mcpResources,
   McpServer,
@@ -73,4 +77,4 @@ export { type ImportDocument, type ImportSchema, pascal, renderImport, sampleOf 
 export { idempotencyKeySchema, type JsonSchema, jsonSchema, type OpenApiOptions, openApiDocument, openApiPath, splitInput, type SplitInput, tagOf } from './services/openapi.mts';
 export { ALPHABET_CLASS, randomChars, randomText, s256, sha256Hex, stableJson } from './services/secrets.mts';
 export { deprecationHeaders, replacementUrl, versionGate } from './services/versions.mts';
-export { API_KEYS, IDEMPOTENCY, MCP_HOSTS, MCP_RESOURCES, OAUTH } from './tokens.mts';
+export { API_KEYS, IDEMPOTENCY, MCP_HOSTS, MCP_PROMPTS, MCP_RESOURCES, OAUTH } from './tokens.mts';

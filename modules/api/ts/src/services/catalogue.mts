@@ -35,6 +35,14 @@ export function pathParams(path: string): string[] {
   return [...path.matchAll(/:([A-Za-z0-9_]+)/g)].map((m) => m[1] as string);
 }
 
+/** The path segments after the version. A route without a version segment starts after `versionBase`; one outside a version starts at the root. */
+export function resourceSegments(entry: Pick<CatalogueEntry, 'path' | 'version' | 'route'>): string[] {
+  const base = entry.route.versionBase;
+  const parts = (base === undefined ? entry.path : entry.path.slice(base.length)).split('/').filter((p) => p !== '');
+  const at = base !== undefined || entry.version === undefined ? -1 : parts.indexOf(entry.version);
+  return parts.slice(at + 1);
+}
+
 /** The default tool name: the route id, else the method and the path, in `[a-z0-9_]`. */
 function toolName(route: RouteEntry, endpoint: Endpoint): string {
   if (endpoint.mcp !== false && endpoint.mcp.name !== undefined) return endpoint.mcp.name;
@@ -47,7 +55,8 @@ function toolName(route: RouteEntry, endpoint: Endpoint): string {
 
 /**
  * Collects every endpoint route of the tables. A route whose handler is not an `endpoint()` is
- * left out. Two entries with the same tool name throw `api.catalogue.duplicate`.
+ * left out. Two entries with the same tool name throw `api.catalogue.duplicate`. An upload endpoint
+ * on GET or DELETE throws `api.catalogue.upload`.
  */
 export function buildCatalogue(tables: readonly RouteTable[]): Catalogue {
   const entries: CatalogueEntry[] = [];
@@ -55,6 +64,9 @@ export function buildCatalogue(tables: readonly RouteTable[]): Catalogue {
   for (const route of tables.flatMap((t) => t.routes)) {
     if (route.kind !== 'handler' || !isEndpoint(route.handler)) continue;
     const endpoint = route.handler;
+    if (endpoint.upload !== undefined && (route.method === 'GET' || route.method === 'DELETE')) {
+      throw new LaunchwrightError('api.catalogue.upload', `Route ${route.method} ${route.path} has an upload endpoint. Use POST, PUT or PATCH.`, { context: { method: route.method, path: route.path } });
+    }
     const entry: CatalogueEntry = {
       id: route.id ?? `${route.method} ${route.path}`,
       method: route.method,

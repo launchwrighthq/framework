@@ -2,7 +2,8 @@
 import { z } from '@launchwrighthq/kernel';
 import { UNSAFE_METHODS } from '@launchwrighthq/kernel/fetch';
 import type { VersionConfig } from '../config.mts';
-import type { Catalogue, CatalogueEntry } from './catalogue.mts';
+import { type Catalogue, type CatalogueEntry, resourceSegments } from './catalogue.mts';
+import type { EndpointExample, UploadKind } from './endpoint.mts';
 
 export type JsonSchema = Record<string, unknown> & {
   type?: string | string[];
@@ -26,14 +27,14 @@ export interface SplitInput {
   body?: JsonSchema;
 }
 
-/** Splits the input schema of an entry: path parameters, then query (GET, DELETE) or body (POST, PUT, PATCH). */
+/** Splits the input schema of an entry: path parameters, then query (GET, DELETE and an upload) or body (POST, PUT, PATCH). */
 export function splitInput(entry: CatalogueEntry): SplitInput {
   const schema = jsonSchema(entry.endpoint.input, 'input');
   const props = schema.properties ?? {};
   const required = new Set(schema.required ?? []);
   const path = entry.params.map((name) => ({ name, schema: props[name] ?? { type: 'string' } }));
   const rest = Object.entries(props).filter(([name]) => !entry.params.includes(name));
-  if (entry.method === 'GET' || entry.method === 'DELETE') {
+  if (entry.method === 'GET' || entry.method === 'DELETE' || entry.endpoint.upload !== undefined) {
     return { path, query: rest.map(([name, s]) => ({ name, schema: s, required: required.has(name) })) };
   }
   if (schema.type !== 'object') return { path, query: [], body: schema };
@@ -59,10 +60,22 @@ export function openApiPath(path: string): string {
 export function tagOf(entry: CatalogueEntry): string {
   const first = entry.endpoint.tags?.[0];
   if (first !== undefined) return first;
-  const parts = entry.path.split('/').filter((p) => p !== '' && !p.startsWith(':'));
-  const at = entry.version === undefined ? -1 : parts.indexOf(entry.version);
-  return parts[at + 1] ?? parts[0] ?? 'default';
+  const statics = (parts: string[]): string | undefined => parts.find((p) => p !== '' && !p.startsWith(':'));
+  return statics(resourceSegments(entry)) ?? statics(entry.path.split('/')) ?? 'default';
 }
+
+/** Who may call an entry: the permission of the endpoint, else of its route, and the auth methods of the route. */
+export interface AccessRule {
+  permission: string | null;
+  auth: readonly string[];
+}
+
+export function accessOf(entry: CatalogueEntry): AccessRule {
+  return { permission: entry.endpoint.permission ?? entry.route.permission ?? null, auth: entry.route.auth ?? [] };
+}
+
+/** The media type of a file body. */
+export const UPLOAD_TYPE: Readonly<Record<UploadKind, string>> = { binary: 'application/octet-stream', multipart: 'multipart/form-data' };
 
 const ERROR_SCHEMA: JsonSchema = {
   type: 'object',
@@ -85,6 +98,32 @@ const errorResponse = (description: string): Record<string, unknown> => ({
   content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
 });
 
+/** The request body of an operation: a file, a JSON body, or none. */
+function requestBody(entry: CatalogueEntry, body: JsonSchema | undefined): Record<string, unknown> {
+  const { upload, examples } = entry.endpoint;
+  if (upload !== undefined) {
+    const schema: JsonSchema = upload === 'binary' ? { type: 'string', format: 'binary' } : { type: 'object' };
+    return { requestBody: { required: true, content: { [UPLOAD_TYPE[upload]]: { schema } } } };
+  }
+  if (body === undefined) return {};
+  const requests = examples.filter((e) => (e.input ?? e.body) !== undefined);
+  return { requestBody: { required: true, content: { 'application/json': { schema: body, ...(requests.length > 0 ? { examples: named(requests, (e) => e.input ?? e.body) } : {}) } } } };
+}
+
+/** The 401 and 403 answers of a rule. A public entry has none. */
+function accessResponses(ep: CatalogueEntry['endpoint'], rule: AccessRule): Record<string, unknown> {
+  if (rule.permission === null && rule.auth.length === 0) return {};
+  // The endpoint and the guards of a route refuse with codes of their own.
+  const own = ep.permission !== null;
+  return {
+    401: errorResponse(own ? 'No valid key or session: `api.auth.required`.' : 'No valid key or session.'),
+    403: errorResponse(own ? 'A missing permission or scope: `api.permission.denied`, `api.scope.missing`.' : rule.permission !== null ? 'A missing permission or scope.' : 'The caller may not use this route.'),
+  };
+}
+
+const named = (list: readonly EndpointExample[], pick: (e: EndpointExample) => unknown): Record<string, unknown> =>
+  Object.fromEntries(list.map((e, i) => [e.title ?? `example${i + 1}`, { value: pick(e) }]));
+
 function operation(entry: CatalogueEntry, version: VersionConfig | undefined): Record<string, unknown> {
   const ep = entry.endpoint;
   const split = splitInput(entry);
@@ -103,8 +142,6 @@ function operation(entry: CatalogueEntry, version: VersionConfig | undefined): R
     });
   }
   const answers = ep.examples.filter((e) => e.output !== undefined && (e.status ?? ep.status) === ep.status);
-  const named = (list: typeof ep.examples, pick: (e: (typeof ep.examples)[number]) => unknown): Record<string, unknown> =>
-    Object.fromEntries(list.map((e, i) => [e.title ?? `example${i + 1}`, { value: pick(e) }]));
   const success: Record<string, unknown> = ep.output === undefined && answers.length === 0 ? { description: 'OK' } : {
     description: 'OK',
     content: {
@@ -114,12 +151,10 @@ function operation(entry: CatalogueEntry, version: VersionConfig | undefined): R
       },
     },
   };
+  const rule = accessOf(entry);
   const responses: Record<string, unknown> = { [ep.status]: success };
   if (parameters.length > 0 || split.body !== undefined) responses[400] = errorResponse('The input is not valid: `api.input.invalid` with `fields`.');
-  if (ep.permission !== null) {
-    responses[401] = errorResponse('No valid key or session: `api.auth.required`.');
-    responses[403] = errorResponse('A missing permission or scope: `api.permission.denied`, `api.scope.missing`.');
-  }
+  Object.assign(responses, accessResponses(ep, rule));
   if (keyed) responses[422] = errorResponse('The Idempotency-Key was used with another body: `api.idempotency.mismatch`.');
   if (ep.rateLimit !== undefined) responses[429] = errorResponse(`Over ${ep.rateLimit} for this caller: \`api.rate.limited\`, with Retry-After.`);
   for (const e of ep.errors) {
@@ -127,18 +162,15 @@ function operation(entry: CatalogueEntry, version: VersionConfig | undefined): R
     const line = `\`${e.code}\`: ${e.description}`;
     responses[e.status] = errorResponse(known?.description !== undefined && e.status !== ep.status ? `${known.description} ${line}` : line);
   }
-  const requests = ep.examples.filter((e) => (e.input ?? e.body) !== undefined);
   const op: Record<string, unknown> = {
     operationId: entry.tool,
     summary: ep.summary,
     ...(ep.description !== undefined ? { description: ep.description } : {}),
     tags: [tagOf(entry)],
     parameters,
-    ...(split.body !== undefined
-      ? { requestBody: { required: true, content: { 'application/json': { schema: split.body, ...(requests.length > 0 ? { examples: named(requests, (e) => e.input ?? e.body) } : {}) } } } }
-      : {}),
+    ...requestBody(entry, split.body),
     responses,
-    'x-permission': ep.permission,
+    'x-permission': rule.permission,
   };
   if (ep.deprecated || version?.status === 'deprecated') op.deprecated = true;
   if (entry.route.auth?.includes('api-key')) op.security = [{ apiKey: [] }];
