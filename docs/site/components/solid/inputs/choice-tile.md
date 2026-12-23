@@ -15,7 +15,7 @@ A choice as a tile with an icon and a label. ChoiceTileRow puts tiles of one wid
 ```tsx
 import { ChoiceTile } from '@launchwrighthq/ui/solid';
 
-<ChoiceTile label="Take a photo" size="md" selected columns={2} />
+<ChoiceTile label="Take a photo" size="md" selected />
 ```
 
 ### Small
@@ -25,7 +25,7 @@ import { ChoiceTile } from '@launchwrighthq/ui/solid';
 ```tsx
 import { ChoiceTile } from '@launchwrighthq/ui/solid';
 
-<ChoiceTile label="Take a photo" size="sm" selected columns={2} />
+<ChoiceTile label="Take a photo" size="sm" selected />
 ```
 
 ### Disabled
@@ -35,7 +35,7 @@ import { ChoiceTile } from '@launchwrighthq/ui/solid';
 ```tsx
 import { ChoiceTile } from '@launchwrighthq/ui/solid';
 
-<ChoiceTile label="Take a photo" size="md" columns={2} disabled />
+<ChoiceTile label="Take a photo" size="md" disabled />
 ```
 
 ### Stacked
@@ -45,7 +45,7 @@ import { ChoiceTile } from '@launchwrighthq/ui/solid';
 ```tsx
 import { ChoiceTile } from '@launchwrighthq/ui/solid';
 
-<ChoiceTile label="Take a photo" size="sm" selected columns={1} />
+<ChoiceTile label="Take a photo" size="sm" selected />
 ```
 
 ## Props
@@ -55,7 +55,6 @@ import { ChoiceTile } from '@launchwrighthq/ui/solid';
 | `label` | `JSX.Element` | `"Take a photo"` | The text of the first tile. |
 | `size` | `'sm' \| 'md'` | `"md"` | md puts the icon over the label, sm puts it before the label. |
 | `selected` | `boolean` | `true` | The state of a tile that is on or off. |
-| `columns` | `number` | `2` | The tiles in one row of ChoiceTileRow. |
 | `disabled` | `boolean` | `false` | Turns the tile off. |
 | `onClick` | `function` |  | Called on a press. |
 

@@ -15,14 +15,7 @@ A native range input with its label and its value. The arrow keys, Page Up, Page
 ```tsx
 import { Slider } from '@launchwrighthq/ui/react';
 
-<Slider
-  label="Volume"
-  value={60}
-  min={0}
-  max={100}
-  step={1}
-  unit="%"
- />
+<Slider label="Volume" value={60} min={0} max={100} step={1} />
 ```
 
 ### Ends
@@ -56,7 +49,6 @@ import { Slider } from '@launchwrighthq/ui/react';
   min={5}
   max={50}
   step={5}
-  unit=" km"
   minLabel="5 km"
   maxLabel="50 km"
  />
@@ -75,7 +67,6 @@ import { Slider } from '@launchwrighthq/ui/react';
   min={0}
   max={100}
   step={1}
-  unit="%"
   disabled
  />
 ```
@@ -89,7 +80,6 @@ import { Slider } from '@launchwrighthq/ui/react';
 | `min` | `number` | `0` | The left end. |
 | `max` | `number` | `100` | The right end. |
 | `step` | `number` | `1` | The step of one arrow key. |
-| `unit` | `string` | `"%"` | This story writes it after the value, through format. |
 | `minLabel` | `ReactNode` | `""` | The text under the left end. |
 | `maxLabel` | `ReactNode` | `""` | The text under the right end. |
 | `labelHidden` | `boolean` | `false` | Keeps the label for assistive technology only. |

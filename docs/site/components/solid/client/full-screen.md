@@ -47,7 +47,6 @@ import { FullScreen } from '@launchwrighthq/ui/solid';
   title="Welcome to the studio"
   description="A tour in three steps"
   drag
-  picture
 >Start with a sketch. You can change every part of it later.</FullScreen>
 ```
 
@@ -62,7 +61,6 @@ import { FullScreen } from '@launchwrighthq/ui/solid';
   open
   title="Welcome to the studio"
   description="A tour in three steps"
-  steps
 >Start with a sketch. You can change every part of it later.</FullScreen>
 ```
 
@@ -88,8 +86,6 @@ import { FullScreen } from '@launchwrighthq/ui/solid';
 | `titleHidden` | `boolean` | `false` | Hides the title from the eye. It still names the layer. |
 | `drag` | `boolean` | `false` | Closes the layer with a drag down, and with a swipe from the leading screen edge. |
 | `onBack` | `function` |  | Goes one step back. It draws a back button, and the back button of the host calls it. |
-| `steps` | `boolean` | `false` | Of the sample: gives the layer an onBack. |
-| `picture` | `boolean` | `false` | Of the sample: a picture as the ground of the layer. |
 
 ## Links
 

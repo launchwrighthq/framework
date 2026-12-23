@@ -204,8 +204,9 @@ export default function Episodes() {
 
 `EndpointGrid` reads one console endpoint. It turns the state of the grid into the query and
 shows the rows. The grid keeps the page, the size and the sort in the URL, and it saves the column
-order and widths for each operator. The grid sits in a card with its toolbar and pager. A table
-that is wider than the screen scrolls inside the card, so the page never scrolls sideways.
+order and widths for each operator. A change of `path` or `query` reads again. The grid sits in a
+card with its toolbar and pager. A table that is wider than the screen scrolls inside the card, so
+the page never scrolls sideways.
 
 The toolbar holds one compact control per filter. A text filter shows its label as the
 placeholder, and the label stays for screen readers. "Columns" opens the column menu as a popover.
@@ -1513,8 +1514,9 @@ In a demo build, `ConsoleApp` renders your props with these changes:
 - A banner over the shell says "Example with sample data. Changes stay until you reload." and links
   to the docs. The labels are `console.demo.banner` and `console.demo.docs`.
 - The top entry UI elements (`ui-elements`) has one page per story group of
-  `@launchwrighthq/ui/react/stories`, at `/ui-elements/<group>`, each with an icon of its own. Each
-  page shows each story at its defaults and at each preset.
+  `@launchwrighthq/ui/react/stories` and `@launchwrighthq/console/react/stories`, at
+  `/ui-elements/<group>`, each with an icon of its own. Each page shows each story at its defaults
+  and at each preset.
 
 The base path works outside a demo build too. `createBrowserHistory(window, { base })` serves the
 console under a path such as `/podcasts/admin/`:

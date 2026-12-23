@@ -15,7 +15,7 @@ One line that shrinks its font to fit the width of its parent. When the smallest
 ```tsx
 import { FitText } from '@launchwrighthq/ui/react';
 
-<FitText text="Your order is on its way" minScale={0.8} width={250} />
+<FitText text="Your order is on its way" minScale={0.8} />
 ```
 
 ### Fits
@@ -25,7 +25,7 @@ import { FitText } from '@launchwrighthq/ui/react';
 ```tsx
 import { FitText } from '@launchwrighthq/ui/react';
 
-<FitText text="Your order is on its way" minScale={0.8} width={360} />
+<FitText text="Your order is on its way" minScale={0.8} />
 ```
 
 ### Wraps
@@ -35,7 +35,7 @@ import { FitText } from '@launchwrighthq/ui/react';
 ```tsx
 import { FitText } from '@launchwrighthq/ui/react';
 
-<FitText text="Your order is on its way" minScale={0.8} width={160} />
+<FitText text="Your order is on its way" minScale={0.8} />
 ```
 
 ## Props
@@ -44,7 +44,6 @@ import { FitText } from '@launchwrighthq/ui/react';
 |---|---|---|---|
 | `text` | `string` | `"Your order is on its way"` | The line. |
 | `minScale` | `number` | `0.8` | The smallest share of the font size before the line wraps. |
-| `width` | `number` | `250` | The width of the parent in px, for this story only. |
 
 ## Links
 

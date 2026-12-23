@@ -845,7 +845,8 @@ banner shows. In a demo build, `ConsoleApp` renders the project props with these
 - A banner over the shell: "Example with sample data. Changes stay until you reload.", with a link
   to the docs (`DEMO_DOCS_URL`). The labels are `console.demo.banner` and `console.demo.docs`.
 - The top entry `ui-elements` (label `console.nav.uiElements`): one page per story group of
-  `@launchwrighthq/ui/react/stories`, at `/ui-elements/<group>`, each a tab with an icon of its
+  `@launchwrighthq/ui/react/stories` and of `@launchwrighthq/console/react/stories`, at
+  `/ui-elements/<group>`, each a tab with an icon of its
   own. Each page shows a card
   per story with the component at its defaults and at each preset. An action gets an empty
   function, and an overlay story (a boolean `open` control) renders closed, so its trigger opens

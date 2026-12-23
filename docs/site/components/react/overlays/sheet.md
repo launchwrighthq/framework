@@ -21,7 +21,6 @@ import { Sheet } from '@launchwrighthq/ui/react';
   side="right"
   size="md"
   closeLabel="Close"
-  fields={1}
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -39,7 +38,6 @@ import { Sheet } from '@launchwrighthq/ui/react';
   side="right"
   size="md"
   closeLabel="Close"
-  fields={1}
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -57,7 +55,6 @@ import { Sheet } from '@launchwrighthq/ui/react';
   side="right"
   size="3xl"
   closeLabel="Close"
-  fields={1}
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -75,8 +72,6 @@ import { Sheet } from '@launchwrighthq/ui/react';
   side="right"
   size="md"
   closeLabel="Close"
-  fields={16}
-  search
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -94,7 +89,6 @@ import { Sheet } from '@launchwrighthq/ui/react';
   side="left"
   size="md"
   closeLabel="Close"
-  fields={1}
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -112,7 +106,6 @@ import { Sheet } from '@launchwrighthq/ui/react';
   side="top"
   size="md"
   closeLabel="Close"
-  fields={1}
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -130,7 +123,6 @@ import { Sheet } from '@launchwrighthq/ui/react';
   side="bottom"
   size="md"
   closeLabel="Close"
-  fields={1}
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -149,7 +141,6 @@ import { Sheet } from '@launchwrighthq/ui/react';
   size="md"
   closeLabel="Close"
   drag
-  fields={1}
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -169,7 +160,6 @@ import { Sheet } from '@launchwrighthq/ui/react';
   closeLabel="Close"
   drag
   centred
-  fields={1}
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -187,8 +177,6 @@ import { Sheet } from '@launchwrighthq/ui/react';
   side="right"
   size="md"
   closeLabel="Close"
-  steps
-  fields={1}
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -207,8 +195,6 @@ import { Sheet } from '@launchwrighthq/ui/react';
   size="md"
   closeLabel="Close"
   drag
-  picture
-  fields={1}
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -228,10 +214,6 @@ import { Sheet } from '@launchwrighthq/ui/react';
 | `drag` | `boolean` | `false` | Closes the sheet with a drag to its edge, and with a swipe from the leading screen edge. |
 | `centred` | `boolean` | `false` | Puts the sheet in the middle of the screen from 640 px on. Under it the sheet comes from the bottom. |
 | `onBack` | `function` |  | Goes one step back. It draws a back button, and the back button of the host calls it. |
-| `steps` | `boolean` | `false` | Of the sample: gives the sheet an onBack. |
-| `picture` | `boolean` | `false` | Of the sample: a picture as the ground of the sheet. |
-| `fields` | `number` | `1` | Of the sample: the count of the fields in the SheetBody. Many fields make the body scroll. |
-| `search` | `boolean` | `false` | Of the sample: a search field in a SheetHeader, which stays under the title. |
 
 ## Links
 

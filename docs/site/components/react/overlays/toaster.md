@@ -16,7 +16,6 @@ The region that shows toasts from a toast store. An error or a warning toast is 
 import { Toaster } from '@launchwrighthq/ui/react';
 
 <Toaster
-  message="Changes saved"
   placement="bottom-end"
   label="Notifications"
   dismissLabel="Dismiss"
@@ -31,8 +30,6 @@ import { Toaster } from '@launchwrighthq/ui/react';
 import { Toaster } from '@launchwrighthq/ui/react';
 
 <Toaster
-  message="Widget removed"
-  action="Undo"
   placement="bottom-end"
   label="Notifications"
   dismissLabel="Dismiss"
@@ -47,9 +44,6 @@ import { Toaster } from '@launchwrighthq/ui/react';
 import { Toaster } from '@launchwrighthq/ui/react';
 
 <Toaster
-  message="Payment failed"
-  detail="The bank declined the card."
-  action="Retry"
   placement="bottom-end"
   label="Notifications"
   dismissLabel="Dismiss"
@@ -63,12 +57,7 @@ import { Toaster } from '@launchwrighthq/ui/react';
 ```tsx
 import { Toaster } from '@launchwrighthq/ui/react';
 
-<Toaster
-  message="Changes saved"
-  placement="top"
-  label="Notifications"
-  dismissLabel="Dismiss"
- />
+<Toaster placement="top" label="Notifications" dismissLabel="Dismiss" />
 ```
 
 ### Long text
@@ -79,7 +68,6 @@ import { Toaster } from '@launchwrighthq/ui/react';
 import { Toaster } from '@launchwrighthq/ui/react';
 
 <Toaster
-  message="The new name shows on every invoice, every reminder and every export of the project. Members see it at once, and old links keep working."
   placement="bottom-end"
   label="Notifications"
   dismissLabel="Dismiss"
@@ -90,9 +78,6 @@ import { Toaster } from '@launchwrighthq/ui/react';
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `message` | `string` | `"Changes saved"` | The text of the toasts that the buttons of this story push. |
-| `detail` | `string` | `""` | The second line of the toasts. |
-| `action` | `string` | `""` | The label of the action button of the toasts. |
 | `placement` | `ToastPlacement` | `"bottom-end"` | Where the region sits while no modal overlay is open. |
 | `label` | `string` | `"Notifications"` | The name of the region for assistive technology. |
 | `dismissLabel` | `string` | `"Dismiss"` | The label of each dismiss button. |

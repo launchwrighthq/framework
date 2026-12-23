@@ -20,7 +20,6 @@ import { TopBar } from '@launchwrighthq/ui/react';
   align="start"
   ground="solid"
   placement="sticky"
-  actions
  />
 ```
 
@@ -36,7 +35,6 @@ import { TopBar } from '@launchwrighthq/ui/react';
   align="center"
   ground="solid"
   placement="sticky"
-  actions
  />
 ```
 
@@ -67,8 +65,6 @@ import { TopBar } from '@launchwrighthq/ui/react';
   align="start"
   ground="solid"
   placement="sticky"
-  actions
-  below="12 items in 3 folders"
  />
 ```
 
@@ -84,7 +80,6 @@ import { TopBar } from '@launchwrighthq/ui/react';
   align="center"
   ground="solid"
   placement="sticky"
-  actions
  />
 ```
 
@@ -96,8 +91,6 @@ import { TopBar } from '@launchwrighthq/ui/react';
 | `align` | `'start' \| 'center'` | `"start"` | The place of the title. |
 | `ground` | `'solid' \| 'clear'` | `"solid"` | Clear shows the page through the bar until the page scrolls. |
 | `placement` | `'sticky' \| 'static'` | `"sticky"` | Sticky stays at the top while the page scrolls. |
-| `actions` | `boolean` | `true` | Adds a back button at the start and a search button at the end. |
-| `below` | `string` | `""` | The content of the second row. |
 
 ## Links
 

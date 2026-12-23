@@ -11,43 +11,61 @@ Each component page shows the examples of one component, the code of each exampl
 
 <KitGallery kit="react" group="Controls" slug="controls" />
 
-[Button](/components/react/controls/button), [Checkbox](/components/react/controls/checkbox), [Toggle](/components/react/controls/toggle), [Select](/components/react/controls/select), [Input](/components/react/controls/input), [Textarea](/components/react/controls/textarea).
+[Button](/components/react/controls/button), [Checkbox](/components/react/controls/checkbox), [Toggle](/components/react/controls/toggle), [Select](/components/react/controls/select), [Input](/components/react/controls/input), [Textarea](/components/react/controls/textarea), [Primary Action](/components/react/controls/primary-action), [Action Button](/components/react/controls/action-button).
 
 ### Inputs {#admin-kit-inputs}
 
 <KitGallery kit="react" group="Inputs" slug="inputs" />
 
-[Code Input](/components/react/inputs/code-input), [Copy Button](/components/react/inputs/copy-button), [Field](/components/react/inputs/field), [Multi Select](/components/react/inputs/multi-select), [Radio Group](/components/react/inputs/radio-group), [Searchable Select](/components/react/inputs/searchable-select), [Toggle Group](/components/react/inputs/toggle-group), [Number Field](/components/react/inputs/number-field), [Form Section](/components/react/inputs/form-section), [Calendar](/components/react/inputs/calendar), [Date Input](/components/react/inputs/date-input), [Date Range Filter](/components/react/inputs/date-range-filter), [Chip](/components/react/inputs/chip), [Choice Tile](/components/react/inputs/choice-tile), [Option Row](/components/react/inputs/option-row), [Slider](/components/react/inputs/slider), [Picker Field](/components/react/inputs/picker-field).
+[Code Input](/components/react/inputs/code-input), [Copy Button](/components/react/inputs/copy-button), [Field](/components/react/inputs/field), [Multi Select](/components/react/inputs/multi-select), [Radio Group](/components/react/inputs/radio-group), [Searchable Select](/components/react/inputs/searchable-select), [Toggle Group](/components/react/inputs/toggle-group), [Number Field](/components/react/inputs/number-field), [Form Section](/components/react/inputs/form-section), [Calendar](/components/react/inputs/calendar), [Date Input](/components/react/inputs/date-input), [Date Range Filter](/components/react/inputs/date-range-filter), [Chip](/components/react/inputs/chip), [Choice Tile](/components/react/inputs/choice-tile), [Option Row](/components/react/inputs/option-row), [Slider](/components/react/inputs/slider), [Picker Field](/components/react/inputs/picker-field), [Form](/components/react/inputs/form), [Form Layout](/components/react/inputs/form-layout), [Form Section Card](/components/react/inputs/form-section-card), [Form Field](/components/react/inputs/form-field), [Chip Picker](/components/react/inputs/chip-picker), [Chip Multi Picker](/components/react/inputs/chip-multi-picker), [Date Field](/components/react/inputs/date-field), [Json Editor](/components/react/inputs/json-editor), [Typed Fields](/components/react/inputs/typed-fields).
 
 ### Overlays {#admin-kit-overlays}
 
 <KitGallery kit="react" group="Overlays" slug="overlays" />
 
-[Dialog](/components/react/overlays/dialog), [Sheet](/components/react/overlays/sheet), [Popover](/components/react/overlays/popover), [Tooltip](/components/react/overlays/tooltip), [Info Tooltip](/components/react/overlays/info-tooltip), [Overflow Text](/components/react/overlays/overflow-text), [Reason Dialog](/components/react/overlays/reason-dialog), [Toaster](/components/react/overlays/toaster), [Confirm Dialog](/components/react/overlays/confirm-dialog), [Confirm Provider](/components/react/overlays/confirm-provider), [Alert Dialog](/components/react/overlays/alert-dialog), [Guarded](/components/react/overlays/guarded).
+[Dialog](/components/react/overlays/dialog), [Sheet](/components/react/overlays/sheet), [Popover](/components/react/overlays/popover), [Tooltip](/components/react/overlays/tooltip), [Info Tooltip](/components/react/overlays/info-tooltip), [Overflow Text](/components/react/overlays/overflow-text), [Reason Dialog](/components/react/overlays/reason-dialog), [Toaster](/components/react/overlays/toaster), [Confirm Dialog](/components/react/overlays/confirm-dialog), [Confirm Provider](/components/react/overlays/confirm-provider), [Alert Dialog](/components/react/overlays/alert-dialog), [Guarded](/components/react/overlays/guarded), [Form Dialog](/components/react/overlays/form-dialog), [Form Sheet](/components/react/overlays/form-sheet), [Sheet Form](/components/react/overlays/sheet-form).
 
 ### Content {#admin-kit-content}
 
 <KitGallery kit="react" group="Content" slug="content" />
 
-[Avatar](/components/react/content/avatar), [Badge](/components/react/content/badge), [Count](/components/react/content/count), [Card](/components/react/content/card), [Section Head](/components/react/content/section-head), [Alert](/components/react/content/alert), [Code Panel](/components/react/content/code-panel), [Empty State](/components/react/content/empty-state), [Page Header](/components/react/content/page-header), [Relative Time](/components/react/content/relative-time), [Stat Card](/components/react/content/stat-card), [Status Badge](/components/react/content/status-badge), [Timeline](/components/react/content/timeline), [QR Code](/components/react/content/qr-code), [Collapsible](/components/react/content/collapsible), [Tag Chip](/components/react/content/tag-chip), [Detail List](/components/react/content/detail-list), [Detail Head](/components/react/content/detail-head), [List Group](/components/react/content/list-group), [Separator](/components/react/content/separator), [Count Up](/components/react/content/count-up), [Phone Frame](/components/react/content/phone-frame), [Desktop Frame](/components/react/content/desktop-frame), [Device Toggle](/components/react/content/device-toggle), [Countdown](/components/react/content/countdown), [Check Mark](/components/react/content/check-mark), [Fit Text](/components/react/content/fit-text), [Divider](/components/react/content/divider), [List Row](/components/react/content/list-row), [Accordion](/components/react/content/accordion).
+[Avatar](/components/react/content/avatar), [Badge](/components/react/content/badge), [Count](/components/react/content/count), [Card](/components/react/content/card), [Section Head](/components/react/content/section-head), [Alert](/components/react/content/alert), [Code Panel](/components/react/content/code-panel), [Empty State](/components/react/content/empty-state), [Page Header](/components/react/content/page-header), [Relative Time](/components/react/content/relative-time), [Stat Card](/components/react/content/stat-card), [Status Badge](/components/react/content/status-badge), [Timeline](/components/react/content/timeline), [QR Code](/components/react/content/qr-code), [Collapsible](/components/react/content/collapsible), [Tag Chip](/components/react/content/tag-chip), [Detail List](/components/react/content/detail-list), [Detail Head](/components/react/content/detail-head), [List Group](/components/react/content/list-group), [Separator](/components/react/content/separator), [Count Up](/components/react/content/count-up), [Phone Frame](/components/react/content/phone-frame), [Desktop Frame](/components/react/content/desktop-frame), [Device Toggle](/components/react/content/device-toggle), [Countdown](/components/react/content/countdown), [Check Mark](/components/react/content/check-mark), [Fit Text](/components/react/content/fit-text), [Divider](/components/react/content/divider), [List Row](/components/react/content/list-row), [Accordion](/components/react/content/accordion), [Icon](/components/react/content/icon), [Phone Preview](/components/react/content/phone-preview), [Json Review](/components/react/content/json-review).
 
 ### Navigation {#admin-kit-navigation}
 
 <KitGallery kit="react" group="Navigation" slug="navigation" />
 
-[Menu](/components/react/navigation/menu), [Tabs](/components/react/navigation/tabs), [Breadcrumb](/components/react/navigation/breadcrumb), [Pager](/components/react/navigation/pager), [Stepper](/components/react/navigation/stepper).
+[Menu](/components/react/navigation/menu), [Tabs](/components/react/navigation/tabs), [Breadcrumb](/components/react/navigation/breadcrumb), [Pager](/components/react/navigation/pager), [Stepper](/components/react/navigation/stepper), [Sidebar](/components/react/navigation/sidebar), [Operator Footer](/components/react/navigation/operator-footer), [Header Counter](/components/react/navigation/header-counter), [Header Items](/components/react/navigation/header-items), [Environment Badge](/components/react/navigation/environment-badge), [Console Page Header](/components/react/navigation/console-page-header), [Link](/components/react/navigation/link).
 
 ### Feedback {#admin-kit-feedback}
 
 <KitGallery kit="react" group="Feedback" slug="feedback" />
 
-[Skeleton](/components/react/feedback/skeleton), [Spinner](/components/react/feedback/spinner), [Block Skeleton](/components/react/feedback/block-skeleton), [Chart Skeleton](/components/react/feedback/chart-skeleton), [List Skeleton](/components/react/feedback/list-skeleton), [Map Skeleton](/components/react/feedback/map-skeleton), [Table Skeleton](/components/react/feedback/table-skeleton), [Progress Bar](/components/react/feedback/progress-bar), [Loading Pill](/components/react/feedback/loading-pill), [Live Pill](/components/react/feedback/live-pill), [App Loader](/components/react/feedback/app-loader).
+[Skeleton](/components/react/feedback/skeleton), [Spinner](/components/react/feedback/spinner), [Block Skeleton](/components/react/feedback/block-skeleton), [Chart Skeleton](/components/react/feedback/chart-skeleton), [List Skeleton](/components/react/feedback/list-skeleton), [Map Skeleton](/components/react/feedback/map-skeleton), [Table Skeleton](/components/react/feedback/table-skeleton), [Progress Bar](/components/react/feedback/progress-bar), [Loading Pill](/components/react/feedback/loading-pill), [Live Pill](/components/react/feedback/live-pill), [App Loader](/components/react/feedback/app-loader), [Load Failure](/components/react/feedback/load-failure), [Read Failure](/components/react/feedback/read-failure), [Pending Module](/components/react/feedback/pending-module), [Not Found](/components/react/feedback/not-found), [Impersonation Banner](/components/react/feedback/impersonation-banner), [Release Toast](/components/react/feedback/release-toast).
+
+### Charts {#admin-kit-charts}
+
+<KitGallery kit="react" group="Charts" slug="charts" />
+
+[Stat Strip](/components/react/charts/stat-strip), [Counter Group](/components/react/charts/counter-group), [Compare](/components/react/charts/compare), [Share Figure](/components/react/charts/share-figure), [Range Select](/components/react/charts/range-select), [Bar List](/components/react/charts/bar-list), [Time Series](/components/react/charts/time-series), [Sparkline](/components/react/charts/sparkline), [Stacked Bars](/components/react/charts/stacked-bars), [Funnel Chart](/components/react/charts/funnel-chart), [Funnel Picker](/components/react/charts/funnel-picker), [World Map](/components/react/charts/world-map), [Chart Frame](/components/react/charts/chart-frame).
+
+### Grid {#admin-kit-grid}
+
+<KitGallery kit="react" group="Grid" slug="grid" />
+
+[Data Grid](/components/react/grid/data-grid), [Endpoint Grid](/components/react/grid/endpoint-grid), [Bulk Bar](/components/react/grid/bulk-bar), [Filter Chips](/components/react/grid/filter-chips), [Cut Text](/components/react/grid/cut-text), [Cell Lines](/components/react/grid/cell-lines), [Person Cell](/components/react/grid/person-cell), [State Pill](/components/react/grid/state-pill), [Time Cell](/components/react/grid/time-cell).
+
+### Dashboard {#admin-kit-dashboard}
+
+<KitGallery kit="react" group="Dashboard" slug="dashboard" />
+
+[Widget Board](/components/react/dashboard/widget-board), [Widget Drawer](/components/react/dashboard/widget-drawer), [Entity Dialog](/components/react/dashboard/entity-dialog), [Widget Frame](/components/react/dashboard/widget-frame).
 
 ### Client {#admin-kit-client}
 
 <KitGallery kit="react" group="Client" slug="client" />
 
-[Bottom Nav](/components/react/client/bottom-nav), [Top Bar](/components/react/client/top-bar), [Page Indicator](/components/react/client/page-indicator), [Scroll Row](/components/react/client/scroll-row), [Scroll To Top](/components/react/client/scroll-to-top), [Carousel](/components/react/client/carousel), [Image](/components/react/client/image), [Content Swap](/components/react/client/content-swap), [Full Screen](/components/react/client/full-screen), [Back Button](/components/react/client/back-button).
+[Bottom Nav](/components/react/client/bottom-nav), [Top Bar](/components/react/client/top-bar), [Page Indicator](/components/react/client/page-indicator), [Scroll Row](/components/react/client/scroll-row), [Scroll To Top](/components/react/client/scroll-to-top), [Carousel](/components/react/client/carousel), [Image](/components/react/client/image), [Content Swap](/components/react/client/content-swap), [Full Screen](/components/react/client/full-screen), [Back Button](/components/react/client/back-button), [Console Sign In](/components/react/client/console-sign-in).
 
 ## Client kit (Solid) {#client-kit}
 

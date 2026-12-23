@@ -19,7 +19,6 @@ import { ScrollRow } from '@launchwrighthq/ui/react';
   label="New this week"
   title="New this week"
   action="View all"
-  items={12}
   snap="start"
   gap={12}
   pager="auto"
@@ -37,7 +36,6 @@ import { ScrollRow } from '@launchwrighthq/ui/react';
   label="New this week"
   title="New this week"
   action="View all"
-  items={2}
   snap="start"
   gap={12}
   pager="auto"
@@ -55,7 +53,6 @@ import { ScrollRow } from '@launchwrighthq/ui/react';
   label="New this week"
   title="New this week"
   action="View all"
-  items={12}
   snap="center"
   gap={12}
   pager="auto"
@@ -69,13 +66,7 @@ import { ScrollRow } from '@launchwrighthq/ui/react';
 ```tsx
 import { ScrollRow } from '@launchwrighthq/ui/react';
 
-<ScrollRow
-  label="New this week"
-  items={12}
-  snap="start"
-  gap={12}
-  pager="none"
- />
+<ScrollRow label="New this week" snap="start" gap={12} pager="none" />
 ```
 
 ### Long text
@@ -89,7 +80,6 @@ import { ScrollRow } from '@launchwrighthq/ui/react';
   label="New this week"
   title="Everything new in your library since the last time you opened the app on this device"
   action="View all"
-  items={12}
   snap="start"
   gap={12}
   pager="auto"
@@ -103,7 +93,6 @@ import { ScrollRow } from '@launchwrighthq/ui/react';
 | `label` | `string` | `"New this week"` | The name of the row for assistive technology. |
 | `title` | `string` | `"New this week"` | The title over the row. |
 | `action` | `string` | `"View all"` | The label of a link before the page buttons. |
-| `items` | `number` | `12` | The count of items. |
 | `snap` | `'start' \| 'center' \| 'none'` | `"start"` | The point where an item comes to rest. |
 | `gap` | `number` | `12` | The space between two items, in pixels. |
 | `pager` | `'auto' \| 'none'` | `"auto"` | The two page buttons. |

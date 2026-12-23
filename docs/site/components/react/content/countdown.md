@@ -16,7 +16,6 @@ The time left to a moment, one step per second. The figures keep their order in 
 import { Countdown } from '@launchwrighthq/ui/react';
 
 <Countdown
-  seconds={187384}
   look="boxes"
   size="md"
   label="Sale ends in"
@@ -33,7 +32,6 @@ import { Countdown } from '@launchwrighthq/ui/react';
 import { Countdown } from '@launchwrighthq/ui/react';
 
 <Countdown
-  seconds={187384}
   look="boxes"
   size="lg"
   label="Sale ends in"
@@ -50,7 +48,6 @@ import { Countdown } from '@launchwrighthq/ui/react';
 import { Countdown } from '@launchwrighthq/ui/react';
 
 <Countdown
-  seconds={187384}
   look="pill"
   size="md"
   label="Sale ends in"
@@ -67,7 +64,6 @@ import { Countdown } from '@launchwrighthq/ui/react';
 import { Countdown } from '@launchwrighthq/ui/react';
 
 <Countdown
-  seconds={7447}
   look="pill"
   size="md"
   label="Sale ends in"
@@ -84,7 +80,6 @@ import { Countdown } from '@launchwrighthq/ui/react';
 import { Countdown } from '@launchwrighthq/ui/react';
 
 <Countdown
-  seconds={187384}
   look="boxes"
   size="md"
   label="Sale ends in"
@@ -101,7 +96,6 @@ import { Countdown } from '@launchwrighthq/ui/react';
 import { Countdown } from '@launchwrighthq/ui/react';
 
 <Countdown
-  seconds={0}
   look="boxes"
   size="md"
   label="Sale ends in"
@@ -114,7 +108,6 @@ import { Countdown } from '@launchwrighthq/ui/react';
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `seconds` | `number` | `187384` | The time left in this story. The component takes the end as until. |
 | `look` | `'boxes' \| 'pill'` | `"boxes"` | One box per unit, or one line. |
 | `size` | `'md' \| 'lg'` | `"md"` | The size of the figures. |
 | `label` | `string` | `"Sale ends in"` | Assistive technology reads it before the time left. |

@@ -15,7 +15,7 @@ The place in a row of pages: a dot or a bar for each page. With onSelect each ma
 ```tsx
 import { PageIndicator } from '@launchwrighthq/ui/solid';
 
-<PageIndicator count={5} index={1} look="dots" buttons timerMs={0} />
+<PageIndicator count={5} index={1} look="dots" />
 ```
 
 ### Bars
@@ -25,7 +25,7 @@ import { PageIndicator } from '@launchwrighthq/ui/solid';
 ```tsx
 import { PageIndicator } from '@launchwrighthq/ui/solid';
 
-<PageIndicator count={5} index={1} look="bars" buttons timerMs={0} />
+<PageIndicator count={5} index={1} look="bars" />
 ```
 
 ### Timed
@@ -35,7 +35,7 @@ import { PageIndicator } from '@launchwrighthq/ui/solid';
 ```tsx
 import { PageIndicator } from '@launchwrighthq/ui/solid';
 
-<PageIndicator count={5} index={1} look="bars" buttons timerMs={5000} />
+<PageIndicator count={5} index={1} look="bars" />
 ```
 
 ### Marks only
@@ -45,7 +45,7 @@ import { PageIndicator } from '@launchwrighthq/ui/solid';
 ```tsx
 import { PageIndicator } from '@launchwrighthq/ui/solid';
 
-<PageIndicator count={5} index={1} look="dots" timerMs={0} />
+<PageIndicator count={5} index={1} look="dots" />
 ```
 
 ## Props
@@ -55,9 +55,6 @@ import { PageIndicator } from '@launchwrighthq/ui/solid';
 | `count` | `number` | `5` | The count of pages. |
 | `index` | `number` | `1` | The current page, from 0. |
 | `look` | `'dots' \| 'bars'` | `"dots"` | Dots for photos, bars for a story that runs by time. |
-| `buttons` | `boolean` | `true` | Passes onSelect. |
-| `timerMs` | `number` | `0` | The time that fills the current mark, in milliseconds. 0 passes no timer. |
-| `paused` | `boolean` | `false` | Holds the fill of the timer. |
 | `onSelect` | `function` |  | Called with the chosen page. |
 
 ## Links

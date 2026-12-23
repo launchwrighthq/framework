@@ -804,7 +804,9 @@ that no app renders fails with a line that names `lab.apps`.
 | `action(name)` | No field. Each call shows in the action log. | A function |
 
 Each control takes `about`, the line of the props table, and `type`, the type that the table
-prints. A preset is a named set of props. Picking one gives the control defaults with the preset
+prints. `sample: true` marks a control that sets up the sample and is no prop of the component, such
+as the answer of a fake endpoint. The panel shows it. The code view and the component pages leave it
+out. A preset is a named set of props. Picking one gives the control defaults with the preset
 over them. Reset goes back to the defaults.
 
 ### Apps That Render Stories {#apps-that-render-stories}

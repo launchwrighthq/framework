@@ -15,15 +15,7 @@ Gives the tree under it one confirm dialog as a promise. The call of useConfirm 
 ```tsx
 import { ConfirmProvider } from '@launchwrighthq/ui/react';
 
-<ConfirmProvider
-  title="Delete 5 invoices?"
-  body="The clients can no longer open them. You cannot undo this."
-  list={[{"name":"INV-2026-0042","item":"Northwind Studio"},{"name":"INV-2026-0043","item":"Blue Harbor Ltd"},{"name":"INV-2026-0047","item":"Atelier Morel and Partners of Lyon"},{"name":"INV-2026-0051","item":"Kato Design"},{"name":"INV-2026-0052","item":"Fjord Labs"}]}
-  confirmLabel="Delete 5 invoices"
-  danger
-  okLabel="Confirm"
-  cancelLabel="Cancel"
- />
+<ConfirmProvider okLabel="Confirm" cancelLabel="Cancel" />
 ```
 
 ### Default label
@@ -33,23 +25,13 @@ import { ConfirmProvider } from '@launchwrighthq/ui/react';
 ```tsx
 import { ConfirmProvider } from '@launchwrighthq/ui/react';
 
-<ConfirmProvider
-  title="Archive the report?"
-  body="Members can restore it for 30 days."
-  okLabel="Confirm"
-  cancelLabel="Cancel"
- />
+<ConfirmProvider okLabel="Confirm" cancelLabel="Cancel" />
 ```
 
 ## Props
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `title` | `string` | `"Delete 5 invoices?"` | Of the request: the heading of the dialog. |
-| `body` | `string` | `"The clients can no longer open them. You cannot undo this."` | Of the request: what the action does. |
-| `list` | `ConfirmRow[]` | `[{"name":"INV-2026-0042","item":"Northwind Studio"},{"name":"INV-2026-0043","item":"Blue Harbor Ltd"},{"name":"INV-2026-0047","item":"Atelier Morel and Partners of Lyon"},{"name":"INV-2026-0051","item":"Kato Design"},{"name":"INV-2026-0052","item":"Fjord Labs"}]` | Of the request: the rows the action touches. |
-| `confirmLabel` | `string` | `"Delete 5 invoices"` | Of the request: the label of the confirm button. Empty takes okLabel. |
-| `danger` | `boolean` | `true` | Of the request: the confirm button is red. |
 | `okLabel` | `string` | `"Confirm"` | The confirm label of a request that names none. |
 | `cancelLabel` | `string` | `"Cancel"` | The cancel label of a request that names none. |
 

@@ -15,11 +15,7 @@ One tag as a small chip. A tag keeps its tone on every page. onClick makes the t
 ```tsx
 import { TagChip } from '@launchwrighthq/ui/solid';
 
-<TagChip
-  value="retainer"
-  more={["wholesale","priority","invoice","spring sale"]}
-  addLabel="Add tag"
- />
+<TagChip value="retainer" />
 ```
 
 ### Long text
@@ -29,11 +25,7 @@ import { TagChip } from '@launchwrighthq/ui/solid';
 ```tsx
 import { TagChip } from '@launchwrighthq/ui/solid';
 
-<TagChip
-  value="spring campaign landing pages"
-  more={["wholesale","priority","invoice","spring sale"]}
-  addLabel="Add tag"
- />
+<TagChip value="spring campaign landing pages" />
 ```
 
 ### Disabled
@@ -43,12 +35,7 @@ import { TagChip } from '@launchwrighthq/ui/solid';
 ```tsx
 import { TagChip } from '@launchwrighthq/ui/solid';
 
-<TagChip
-  value="retainer"
-  more={["wholesale","priority","invoice","spring sale"]}
-  addLabel="Add tag"
-  disabled
- />
+<TagChip value="retainer" disabled />
 ```
 
 ## Props
@@ -56,8 +43,6 @@ import { TagChip } from '@launchwrighthq/ui/solid';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `value` | `string` | `"retainer"` | The tag. It picks the tone. |
-| `more` | `string[]` | `["wholesale","priority","invoice","spring sale"]` | The tags after the first one. |
-| `addLabel` | `string` | `"Add tag"` | The label of the TagChipAdd. |
 | `onClick` | `function` |  | Called on a click on the text of the chip. |
 | `onRemove` | `function` |  | Called on a click on the remove button. |
 | `disabled` | `boolean` | `false` | Turns the buttons off. |

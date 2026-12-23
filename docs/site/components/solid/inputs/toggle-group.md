@@ -20,7 +20,6 @@ import { ToggleGroup } from '@launchwrighthq/ui/solid';
   items={[{"value":"day","label":"Day"},{"value":"week","label":"Week"},{"value":"month","label":"Month"},{"value":"year","label":"Year","disabled":true}]}
   value="week"
   look="bar"
-  width={0}
  />
 ```
 
@@ -36,7 +35,6 @@ import { ToggleGroup } from '@launchwrighthq/ui/solid';
   items={[{"value":"day","label":"Day"},{"value":"week","label":"Week"},{"value":"month","label":"Month"},{"value":"year","label":"Year","disabled":true}]}
   value="week"
   look="field"
-  width={0}
  />
 ```
 
@@ -52,7 +50,6 @@ import { ToggleGroup } from '@launchwrighthq/ui/solid';
   items={[{"value":"line","label":"Line chart"},{"value":"column","label":"Column chart"},{"value":"pie","label":"Pie chart","unavailable":"Needs a breakdown"}]}
   value="line"
   look="compact"
-  width={0}
  />
 ```
 
@@ -68,7 +65,6 @@ import { ToggleGroup } from '@launchwrighthq/ui/solid';
   items={[{"value":"day","label":"Day"},{"value":"week","label":"Week"},{"value":"month","label":"Month"},{"value":"live","label":"Live","unavailable":"Needs a running job"}]}
   value="week"
   look="bar"
-  width={0}
  />
 ```
 
@@ -84,7 +80,6 @@ import { ToggleGroup } from '@launchwrighthq/ui/solid';
   items={[{"value":"day","label":"Day"},{"value":"week","label":"Week"},{"value":"month","label":"Month"},{"value":"year","label":"Year","disabled":true}]}
   value="week"
   look="segmented"
-  width={0}
  />
 ```
 
@@ -101,7 +96,6 @@ import { ToggleGroup } from '@launchwrighthq/ui/solid';
   value="week"
   look="segmented"
   fullWidth
-  width={360}
  />
 ```
 
@@ -118,7 +112,6 @@ import { ToggleGroup } from '@launchwrighthq/ui/solid';
   value="week"
   look="bar"
   fold
-  width={140}
  />
 ```
 
@@ -134,7 +127,6 @@ import { ToggleGroup } from '@launchwrighthq/ui/solid';
   items={[{"value":"day","label":"Day"},{"value":"week","label":"Week"},{"value":"month","label":"Month"},{"value":"year","label":"Year","disabled":true}]}
   value="month"
   look="bar"
-  width={0}
  />
 ```
 
@@ -148,7 +140,6 @@ import { ToggleGroup } from '@launchwrighthq/ui/solid';
 | `look` | `'bar' \| 'field' \| 'compact' \| 'segmented'` | `"bar"` | bar for a filter bar, field for a form row, compact for icons, segmented for a view switch in one track. |
 | `fullWidth` | `boolean` | `false` | Fills the width, with items of one size. |
 | `fold` | `boolean` | `false` | Shows one select in place of the row when the row does not fit. |
-| `width` | `number` | `0` | The width of the place in px, for this story only. 0 means the full width. |
 | `onChange` | `function` |  | Called with the pressed value. |
 
 ## Links
