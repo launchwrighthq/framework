@@ -106,5 +106,3 @@ Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fa
 ## Guides {#guides}
 
 - [Payments](/payments-growth/payments)
-- [Payments](/payments-growth/payments)
-- [Payments](/payments-growth/payments)
