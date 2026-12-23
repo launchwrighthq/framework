@@ -102,7 +102,7 @@ describe('tools/repo/typecheck.mts', () => {
 
   it('passes a package whose reference includes a file outside its folder', async () => {
     const root = await repository({
-      'base/tsconfig.json': json({ extends: '../tsconfig.base.json', include: ['src/**/*.mts', '../presets/*.mts'] }),
+      'base/tsconfig.json': json({ extends: '../tsconfig.base.json', compilerOptions: { rootDir: '..' }, include: ['src/**/*.mts', '../presets/*.mts'] }),
       'presets/tax.mts': 'export const tax: number = 2;\n',
       'base/src/index.mts': "import { tax } from '../../presets/tax.mts';\nexport const price: number = tax;\n",
     });
