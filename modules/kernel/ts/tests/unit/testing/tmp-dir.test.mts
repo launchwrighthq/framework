@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { tmpDir } from '../../../src/testing/tmp-dir.mts';
 
 describe('tmpDir', () => {
@@ -16,5 +16,26 @@ describe('tmpDir', () => {
     expect(dir.startsWith(tmpdir())).toBe(true);
     expect(existsSync(dir)).toBe(true);
     made.push(dir);
+  });
+});
+
+describe('tmpDir in a beforeAll hook', { shuffle: false }, () => {
+  it('leaves its test name behind for the next hook', () => {
+    expect(expect.getState().currentTestName).toContain('leaves its test name behind');
+  });
+
+  describe('after another test of the file', () => {
+    let dir: string;
+    beforeAll(async () => {
+      dir = await tmpDir();
+    });
+
+    it('keeps the folder for the first test', () => {
+      expect(existsSync(dir)).toBe(true);
+    });
+
+    it('keeps the folder for the second test', () => {
+      expect(existsSync(dir)).toBe(true);
+    });
   });
 });

@@ -237,7 +237,7 @@ dependency layer.
 "Dockerfile layers" in the `kernel` README). An existing project keeps its Dockerfile until
 `lw ci workflows --force`, which overwrites each stub file.
 
-`pnpm lw-test --live docker --target local modules/ci/ts/tests/live/services/stubs.test.mts`
+`pnpm lw-test --live docker --direct modules/ci/ts/tests/live/services/stubs.test.mts`
 builds the stubs on a local Docker with a throwaway registry, and needs no account.
 
 ### The shared cache

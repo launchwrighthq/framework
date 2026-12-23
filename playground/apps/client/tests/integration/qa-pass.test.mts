@@ -1,7 +1,5 @@
-// The playground QA pass, end to end on loopback: the QA world on its own PGlite
-// database, the QA API (`lw qa world api`), the fake Bot API with its chat page, the Mini App dev
-// surface of tests/support/mini-dev.mts with the persona launch and the web dev server with
-// `/__states`. `lw qa session run` runs a four-row plan on the legs desktop, mobile-web, miniapp
+// The playground QA pass, end to end on the loopback stack of tests/support/qa-stack.mts.
+// `lw qa session run` runs a four-row plan on the legs desktop, mobile-web, miniapp
 // and telegram-fake in Chromium, `lw qa report update` writes the report, and
 // `lw qa report check` passes it. Then the negative
 // checks run on copies of the report folder. An issue pass from a fake intake record
@@ -10,88 +8,37 @@
 // the job run, the session run and the report update) runs in a beforeAll, and the tests check
 // what the steps left.
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer as createNetServer } from 'node:net';
-import type { AddressInfo } from 'node:net';
 import { join, relative } from 'node:path';
 import { asTenant, DB, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
-import {
-  createPlaywrightTarget,
-  createStatesCommand,
-  createTargetRegistry,
-  type LedgerEntry,
-  qaCommand,
-  type QaCommandOptions,
-  qaConfig,
-  writeIssue,
-} from '@launchwrighthq/qa-adapter';
+import { createStatesCommand, createTargetRegistry, type LedgerEntry, qaCommand, qaConfig, writeIssue } from '@launchwrighthq/qa-adapter';
 import { patternPng } from '@launchwrighthq/qa-adapter/testing';
-import { listWorld, loadRegistry, openWorld, qaFakeBots, qaTelegramId, registryHash } from '@launchwrighthq/qa-adapter/world';
-import { webhookSecret } from '@launchwrighthq/telegram';
-import { type FakeTelegram, serveFakeTelegram } from '@launchwrighthq/telegram/testing';
-import { createServer, mergeConfig, type ViteDevServer } from 'vite';
+import { openWorld, qaTelegramId } from '@launchwrighthq/qa-adapter/world';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { playgroundSections } from '../../../api/src/main.mts';
 import { noteTitles } from '../../../api/src/modules/notes/index.mts';
 import { WELCOME_NOTE } from '../../../api/src/jobs/notes_welcome.job.mts';
 import { FIRST_NOTE } from '../../../api/src/telegram/start.world.mts';
-import webConfig from '../../vite.config.ts';
-import projectConfig from '../../../../launchwright.config.ts';
 import { qaApp } from '../../../api/tests/support/qa-app.mts';
-import { miniDevConfig } from '../../../../tests/support/mini-dev.mts';
-import { BROWSERS_PATH, headlessShell, PLAYGROUND } from '../../../../tests/support/playground.mts';
+import { BROWSERS_PATH, PLAYGROUND } from '../../../../tests/support/playground.mts';
+import { qaReportText } from '../../../../tests/support/qa-report.mts';
+import { openQaStack, qaPlaywright, type QaRun, type QaServers, type QaStack, serveQaStack } from '../../../../tests/support/qa-stack.mts';
 
-const CLIENT = join(PLAYGROUND, 'apps/client');
 const SLUG = '2026-11-12-playground';
 const PLAN = join(PLAYGROUND, 'qa', `${SLUG}.shots.json`);
 const SPEC = 'docs/specs/archive/2026-11-12-launchwright-qa-design.md';
-const BOT_ID = Number(projectConfig.modules.telegram.bots.brand.token.split(':')[0]);
 const WELCOME = 'Welcome to the playground bot.';
+const RETEST = ['Run the playground test apps/client/tests/integration/qa-pass.test.mts.'];
 
 let work: string;
-
-/** The exit code and the output lines of one `lw qa` call. */
-interface QaRun {
-  code: number;
-  out: string[];
-  err: string[];
-}
-
+let stack: QaStack;
 let reset: QaRun;
 let worldList: QaRun;
 let jobList: QaRun;
 let jobRun: QaRun;
 /** The note titles of the default tenant on the QA database right after the job run. */
 let titlesAfterJob: string[];
-let sections: Record<string, unknown>;
-let fake: FakeTelegram;
-let apiPort: number;
-const playwright = () => createPlaywrightTarget({ executablePath: headlessShell() });
-
-/** A free loopback port. Config `qa.apiPort` takes a fixed port, so the test picks one first. */
-async function freePort(): Promise<number> {
-  const server = createNetServer();
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address() as AddressInfo;
-  await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
-  return port;
-}
-
-/** The options of one `lw qa` call, with its output lines. */
-function cli(extra: Partial<QaCommandOptions> = {}): { out: string[]; err: string[]; opts: QaCommandOptions } {
-  const out: string[] = [];
-  const err: string[] = [];
-  return { out, err, opts: { cwd: PLAYGROUND, env: 'local', config: sections, out: (l) => void out.push(l), err: (l) => void err.push(l), ...extra } };
-}
-
-/** Runs `lw qa <args>` and keeps its exit code and output lines. */
-async function qaRun(args: string[], extra: Partial<QaCommandOptions> = {}): Promise<QaRun> {
-  const c = cli(extra);
-  const code = await qaCommand.run(args, c.opts);
-  return { code, out: c.out, err: c.err };
-}
 
 function qaSection(): Record<string, unknown> {
-  return sections['qa'] as Record<string, unknown>;
+  return stack.sections['qa'] as Record<string, unknown>;
 }
 
 async function ledger(dir: string, slug: string): Promise<LedgerEntry[]> {
@@ -103,31 +50,15 @@ beforeAll(async () => {
   await mkdir(join(PLAYGROUND, '.lw'), { recursive: true });
   work = await mkdtemp(join(PLAYGROUND, '.lw', 'qa-pass-'));
   await cp(PLAN, join(work, `${SLUG}.shots.json`));
-  apiPort = await freePort();
-  const base = playgroundSections();
-  const registry = await loadRegistry(PLAYGROUND);
-  const bots = qaFakeBots(base, registryHash(listWorld(registry)));
-  const personas = registry.personas.map((p) => ({ id: p.id, telegramId: qaTelegramId(p.id), firstName: `QA ${p.id}` }));
-  fake = await serveFakeTelegram({ env: 'local', bots, personas });
-  sections = {
-    ...base,
-    qa: {
-      ...(base['qa'] as Record<string, unknown>),
-      app: 'apps/api/tests/support/qa-app.mts',
-      database: 'playground_qa_pass',
-      apiPort,
-      telegramUrl: fake.url,
-      reportDir: relative(PLAYGROUND, work),
-    },
-  };
+  stack = await openQaStack({ database: 'playground_qa_pass', reportDir: relative(PLAYGROUND, work) });
 
   // The QA world steps, in order: seed, list, then the job on the seeded world.
-  reset = await qaRun(['world', 'reset']);
-  worldList = await qaRun(['world', 'list', '--json']);
-  jobList = await qaRun(['job']);
-  jobRun = await qaRun(['job', 'run', 'app.notes_welcome', '--tenant', DEFAULT_TENANT_ID]);
+  reset = await stack.run(['world', 'reset']);
+  worldList = await stack.run(['world', 'list', '--json']);
+  jobList = await stack.run(['job']);
+  jobRun = await stack.run(['job', 'run', 'app.notes_welcome', '--tenant', DEFAULT_TENANT_ID]);
   const qa = qaConfig.parse(qaSection());
-  const world = await openWorld(qaApp, sections, 'local', { root: PLAYGROUND, database: 'playground_qa_pass', telegramUrl: qa.telegramUrl, registryHash: 'check' });
+  const world = await openWorld(qaApp, stack.sections, 'local', { root: PLAYGROUND, database: 'playground_qa_pass', telegramUrl: qa.telegramUrl, registryHash: 'check' });
   try {
     titlesAfterJob = await asTenant(DEFAULT_TENANT_ID, () => noteTitles(world.app.get(DB)));
   } finally {
@@ -137,7 +68,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   vi.unstubAllEnvs();
-  await fake?.close();
+  await stack?.fake.close();
   if (work) await rm(work, { recursive: true, force: true });
 });
 
@@ -160,92 +91,38 @@ describe('QA world', () => {
 });
 
 describe('QA pass on four legs', () => {
-  const stop = new AbortController();
-  let api: Promise<number>;
-  let web: ViteDevServer;
-  let mini: ViteDevServer;
-  const apiUrl = () => `http://127.0.0.1:${apiPort}`;
-  const urlOf = (server: ViteDevServer) => `http://127.0.0.1:${(server.httpServer?.address() as AddressInfo).port}`;
+  let servers: QaServers;
   const report = () => join(work, `${SLUG}.md`);
   let session: QaRun;
   let update: QaRun;
   let check: QaRun;
 
   beforeAll(async () => {
-    const c = cli({ signal: stop.signal });
-    let listening!: () => void;
-    const ready = new Promise<void>((resolve) => (listening = resolve));
-    c.opts.out = (line) => {
-      c.out.push(line);
-      if (line.startsWith('qa api on ')) listening();
-    };
-    api = qaCommand.run(['world', 'api'], c.opts);
-    await Promise.race([ready, api.then((code) => Promise.reject(new Error(`lw qa world api exited ${code}: ${c.err.join('\n')}`)))]);
-
-    // The QA API holds the fake token of the bot; the fake Bot API sends the chat page updates to its webhook.
-    const token = qaFakeBots(sections, registryHash(listWorld(await loadRegistry(PLAYGROUND))))[0]?.token;
-    if (token === undefined) throw new Error('config telegram.bots has no bot, so the QA world has no fake token');
-    const hook = await fetch(`${fake.url}/bot${token}/setWebhook`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ url: `${apiUrl()}/tg/bots/${BOT_ID}`, secret_token: webhookSecret(projectConfig.modules.telegram.webhook.secret, BOT_ID) }),
-    });
-    if (hook.status !== 200) throw new Error(`setWebhook on the fake Bot API answered ${hook.status}: ${await hook.text()}`);
-
-    const dev = { configFile: false as const, logLevel: 'silent' as const, server: { host: '127.0.0.1', port: 0 } };
-    web = await createServer(mergeConfig(webConfig, { ...dev, root: CLIENT }));
-    await web.listen();
-    mini = await createServer(mergeConfig(miniDevConfig({ qaApi: apiUrl(), botToken: token, telegramSdk: false }), dev));
-    await mini.listen();
-    sections = { ...sections, qa: { ...qaSection(), baseUrls: { web: apiUrl(), miniapp: urlOf(mini), bot: fake.url } } };
+    servers = await serveQaStack(stack);
 
     // The pass, then the report: the session run, then report update and report check.
     // The preset restores the env before each test, and HOME is the worker temp folder, so the video
     // leg finds the ffmpeg of Playwright only when the browsers path is set again here.
     vi.stubEnv('PLAYWRIGHT_BROWSERS_PATH', BROWSERS_PATH);
-    session = await qaRun(['session', 'run', join(work, `${SLUG}.shots.json`)], { targets: { playwright: playwright() } });
+    session = await stack.run(['session', 'run', join(work, `${SLUG}.shots.json`)], { targets: { playwright: qaPlaywright() } });
     await writeFile(
       report(),
-      [
-        '# QA: Playground QA pass',
-        '',
-        'Date: 2026-11-12',
-        'Status: planned',
-        `Spec: ${SPEC}`,
-        'Legs: none ran',
-        'Coverage: 0 row legs',
-        '',
-        '## 1 What this run covered',
-        '',
-        'The account page for two personas, the Mini App persona launch and the bot /start command.',
-        '',
-        '## 2 What the code claims',
-        '',
-        'A persona signs in on the web, in the Mini App and in the fake Telegram chat.',
-        '',
-        '## 3 What was seen',
-        '',
-        '## 4 Findings',
-        '',
-        'None.',
-        '',
-        '## 5 Not covered',
-        '',
-        '## 6 How to retest',
-        '',
-        'Run the playground test apps/client/tests/integration/qa-pass.test.mts.',
-        '',
-      ].join('\n'),
+      qaReportText({
+        title: 'Playground QA pass',
+        date: '2026-11-12',
+        source: { field: 'Spec', value: SPEC },
+        covered: ['The account page for two personas, the Mini App persona launch and the bot /start command.'],
+        claims: ['A persona signs in on the web, in the Mini App and in the fake Telegram chat.'],
+        findings: ['None.'],
+        retest: RETEST,
+      }),
     );
-    update = await qaRun(['report', 'update', report()]);
-    check = await qaRun(['report', 'check', report()]);
+    update = await stack.run(['report', 'update', report()]);
+    check = await stack.run(['report', 'check', report()]);
   });
 
   afterAll(async () => {
-    stop.abort();
-    await api;
-    await web?.close();
-    await mini?.close();
+    await servers?.close();
   });
 
   it('lw qa session run passes every row and records the evidence of 2.11.1', async () => {
@@ -265,13 +142,13 @@ describe('QA pass on four legs', () => {
   });
 
   it('the bot answered /start and the Help button of the member through the fake Bot API', async () => {
-    const replies = () => fake.api.callsOf('sendMessage').filter((c) => String(c['chat_id']) === String(qaTelegramId('member')));
+    const replies = () => stack.fake.api.callsOf('sendMessage').filter((c) => String(c['chat_id']) === String(qaTelegramId('member')));
     // The row clicked Help, which the welcome reply carries, so the welcome reply came first.
     expect(replies()[0]?.['text']).toBe(WELCOME);
-    expect(fake.api.callsOf('answerCallbackQuery')).toHaveLength(1);
+    expect(stack.fake.api.callsOf('answerCallbackQuery')).toHaveLength(1);
     // The Help tap moves to the help screen, so the router edits the welcome message to the help
     // text. The row does not wait for the edit.
-    const edits = () => fake.api.callsOf('editMessageText').filter((c) => String(c['chat_id']) === String(qaTelegramId('member')));
+    const edits = () => stack.fake.api.callsOf('editMessageText').filter((c) => String(c['chat_id']) === String(qaTelegramId('member')));
     await vi.waitFor(() => expect(edits().map((r) => String(r['text']))).toContainEqual(expect.stringContaining('/start opens the bot.')));
   });
 
@@ -291,7 +168,7 @@ describe('QA pass on four legs', () => {
   }
 
   async function checkOf(dir: string): Promise<{ code: number; err: string[] }> {
-    const c = cli();
+    const c = stack.cli();
     const code = await qaCommand.run(['report', 'check', join(dir, `${SLUG}.md`)], c.opts);
     await rm(dir, { recursive: true, force: true });
     return { code, err: c.err };
@@ -333,7 +210,7 @@ describe('QA pass on four legs', () => {
   it('the Mini App launch of ?qa= signs the persona in and removes ?qa= before the app runs', async () => {
     const leg = { name: 'miniapp', surface: 'miniapp' as const, target: 'playwright', browser: 'chromium' as const, descriptor: 'Pixel 7' };
     const outDir = await mkdtemp(join(PLAYGROUND, '.lw', 'qa-r8-'));
-    const session = await playwright().open({ leg, baseUrl: urlOf(mini), persona: 'member', outDir });
+    const session = await qaPlaywright().open({ leg, baseUrl: servers.miniUrl, persona: 'member', outDir });
     try {
       await session.navigate('/');
       await session.settle({ selector: 'role=heading[name="Playground Mini App"]' });
@@ -353,9 +230,9 @@ describe('QA pass on four legs', () => {
 
   it('lw qa states run mounts each member of NotesState at /__states with provenance mounted', async () => {
     const qa = qaConfig.parse(qaSection());
-    const states = createStatesCommand({ targets: createTargetRegistry(qa, { playwright: playwright() }) });
-    const c = cli();
-    const code = await states.run(['run', '--base', urlOf(web), '--slug', 'states'], c.opts);
+    const states = createStatesCommand({ targets: createTargetRegistry(qa, { playwright: qaPlaywright() }) });
+    const c = stack.cli();
+    const code = await states.run(['run', '--base', servers.webUrl, '--slug', 'states'], c.opts);
     expect({ value: code, detail: [...c.out, ...c.err].join('\n') }).toMatchObject({ value: 0 });
     const entries = await ledger(work, 'states');
     expect(entries.length).toBeGreaterThanOrEqual(3);
@@ -389,41 +266,21 @@ describe('QA pass on four legs', () => {
       await cp(join(PLAYGROUND, 'qa', `${ISSUE_SLUG}.shots.json`), join(work, `${ISSUE_SLUG}.shots.json`));
 
       // The steps that every test of this block checks: the session run and the report update.
-      const run = cli({ targets: { playwright: playwright() } });
+      const run = stack.cli({ targets: { playwright: qaPlaywright() } });
       runCode = await qaCommand.run(['session', 'run', join(work, `${ISSUE_SLUG}.shots.json`)], run.opts);
       runOut = [...run.out, ...run.err];
       await writeFile(
         issueReport(),
-        [
-          '# QA: Playground issue pass',
-          '',
-          'Date: 2026-11-12',
-          'Status: planned',
-          `Issues: ${ISSUE}`,
-          'Legs: none ran',
-          'Coverage: 0 row legs',
-          '',
-          '## 1 What this run covered',
-          '',
-          `The account page that issue ${ISSUE} names.`,
-          '',
-          '## 2 What the code claims',
-          '',
-          'The account page opens for a signed-in member.',
-          '',
-          '## 3 What was seen',
-          '',
-          '## 4 Findings',
-          '',
-          '## 5 Not covered',
-          '',
-          '## 6 How to retest',
-          '',
-          'Run the playground test apps/client/tests/integration/qa-pass.test.mts.',
-          '',
-        ].join('\n'),
+        qaReportText({
+          title: 'Playground issue pass',
+          date: '2026-11-12',
+          source: { field: 'Issues', value: ISSUE },
+          covered: [`The account page that issue ${ISSUE} names.`],
+          claims: ['The account page opens for a signed-in member.'],
+          retest: RETEST,
+        }),
       );
-      const update = cli();
+      const update = stack.cli();
       updateCode = await qaCommand.run(['report', 'update', issueReport()], update.opts);
       updateOut = [...update.out, ...update.err];
     });
@@ -453,13 +310,13 @@ describe('QA pass on four legs', () => {
 
     it('lw qa report check exits 0 with the statement and the reporter media link in section 4', async () => {
       await writeIssueReport([`- issue ${ISSUE}: NOT REPRODUCED`, '', 'The account page opens as the plan expects.', '', `[reporter screenshot](${link})`]);
-      const check = cli();
+      const check = stack.cli();
       expect({ value: await qaCommand.run(['report', 'check', issueReport()], check.opts), detail: check.err.join('\n') }).toMatchObject({ value: 0 });
     });
 
     it('lw qa report check exits 1 with issue-statement when section 4 has no statement', async () => {
       await writeIssueReport([`[reporter screenshot](${link})`]);
-      const check = cli();
+      const check = stack.cli();
       expect(await qaCommand.run(['report', 'check', issueReport()], check.opts)).toBe(1);
       expect(check.err.slice(1).map((l) => l.trim().split(':')[0])).toEqual(['issue-statement']);
     });
@@ -488,7 +345,7 @@ describe('issues as QA input', () => {
       skipped: [],
     };
     await writeFile(join(dir, 'issue.json'), JSON.stringify(issue, null, 2));
-    const c = cli();
+    const c = stack.cli();
     expect({ value: await qaCommand.run(['session', 'resolve', '--issue', id], c.opts), detail: c.err.join('\n') }).toMatchObject({ value: 0 });
     const { issues } = JSON.parse(c.out.join('\n')) as { issues: Array<{ issue: string; claim: string; source: string; reference: unknown[]; legs: Array<{ leg: string }> }> };
     expect(issues).toHaveLength(1);
