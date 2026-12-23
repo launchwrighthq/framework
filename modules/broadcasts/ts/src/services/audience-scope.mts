@@ -20,14 +20,14 @@ export interface ScopeContext {
 
 /**
  * One scope. `where` gives a condition on the `auth_users` row (`users` of
- * `@launchwrighthq/auth/schema`). `live` says whether the campaign may still send: each page job
+ * `@launchwrighthq/auth/schema`), or a promise of one. `live` says whether the campaign may still send: each page job
  * asks it, and a false answer cancels the campaign with `last_error` `broadcasts.scope.closed`.
  */
 export interface AudienceScope<V = unknown> {
   key: string;
   label: string;
   schema: z.ZodType<V>;
-  where(value: V, ctx: ScopeContext): SQL;
+  where(value: V, ctx: ScopeContext): SQL | Promise<SQL>;
   live?(value: V, ctx: { db: Db; tenantId: string }): Promise<boolean>;
 }
 

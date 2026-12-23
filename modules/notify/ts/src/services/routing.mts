@@ -3,7 +3,7 @@
 // recipient of the request, so the count of notify statements does not grow with the recipients.
 import { type Db, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
 import { PermanentJobError } from '@launchwrighthq/queue';
-import { and, eq, gt, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, ne, notInArray, sql } from 'drizzle-orm';
 import type { NotifyConfig } from '../config.mts';
 import type { StoredRecipient } from '../events.mts';
 import type { RouteRequest } from '../jobs/route.job.mts';
@@ -59,6 +59,7 @@ interface Plan {
   source: string;
   payload: unknown;
   subject: string | undefined;
+  conversionSubject: string | null;
   channels: string[];
   auto: boolean;
   capped: boolean;
@@ -134,7 +135,8 @@ export class Router {
       source: `request:${requestId}`,
       payload: request.payload,
       subject: def.dedupSubject ? def.dedupSubject(parsed.data) : undefined,
-      channels: Object.keys(def.channels),
+      conversionSubject: def.conversion?.subject?.(parsed.data) ?? null,
+      channels: Object.keys(def.channels).filter((c) => request.channels === undefined || request.channels.includes(c)),
       auto,
       capped: auto && def.cap !== false,
       windowed: auto && def.sendWindow !== false,
@@ -221,7 +223,7 @@ export class Router {
           and(
             inArray(deliveries.userId, ids),
             eq(deliveries.capped, true),
-            ne(deliveries.state, 'failed'),
+            notInArray(deliveries.state, ['failed', 'skipped']),
             ne(deliveries.source, plan.source),
             gt(sendAt, new Date(plan.now.getTime() - 2 * DAY)),
           ),
@@ -320,7 +322,7 @@ export class Router {
           continue;
         }
         const conversion = def.conversion?.event ?? null;
-        drafts.push({ ...base, availableAt: end ?? target.planned, sourceKind: plan.auto ? 'auto' : 'instant', capped: plan.capped, tracked: true, conversion });
+        drafts.push({ ...base, availableAt: end ?? target.planned, sourceKind: plan.auto ? 'auto' : 'instant', capped: plan.capped, tracked: true, conversion, conversionSubject: plan.conversionSubject });
         waits.set(rowKey(target.userId, channel, address), { delayed: end !== null, held: target.planned.getTime() > now.getTime() });
       }
     }

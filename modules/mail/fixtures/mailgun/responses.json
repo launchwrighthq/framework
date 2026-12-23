@@ -8,6 +8,10 @@
     "status": 400,
     "body": { "message": "'from' parameter is not a valid address. please check documentation" }
   },
+  "badTo": {
+    "status": 400,
+    "body": { "message": "'to' parameter is not a valid address. please check documentation" }
+  },
   "unauthorized": { "status": 401, "text": "Forbidden" },
   "busy": { "status": 503, "text": "<html><body>Service Unavailable</body></html>" }
 }

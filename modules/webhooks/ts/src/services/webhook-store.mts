@@ -18,6 +18,11 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 const OWNER_PART = /^[A-Za-z0-9_.:-]{1,128}$/;
 
+/** A signing secret of the caller. 32 characters are 128 bits as hex, so one signed request gives no key to guess offline. */
+const endpointSecret = z.string().regex(/^[\x21-\x7e]{32,256}$/, 'A secret is 32 to 256 printable ASCII characters without a space');
+
+export const rotateInput = z.object({ secret: endpointSecret.optional() });
+
 export const endpointInput = z.object({
   url: z.string().min(1),
   events: z.array(z.string().regex(EVENT_PATTERN)).min(1).max(100),
@@ -25,6 +30,7 @@ export const endpointInput = z.object({
   active: z.boolean().optional(),
   owner: z.object({ kind: z.string().regex(OWNER_PART), id: z.string().regex(OWNER_PART) }).optional(),
   disabledReason: z.string().min(1).max(64).nullable().optional(),
+  secret: endpointSecret.optional(),
 });
 
 /** The owner condition of an endpoint query: that owner, or no owner when `owner` is absent. */

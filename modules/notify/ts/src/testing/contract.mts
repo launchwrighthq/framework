@@ -85,12 +85,30 @@ export const channelContract = defineContract<ContractChannel>('notify.channel',
     },
   },
   {
+    name: 'a message with media gives ok, or notify.channel.media from a channel that cannot show it',
+    async run(d) {
+      d.contract.next('ok');
+      const r = await d.send(recipient(d), contractMessage({ media: { kind: 'photo', url: 'https://example.com/photo.jpg' } }));
+      if (d.supports('media')) assert.ok(isOk(r), `expected ok, got ${JSON.stringify(r)}`);
+      else assert.deepEqual(r, { permanent: 'notify.channel.media' });
+    },
+  },
+  {
+    name: 'only a channel with capability receipts reads receipts, and it gives none for no id',
+    async run(d) {
+      assert.equal(typeof d.receipts === 'function', d.supports('receipts'), 'capability receipts and receipts() go together');
+      const r = await d.receipts?.([]);
+      if (r !== undefined) assert.deepEqual(r, { receipts: new Map() });
+    },
+  },
+  {
     name: 'a rate limit gives a retry with a wait of 0 or more, or null',
     async run(d) {
       if (!d.contract.next('rateLimit')) return;
       const r = await d.send(recipient(d), contractMessage());
       assert.ok('retry' in r, `expected retry, got ${JSON.stringify(r)}`);
       assert.ok(r.retry === null || (Number.isFinite(r.retry) && r.retry >= 0));
+      if (r.paused === true) assert.notEqual(r.retry, null, 'a retry with paused: true needs its wait');
     },
   },
   {

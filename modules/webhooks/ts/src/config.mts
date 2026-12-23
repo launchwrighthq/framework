@@ -36,11 +36,12 @@ export const webhookSigner = z
      * The field names of the JSON body, in this order: `id`, `type`, `delivery`, `createdAt`,
      * `data`. Null leaves a field out. `delivery` holds the delivery id. A null `data` puts the
      * fields of the payload object at the root, before the envelope fields, which win on a clash.
+     * With every field null, the body is the payload object alone.
      */
     envelope: z
       .strictObject({
         id: z.string().min(1).nullable().default('id'),
-        type: z.string().min(1).default('type'),
+        type: z.string().min(1).nullable().default('type'),
         delivery: z.string().min(1).nullable().default(null),
         createdAt: z.string().min(1).nullable().default('created_at'),
         data: z.string().min(1).nullable().default('data'),

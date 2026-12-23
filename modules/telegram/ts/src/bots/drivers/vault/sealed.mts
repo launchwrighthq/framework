@@ -1,10 +1,11 @@
 // Tokens sealed in `telegram_bots.token_sealed` with the sealed box of the `secrets` module
 // (AES-256-GCM). The AAD binds a sealed token to its bot id, so a value copied to another row does
 // not open. It suits managed bots: the manager adopts them at run time.
-import type { Db } from '@launchwrighthq/db';
-import { BaseDriver, type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
+import { type Db, DEFAULT_TENANT_ID } from '@launchwrighthq/db';
+import { BaseDriver, type Clock, LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
 import type { SealedBox } from '@launchwrighthq/secrets';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
+import { botIdOfToken } from '../../../engine/services/api.mts';
 import { bots } from '../../../schema.mts';
 import { type TokenVault, VAULT_SPEC_VERSION, type VaultBot } from './contract.mts';
 
@@ -38,6 +39,27 @@ export class SealedTokenVault extends BaseDriver implements TokenVault {
     if (rows.length === 0) {
       throw new LaunchwrightError('telegram.vault.no_row', `Bot ${bot.id} ("${bot.name}") has no telegram_bots row to hold its token.`, { context: { bot: bot.name } });
     }
+  }
+
+  /**
+   * Swaps the token of a bot from `from` to `to`, only while the row holds `from`. False when it
+   * holds another token or none, so of two replicas that rotate one token, one wins. A process that
+   * cached the client calls `BotRegistry.forget`; another replica reads the new token after a 401.
+   * Throws `telegram.bots.token` for a `to` of another bot.
+   */
+  async replace(bot: VaultBot & { tenantId?: string }, from: string, to: string): Promise<boolean> {
+    if (botIdOfToken(to) !== bot.id) {
+      throw new LaunchwrightError('telegram.bots.token', `The new token of bot "${bot.name}" belongs to another bot id.`, { context: { bot: bot.name } });
+    }
+    const row = and(eq(bots.botId, bot.id), eq(bots.tenantId, bot.tenantId ?? DEFAULT_TENANT_ID));
+    const [held] = await this.db().select({ sealed: bots.tokenSealed }).from(bots).where(row);
+    if (!held?.sealed || !safeEqual(this.box().open(held.sealed, tokenAad(bot.id)), from)) return false;
+    const moved = await this.db()
+      .update(bots)
+      .set({ tokenSealed: this.box().seal(to, tokenAad(bot.id)), tokenRotatedAt: this.clock.date() })
+      .where(and(row, eq(bots.tokenSealed, held.sealed)))
+      .returning({ id: bots.id });
+    return moved.length > 0;
   }
 
   async remove(bot: VaultBot): Promise<void> {

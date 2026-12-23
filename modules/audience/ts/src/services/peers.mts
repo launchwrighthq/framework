@@ -41,6 +41,8 @@ export interface NotifyFacts {
   emailTypes: number;
   /** Every type and channel cell. A user with every cell off turned all off. */
   cells: number;
+  /** The cells themselves: a switch of a user (type or channel `*`) covers some of them. */
+  matrix: ReadonlyArray<{ type: string; channel: string }>;
 }
 
 /** Which optional module is on in the app: its package is installed and its provider bound its token. */
@@ -68,11 +70,8 @@ export async function modulesOn(app: Container): Promise<ModulesOn> {
 
 /** The email types and the cells of a notify catalog. */
 export function notifyFacts(service: PeerNotifyService): NotifyFacts {
-  const all = service.catalog.all();
-  return {
-    emailTypes: all.filter((d) => Object.hasOwn(d.channels, 'email')).length,
-    cells: all.reduce((n, d) => n + Object.keys(d.channels).length, 0),
-  };
+  const matrix = service.catalog.all().flatMap((d) => Object.keys(d.channels).map((channel) => ({ type: d.type, channel })));
+  return { emailTypes: matrix.filter((c) => c.channel === 'email').length, cells: matrix.length, matrix };
 }
 
 /** `@launchwrighthq/queue`, or undefined when it is not installed. */

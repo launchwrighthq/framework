@@ -1,9 +1,14 @@
 // Reads of the delivery log (`notify_deliveries`) for a console view.
 import { type Db, paged } from '@launchwrighthq/db';
-import { and, count, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq, isNull, type SQL } from 'drizzle-orm';
 import { deliveries, type DeliveryState } from '../schema.mts';
 
 export type DeliveryRow = typeof deliveries.$inferSelect;
+
+/** The tenant condition of a delivery row that was read before. A system notification has no tenant. */
+export function inTenantOf(row: Pick<DeliveryRow, 'tenantId'>): SQL {
+  return row.tenantId === null ? isNull(deliveries.tenantId) : eq(deliveries.tenantId, row.tenantId);
+}
 
 /** The filters and the page of `Deliveries.list`. */
 export interface DeliveryQuery {

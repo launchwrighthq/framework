@@ -1,10 +1,11 @@
 // The wizard: pure reduce and render, and the same wizard run through the router.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BotApi } from '../../../../src/engine/services/api.mts';
 import { defineFeature } from '../../../../src/engine/services/feature.mts';
-import { defineWizard, runWizard, WIZARD_KEY_LABEL, wizardSignature } from '../../../../src/engine/services/wizard.mts';
+import { defineWizard, runWizard, WIZARD_KEY_LABEL, type WizardDef, wizardSignature } from '../../../../src/engine/services/wizard.mts';
 import { makeUpdate, TEST_USER } from '../../../../src/testing/index.mts';
-import { BOT_A, harness } from '../../../support/harness.mts';
+import { BOT_A, harness, type HarnessOptions } from '../../../support/harness.mts';
+import { recordingLogger } from '../../../support/recording-logger.mts';
 
 type Keyboard = Array<Array<{ text: string; callback_data: string }>>;
 
@@ -211,5 +212,157 @@ describe('wizard (security)', () => {
     expect(data.startsWith('#')).toBe(true);
     await h.runtime.process(bot, makeUpdate.callback(data, { messageId: 1001 }));
     expect(h.api.callsOf('editMessageText').at(-1)).toMatchObject({ text: 'picked 60' });
+  });
+});
+
+describe('wizard (views, lookups and the end)', () => {
+  interface City {
+    city?: string;
+    error?: boolean;
+  }
+  const KNOWN: Record<string, string> = { rome: 'Roma' };
+
+  function cityWizard(over: Partial<WizardDef<City>> = {}): WizardDef<City> {
+    return defineWizard<City>({
+      id: 'city',
+      start: () => ({}),
+      resolve: async (_state, event) => (event.type === 'text' ? KNOWN[event.text] : undefined),
+      reduce: (state, event) => {
+        if (event.type !== 'text') return { state };
+        return typeof event.resolved === 'string' ? { done: { city: event.resolved } } : { state: { error: true } };
+      },
+      render: (state) => ({
+        text: state.city ? `<b>${state.city}</b>` : state.error ? '<i>unknown</i>' : '<b>City?</b>',
+        parseMode: 'HTML',
+        buttons: [[{ text: 'Skip', action: 'skip', style: 'danger' }]],
+      }),
+      ...over,
+    });
+  }
+
+  async function started(def: WizardDef<City>, extra: Partial<HarnessOptions> = {}) {
+    const other = defineFeature({ name: 'other', commands: { stop: () => undefined } });
+    const h = harness({ features: [defineFeature({ name: 'cities', wizards: [def], commands: { city: (ctx) => ctx.startWizard('city') } }), other], ...extra });
+    const bot = (await h.registry.get(BOT_A.id))!;
+    await h.runtime.process(bot, makeUpdate.command('city'));
+    return { h, bot, session: () => h.sessions.get(`s:${BOT_A.id}:${TEST_USER.id}:${TEST_USER.id}:wizard`) };
+  }
+
+  it('sends each view with its parse mode and button style', async () => {
+    const { h, bot } = await started(cityWizard());
+    const first = h.api.callsOf('sendMessage').at(-1);
+    expect(first).toMatchObject({ text: '<b>City?</b>', parse_mode: 'HTML' });
+    expect(keyboardOf(first)[0]).toEqual([expect.objectContaining({ text: 'Skip', style: 'danger' })]);
+    await h.runtime.process(bot, makeUpdate.callback(dataOf(h, 'Skip'), { messageId: 1001 }));
+    expect(h.api.callsOf('editMessageText').at(-1)).toMatchObject({ parse_mode: 'HTML' });
+  });
+
+  it('gives reduce the answer of an async lookup', async () => {
+    const { h, bot, session } = await started(cityWizard());
+    await h.runtime.process(bot, makeUpdate.message('atlantis'));
+    expect(h.api.callsOf('sendMessage').at(-1)).toMatchObject({ text: '<i>unknown</i>' });
+    await h.runtime.process(bot, makeUpdate.message('rome'));
+    expect(h.api.callsOf('sendMessage').at(-1)).toMatchObject({ text: '<b>Roma</b>', parse_mode: 'HTML' });
+    expect(await session()).toBeUndefined();
+  });
+
+  it('does not look up a cancel', async () => {
+    let lookups = 0;
+    const { h, bot } = await started(cityWizard({ resolve: () => void (lookups += 1) }));
+    await h.runtime.process(bot, makeUpdate.callback(dataOf(h, 'Cancel'), { messageId: 1001 }));
+    expect(lookups).toBe(0);
+    expect(h.api.callsOf('editMessageText')).toHaveLength(1);
+  });
+
+  it('does not bring back a wizard that a command ended during the lookup', async () => {
+    let release: () => void = () => undefined;
+    let entered: () => void = () => undefined;
+    const looking = new Promise<void>((done) => (entered = done));
+    const def = cityWizard({
+      resolve: () =>
+        new Promise<void>((done) => {
+          release = done;
+          entered();
+        }),
+    });
+    const { h, bot, session } = await started(def);
+    const step = h.runtime.process(bot, makeUpdate.message('atlantis'));
+    await looking;
+    await h.runtime.process(bot, makeUpdate.command('stop'));
+    release();
+    await step;
+    expect(await session()).toBeUndefined();
+    expect(h.api.callsOf('sendMessage')).toHaveLength(1);
+  });
+
+  it('runs a second text on the new state when the first one moved the wizard during its lookup', async () => {
+    const waiting: Array<() => void> = [];
+    const def = defineWizard<string[]>({
+      id: 'city',
+      start: () => [],
+      resolve: () => new Promise<void>((done) => waiting.push(done)),
+      reduce: (state, event) => ({ state: event.type === 'text' ? [...state, event.text] : state }),
+      render: (state) => ({ text: `cities: ${state.join(', ')}` }),
+    });
+    const h = harness({ features: [defineFeature({ name: 'cities', wizards: [def], commands: { city: (ctx) => ctx.startWizard('city') } })] });
+    const bot = (await h.registry.get(BOT_A.id))!;
+    await h.runtime.process(bot, makeUpdate.command('city'));
+    const both = ['rome', 'oslo'].map((text) => h.runtime.process(bot, makeUpdate.message(text)));
+    await vi.waitFor(() => expect(waiting).toHaveLength(2));
+    waiting[0]!();
+    await both[0];
+    waiting[1]!();
+    await vi.waitFor(() => expect(waiting).toHaveLength(3));
+    waiting[2]!();
+    await both[1];
+    expect(h.api.callsOf('sendMessage').at(-1)).toMatchObject({ text: 'cities: rome, oslo' });
+  });
+
+  it('gives a photo to the message handlers, and does not step the wizard with it', async () => {
+    const seen: string[] = [];
+    const media = defineFeature({ name: 'media', messages: [{ priority: 1, withoutText: true, run: () => void seen.push('photo') }] });
+    const h = harness({ features: [defineFeature({ name: 'cities', wizards: [cityWizard()], commands: { city: (ctx) => ctx.startWizard('city') } }), media] });
+    const bot = (await h.registry.get(BOT_A.id))!;
+    await h.runtime.process(bot, makeUpdate.command('city'));
+    await h.runtime.process(bot, { update_id: 2, message: { message_id: 7, date: 1, chat: { id: TEST_USER.id, type: 'private' }, from: TEST_USER, photo: [{ file_id: 'p1' }] } });
+    expect(seen).toEqual(['photo']);
+    await h.runtime.process(bot, makeUpdate.message('rome'));
+    expect(h.api.callsOf('sendMessage').map((c) => c.text)).toEqual(['<b>City?</b>', '<b>Roma</b>']);
+  });
+
+  it('refuses the start of a wizard and logs it', async () => {
+    const log = recordingLogger();
+    const { h, session } = await started(cityWizard({ access: 'admin' }), { log });
+    expect(h.api.callsOf('sendMessage').map((c) => c.text)).toEqual(['You cannot do this.']);
+    expect(await session()).toBeUndefined();
+    expect(log.lines).toContainEqual(expect.objectContaining({ message: 'telegram.access.refused', fields: expect.objectContaining({ entry: 'wizard', name: 'city' }) }));
+  });
+
+  it('gives finish the context, and runs after once the last message is out', async () => {
+    const chats: unknown[] = [];
+    const def = cityWizard({
+      finish: (state, _actor, ctx) => {
+        chats.push(ctx?.chatId);
+        return `Saved ${state.city}.`;
+      },
+      after: async (state, ctx) => {
+        await ctx.reply(`Next steps for ${state.city}`);
+      },
+    });
+    const { h, bot } = await started(def);
+    await h.runtime.process(bot, makeUpdate.message('rome'));
+    expect(chats).toEqual([TEST_USER.id]);
+    expect(h.api.callsOf('sendMessage').map((c) => c.text)).toEqual(['<b>City?</b>', 'Saved Roma.', 'Next steps for Roma']);
+  });
+
+  it('refuses a step with no text when refusals are silent, and logs it', async () => {
+    const log = recordingLogger();
+    let open = true;
+    const { h, bot, session } = await started(cityWizard({ access: { test: () => open } }), { log, refusals: 'silent' });
+    open = false;
+    await h.runtime.process(bot, makeUpdate.message('rome'));
+    expect(h.api.callsOf('sendMessage')).toHaveLength(1);
+    expect(await session()).toBeUndefined();
+    expect(log.lines).toContainEqual({ level: 'info', message: 'telegram.access.refused', fields: { botId: BOT_A.id, userId: TEST_USER.id, chatId: TEST_USER.id, entry: 'wizard', name: 'city' } });
   });
 });

@@ -20,8 +20,8 @@ sources:
   - modules/broadcasts/ts/src/services/campaign-sending.mts
   - modules/broadcasts/ts/src/testing/index.mts
 synced:
-  commit: e734cad3e
-  hash: sha256:e9f34479e99b4404b54ef0b8f42c382a6a0c5daaa5cf5b47c7b69d6711c3ebb6
+  commit: 2f1370342
+  hash: sha256:de758b9882bef68aae7a1e83df7bb50289c71e0961507d051ce75fa177313ec5
 ---
 
 # Broadcasts
@@ -40,6 +40,7 @@ synced:
   - [Scheduling a Send](#scheduling-a-send)
   - [Pausing, Resuming and Cancelling](#pausing-resuming-and-cancelling)
   - [How a Send Runs](#how-a-send-runs)
+  - [Page Steps](#page-steps)
 - [Templates and Translation](#templates-and-translation)
 - [A/B Groups](#ab-groups)
 - [Stats](#stats)
@@ -142,7 +143,9 @@ campaign is deleted with `remove`.
 ### Words and Locales {#words-and-locales}
 
 `words` is `{ fallback, byLocale }`. Each locale has one message: `text` (required, 4096
-characters at most), `title`, `html` and `action`. A reader gets the message of their locale, then
+characters at most), `title`, `html`, `action` and `image`. The `telegram` channel sends the `image`
+address as a photo with the text as its caption. When the text is over 1,024 characters, or Telegram
+refuses the picture, the message goes as a text with a large preview of the picture above it. The other channels get the address in `data.image`. A reader gets the message of their locale, then
 of its language, then of the fallback locale. A reader with `de-AT` gets the German message. The
 fallback locale needs a message. The `action.url` is an `http:` or `https:` URL or a path such as
 `/seasons/3`, and it carries the open mark of the row, so the open tracking route of `notify` counts the
@@ -198,7 +201,8 @@ app.get(BROADCAST_CRITERIA).register(
 app.get(BROADCAST_CRITERIA).reach('sms', () => sql`${users.id} in (select user_id from phones)`);
 ```
 
-A criterion key is a camel case name.
+A criterion key is a camel case name. `where` may give a promise, for a condition that needs a read
+first. The live count and each page ask it again, so keep the read small.
 
 ### A Scope of Your Module {#audience-scope}
 
@@ -287,6 +291,14 @@ starts each campaign that is due:
 await app.get(BROADCASTS).send(tenantId, campaign.id, { at: new Date('2026-12-01T09:00:00Z') });
 ```
 
+`sendAt` of `create` and `update` keeps a planned time on a draft. It starts nothing: only `send`
+with `at` schedules the campaign, so a person without `broadcasts.send` can plan the time. Null
+clears it:
+
+```ts
+await app.get(BROADCASTS).update(tenantId, campaign.id, { sendAt: new Date('2026-12-01T09:00:00Z') });
+```
+
 ### Pausing, Resuming and Cancelling {#pausing-resuming-and-cancelling}
 
 `pause` holds the rows that wait, with one update statement for the whole campaign. `resume` puts
@@ -329,6 +341,30 @@ per second, and a 429 pauses the whole bot. The job `broadcasts.resume` is the r
 queues a page job that is overdue by `staleMs` again, puts back the rows whose job a queue lost,
 and marks a campaign `done` after its last page when no row of it is pending. Campaign rows are
 outside the cap and the send window of automatic notifications.
+
+### Page Steps {#page-steps}
+
+A page step runs your code in the transaction of each page, for example to give each listener a
+free episode with the message:
+
+```ts
+import { BROADCAST_PAGE_STEPS, definePageStep } from '@launchwrighthq/broadcasts';
+
+app.get(BROADCAST_PAGE_STEPS).register(
+  definePageStep({
+    key: 'freeEpisode',
+    run: async ({ tx, campaign, recipients }) => {
+      await episodeGrants.add(tx, campaign.id, recipients.map((r) => r.userId));
+    },
+  }),
+);
+```
+
+Each recipient has `userId`, `locale`, `group` and `reached`. A person gets the steps of a campaign
+once, also when two accounts became one during the send. The writes of a step commit with the
+rows of the page. An error rolls the page back, and the queue runs the job again, so a grant is never
+written twice. Write only through `tx`, and make no network call: the transaction holds the lock of
+the campaign.
 
 ## Templates and Translation {#templates-and-translation}
 

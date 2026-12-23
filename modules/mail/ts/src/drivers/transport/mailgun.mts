@@ -18,6 +18,9 @@ export const mailgunConfig = z.strictObject({
 });
 export type MailgunConfig = z.infer<typeof mailgunConfig>;
 
+/** The text of the 400 answer for a `to` value that is not an address. */
+const REFUSED_RECIPIENT = /^'?to'? parameter is not a valid address/i;
+
 /**
  * Mailgun over `POST /v3/<domain>/messages` with a multipart body and basic auth `api:<key>`.
  * Tags go as user variables `v:<name>`, so they come back in `event-data.user-variables`.
@@ -62,6 +65,7 @@ export class MailgunTransport extends BaseDriver implements MailTransport {
       headers: { authorization: `Basic ${auth}`, accept: 'application/json' },
       body: form,
       timeoutMs: this.config.timeoutMs,
+      refusedRecipient: REFUSED_RECIPIENT,
     });
     const id = (json as { id?: unknown } | undefined)?.id;
     if (typeof id !== 'string' || id === '') badShape('mail.transport', this.name, 'the send answer');

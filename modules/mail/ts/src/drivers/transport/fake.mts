@@ -12,6 +12,8 @@ import {
 /** Config of the `fake` transport. */
 export const fakeTransportConfig = z.strictObject({
   from: z.string().min(3).optional(),
+  /** The addresses that a send refuses with `mail.transport.rejected` and `context.reason: 'recipient'`. */
+  refuse: z.array(z.string().min(3)).default([]),
   /** The capabilities to claim. Default: all of them. */
   capabilities: z.array(z.enum(TRANSPORT_CAPABILITIES as [string, ...string[]])).optional(),
 });
@@ -29,6 +31,7 @@ export interface FakeSent {
 export class FakeTransport extends BaseDriver implements MailTransport {
   readonly sent: FakeSent[] = [];
   private readonly from: string | undefined;
+  private readonly refused: ReadonlySet<string>;
   private readonly keys = new Map<string, string>();
   private failure: Error | undefined;
 
@@ -36,6 +39,7 @@ export class FakeTransport extends BaseDriver implements MailTransport {
     const config = fakeTransportConfig.parse(cfg);
     super('fake', TRANSPORT_SPEC_VERSION, config.capabilities ?? [...TRANSPORT_CAPABILITIES]);
     this.from = config.from;
+    this.refused = new Set(config.refuse.map((email) => email.toLowerCase()));
   }
 
   async send(message: MailMessage): Promise<SendResult> {
@@ -44,6 +48,9 @@ export class FakeTransport extends BaseDriver implements MailTransport {
       const error = this.failure;
       this.failure = undefined;
       throw error;
+    }
+    if ([...m.to, ...m.cc, ...m.bcc].some((a) => this.refused.has(a.email.toLowerCase()))) {
+      throw new LaunchwrightError('mail.transport.rejected', 'fake: a recipient is refused', { context: { driver: this.name, status: 550, reason: 'recipient', retryable: false } });
     }
     if (m.idempotencyKey !== undefined) {
       const first = this.keys.get(m.idempotencyKey);

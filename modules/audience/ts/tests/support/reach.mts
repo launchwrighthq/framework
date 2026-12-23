@@ -12,7 +12,7 @@ import type { NotifyFacts } from '../../src/index.mts';
 export const TENANT = '0190f0f0-0000-7000-8000-000000000001';
 export const AT = new Date('2026-12-12T10:00:00Z');
 /** One type (`news`) with an email and a Telegram channel. */
-export const FACTS: NotifyFacts = { emailTypes: 1, cells: 2 };
+export const FACTS: NotifyFacts = { emailTypes: 1, cells: 2, matrix: [{ type: 'news', channel: 'email' }, { type: 'news', channel: 'telegram' }] };
 
 export interface ReachStore {
   db: Db;

@@ -8,8 +8,11 @@ export interface Received {
   data: string;
 }
 
-/** Starts a plain SMTP server on 127.0.0.1 with a random port. `reject` makes it answer that code. */
-export async function startSmtp(opts: { user?: string; pass?: string; reject?: number } = {}) {
+/**
+ * Starts a plain SMTP server on 127.0.0.1 with a random port. `reject` makes it answer that code.
+ * `rcpt` maps a recipient to the answer that refuses it at `RCPT TO`, for example `550 5.1.1 No such user`.
+ */
+export async function startSmtp(opts: { user?: string; pass?: string; reject?: number; rcpt?: Record<string, string> } = {}) {
   const received: Received[] = [];
   const server = new SMTPServer({
     secure: false,
@@ -20,6 +23,11 @@ export async function startSmtp(opts: { user?: string; pass?: string; reject?: n
     onAuth(auth, _session, callback) {
       if (auth.username === opts.user && auth.password === opts.pass) callback(null, { user: auth.username });
       else callback(Object.assign(new Error('Invalid username or password'), { responseCode: 535 }));
+    },
+    onRcptTo(address, _session, callback) {
+      const answer = opts.rcpt?.[address.address];
+      if (answer === undefined) callback();
+      else callback(Object.assign(new Error(answer.slice(4)), { responseCode: Number(answer.slice(0, 3)) }));
     },
     onData(stream, session, callback) {
       const chunks: Buffer[] = [];

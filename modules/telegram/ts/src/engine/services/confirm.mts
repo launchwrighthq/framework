@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import type { TgContext } from './context.mts';
 import { defineFeature, type FeatureDef } from './feature.mts';
 import { button } from './keyboard.mts';
+import type { ParseMode } from './types.mts';
 
 /** The default lifetime of a confirm dialog: ten minutes. */
 export const CONFIRM_TTL_MS = 10 * 60_000;
@@ -16,6 +17,8 @@ export const CONFIRM_DISMISS = 'confirm:dismiss';
 export interface ConfirmOptions {
   /** The question text. */
   text: string;
+  /** The parse mode of `text`. The caller escapes the values in it. Default: plain text. */
+  parseMode?: ParseMode;
   /** The feature action route a yes tap runs, as `<namespace>:<action>`. */
   onYes: string;
   /** The feature action route a no tap runs. Default `CONFIRM_DISMISS`. */
@@ -62,8 +65,9 @@ export async function confirm(ctx: TgContext, opts: ConfirmOptions): Promise<str
       button.action(opts.noLabel ?? ctx.t('telegram.confirm.no'), opts.onNo ?? CONFIRM_DISMISS, id),
     ],
   ];
-  if (opts.edit) await ctx.edit(opts.text, { keyboard });
-  else await ctx.reply(opts.text, { keyboard });
+  const extra = { keyboard, ...(opts.parseMode ? { parse_mode: opts.parseMode } : {}) };
+  if (opts.edit) await ctx.edit(opts.text, extra);
+  else await ctx.reply(opts.text, extra);
   return id;
 }
 

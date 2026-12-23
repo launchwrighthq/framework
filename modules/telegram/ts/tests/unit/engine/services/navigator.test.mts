@@ -7,6 +7,7 @@ import { command, defineRouter } from '../../../../src/engine/services/navigator
 import { buttons, link, redirect, route } from '../../../../src/engine/services/screen.mts';
 import { makeUpdate, TEST_USER } from '../../../../src/testing/index.mts';
 import { ADMIN_ID, BOT_A, harness } from '../../../support/harness.mts';
+import { recordingLogger } from '../../../support/recording-logger.mts';
 
 type Keyboard = Array<Array<{ text: string; callback_data: string }>>;
 
@@ -198,5 +199,20 @@ describe('router exports', () => {
     expect(engine.route).toBe(pkg.route);
     expect(engine.link).toBe(pkg.link);
     expect(engine.buttons).toBe(pkg.buttons);
+  });
+});
+
+describe('a refused screen', () => {
+  it('is logged, and shows no text when refusals are silent', async () => {
+    const log = recordingLogger();
+    const h = harness({ features: [panel], log, refusals: 'silent' });
+    const bot = (await h.registry.get(BOT_A.id))!;
+    await h.runtime.process(bot, makeUpdate.command('usage'));
+    expect(h.api.callsOf('sendMessage')).toEqual([]);
+    await h.runtime.process(bot, makeUpdate.command('start'));
+    await h.runtime.process(bot, makeUpdate.callback(dataOf(h, 'Usage'), { messageId: 1001 }));
+    expect(h.api.callsOf('answerCallbackQuery')).toEqual([{ callback_query_id: expect.any(String) }]);
+    const refused = log.lines.filter((l) => l.message === 'telegram.access.refused');
+    expect(refused.map((l) => l.fields)).toEqual([1, 2].map(() => ({ botId: BOT_A.id, userId: TEST_USER.id, chatId: TEST_USER.id, entry: 'route', name: 'usage' })));
   });
 });

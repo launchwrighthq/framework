@@ -131,7 +131,7 @@ describe('ManagedBotManager', () => {
   it('sends through the bot of an active lease and refuses an ended lease', async () => {
     const s = managedStack(db);
     const lease = await createdLease(s);
-    expect(await s.manager.deliver(lease.id, 'sendMessage', { chat_id: READER.id, text: 'news' })).toEqual({ status: 'ok', messageId: expect.any(Number) });
+    expect(await s.manager.deliver(lease.id, 'sendMessage', { chat_id: READER.id, text: 'news' })).toEqual({ status: 'ok', messageId: expect.any(Number), message: expect.objectContaining({ text: 'news' }) });
     expect(s.h.api.calls.filter((c) => c.method === 'sendMessage').map((c) => c.botId)).toEqual([PARTNER_BOT.id]);
     await s.manager.end(lease.id);
     expect(await s.manager.deliver(lease.id, 'sendMessage', { chat_id: READER.id, text: 'news' })).toEqual({ status: 'permanent', reason: 'lease_inactive' });

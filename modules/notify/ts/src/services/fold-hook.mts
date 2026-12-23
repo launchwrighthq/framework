@@ -32,11 +32,16 @@ async function moveWaiting(tx: Db, from: string, into: string): Promise<void> {
     .where(and(eq(digestItems.userId, from), isNull(digestItems.deliveryId)));
 }
 
-/** The kept user's rows win: a row of `from` moves only where `into` has none, and the rest go. */
+/**
+ * The kept user's rows win: a row of `from` moves only where `into` has none, and the rest go. A
+ * switch of `into` (type or channel `*`) also wins over the cells of `from` that it covers.
+ */
 async function keepInto(tx: Db, from: string, into: string): Promise<void> {
   await tx.execute(sql`
     insert into ${preferences} (id, tenant_id, user_id, type, channel, mode)
-    select gen_random_uuid(), tenant_id, ${into}, type, channel, mode from ${preferences} where user_id = ${from}
+    select gen_random_uuid(), tenant_id, ${into}, type, channel, mode from ${preferences} p where p.user_id = ${from}
+      and not exists (select 1 from ${preferences} k where k.user_id = ${into} and k.tenant_id = p.tenant_id
+        and ((k.type = '*' and k.channel = p.channel) or (k.type = p.type and k.channel = '*')))
     on conflict do nothing`);
   await tx.delete(preferences).where(eq(preferences.userId, from));
   await tx.execute(sql`

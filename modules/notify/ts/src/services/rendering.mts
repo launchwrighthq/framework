@@ -30,11 +30,16 @@ const digestPayload = z.object({
   items: z.array(z.object({ type: z.string(), payload: z.unknown(), at: z.string() })),
 });
 
+const mediaKind = z.enum(['photo', 'video', 'animation']);
+
 const rendered = z.object({
   title: z.string().optional(),
   text: z.string(),
   html: z.string().optional(),
   action: z.object({ label: z.string().min(1), url: z.string().min(1).refine(isSafeLink, { message: 'must be an http or https URL or a path such as /a' }) }).optional(),
+  media: z
+    .union([z.strictObject({ kind: mediaKind, url: z.url({ protocol: /^https?$/ }) }), z.strictObject({ kind: mediaKind, fileId: z.string().min(1) })])
+    .optional(),
   template: z.object({ id: z.string().min(1), vars: z.record(z.string(), z.unknown()).optional() }).optional(),
   data: z.record(z.string(), z.unknown()).optional(),
   providerOptions: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
@@ -52,8 +57,11 @@ export class MessageRenderer {
 
   constructor(private readonly deps: RendererDeps) {}
 
-  /** Renders the message of a row. Throws for an unknown type, a payload that fails its schema, or a bad render. */
-  async render(row: DeliveryRow): Promise<ChannelMessage> {
+  /**
+   * Renders the message of a row, or null when the renderer gave none. Throws for an unknown type, a
+   * payload that fails its schema, or a bad render.
+   */
+  async render(row: DeliveryRow): Promise<ChannelMessage | null> {
     const digest = row.type === DIGEST_TYPE;
     const unsubscribeUrl = digest ? undefined : this.unsubscribeUrl(row.userId, row.tenantId, row.type);
     const base = {
@@ -65,6 +73,7 @@ export class MessageRenderer {
       ...(unsubscribeUrl !== undefined ? { unsubscribeUrl } : {}),
     };
     const out = digest ? await this.renderDigest(row, base) : await this.renderOne(row.type, row.payload, base);
+    if (out === null) return null;
     return { ...out, id: row.id, type: row.type, ...(unsubscribeUrl !== undefined ? { unsubscribeUrl } : {}), ...(row.sourceKind === 'broadcast' ? { bulk: true } : {}) };
   }
 
@@ -101,12 +110,13 @@ export class MessageRenderer {
     return (key, values) => messages.t(locale, key, values as MessageValues | undefined);
   }
 
-  private async renderOne(type: string, payload: unknown, base: Omit<RenderContext, 't'>): Promise<Rendered> {
+  private async renderOne(type: string, payload: unknown, base: Omit<RenderContext, 't'>): Promise<Rendered | null> {
     const def = this.deps.catalog.get(type);
     const renderer = def.channels[base.channel];
     if (!renderer) throw new LaunchwrightError('notify.render.channel', `Notification "${type}" has no renderer for channel "${base.channel}".`, { context: { type } });
     const t = await this.translator(base.locale, def.namespaces);
     const value = await renderer(def.schema.parse(payload), { ...base, t });
+    if (value === null) return null;
     const checked = rendered.safeParse(value);
     if (!checked.success) {
       throw new LaunchwrightError('notify.render.invalid', `The ${base.channel} renderer of "${type}" gave no text or a bad field.`, { cause: checked.error, context: { type } });
@@ -114,16 +124,21 @@ export class MessageRenderer {
     return value;
   }
 
-  private async renderDigest(row: DeliveryRow, base: Omit<RenderContext, 't'>): Promise<Rendered> {
+  /** The message of a digest, or null when every item gave null. An item that gave null is left out. */
+  private async renderDigest(row: DeliveryRow, base: Omit<RenderContext, 't'>): Promise<Rendered | null> {
     const body = digestPayload.parse(row.payload);
     const entries: DigestEntry[] = [];
+    let failed = 0;
     for (const item of body.items) {
       try {
-        entries.push({ type: item.type, rendered: await this.renderOne(item.type, item.payload, base), at: new Date(item.at) });
+        const value = await this.renderOne(item.type, item.payload, base);
+        if (value !== null) entries.push({ type: item.type, rendered: value, at: new Date(item.at) });
       } catch (err) {
+        failed += 1;
         this.deps.log()?.warn('notify.digest.item_failed', { type: item.type, channel: row.channel, delivery: row.id, error: errorCode(err) });
       }
     }
+    if (entries.length === 0 && failed === 0) return null;
     if (entries.length === 0) throw new LaunchwrightError('notify.digest.empty', 'No item of the digest could be rendered.', { context: { delivery: row.id } });
     const value = await this.digestRenderer(entries, { ...base, t: await this.translator(base.locale), mode: body.mode });
     return rendered.parse(value) as Rendered;

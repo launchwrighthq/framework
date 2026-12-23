@@ -26,6 +26,8 @@ export interface StaticBot {
 export interface RegistryDeps {
   static: readonly StaticBot[];
   vault: () => TokenVault;
+  /** The tokens of config bots by bot name, for a config bot that the vault has no token of. */
+  tokens?: Readonly<Record<string, string | undefined>>;
   /** The database for `db` and `managed` bots. Without it, only config bots exist. */
   db?: () => Db | undefined;
   api: { apiUrl?: string; timeoutMs?: number; fetch?: FetchFn };
@@ -189,10 +191,12 @@ export class BotRegistry implements BotDirectory {
     return out;
   }
 
-  /** The token of a bot from its attached source, else the vault. Throws `telegram.bots.token` when there is none. */
+  /** The token of a bot from its attached source, else the vault, else config for a config bot. Throws `telegram.bots.token` when there is none. */
   async token(bot: Pick<BotRef, 'id' | 'name'>): Promise<string> {
     const source = this.attached.get(bot.id);
-    const token = source ? await source() : await this.deps.vault().get({ id: bot.id, name: bot.name });
+    // The id finds the config bot: a database row can carry the name of one.
+    const known = source ? undefined : this.statics.find((b) => b.id === bot.id);
+    const token = source ? await source() : (await this.deps.vault().get({ id: bot.id, name: bot.name })) ?? (known && this.deps.tokens?.[known.name]);
     if (!token) throw new LaunchwrightError('telegram.bots.token', `The token vault has no token for bot "${bot.name}" (${bot.id}).`, { context: { bot: bot.name } });
     if (botIdOfToken(token) !== bot.id) {
       throw new LaunchwrightError('telegram.bots.token', `The token of bot "${bot.name}" belongs to another bot id.`, { context: { bot: bot.name, key: `telegram.bots.${bot.name}.id` } });
@@ -269,9 +273,10 @@ export class BotRegistry implements BotDirectory {
    * Adopts a managed bot from a `managed_bot` update of a manager bot: the manager reads the token
    * with `getManagedBotToken`, a `managed` row holds the bot and its owner, the vault holds the
    * token. A second update for the same bot updates the owner, the username and the token.
+   * A new row gets `transport` (default `webhook`), and a bot that the table holds keeps its own.
    * `duties: 'skip'` leaves the webhook, the menu and the profile to the activation of a lease.
    */
-  async adopt(managerBotId: number, update: TgManagedBotUpdated, opts: { tenantId?: string; name?: string; duties?: 'run' | 'skip' } = {}): Promise<BotRef> {
+  async adopt(managerBotId: number, update: TgManagedBotUpdated, opts: { tenantId?: string; name?: string; transport?: BotRef['transport']; duties?: 'run' | 'skip' } = {}): Promise<BotRef> {
     const db = this.requireDb('adopt');
     const vault = this.requireWritableVault('adopt');
     const manager = await this.api(managerBotId);
@@ -282,14 +287,15 @@ export class BotRegistry implements BotDirectory {
     const name = opts.name ?? (username ? username.toLowerCase() : `bot${botId}`);
     this.requireFreeName('adopt', name);
     const tenantId = opts.tenantId ?? (await this.get(managerBotId))?.tenantId ?? DEFAULT_TENANT_ID;
-    await db
+    const [row] = await db
       .insert(bots)
-      .values({ tenantId, botId, name, username, firstName, kind: 'managed', transport: 'webhook', managerBotId, ownerUserId: update.user.id, active: true })
-      .onConflictDoUpdate({ target: bots.botId, set: { username, firstName, ownerUserId: update.user.id, managerBotId, active: true } });
+      .values({ tenantId, botId, name, username, firstName, kind: 'managed', transport: opts.transport ?? 'webhook', managerBotId, ownerUserId: update.user.id, active: true })
+      .onConflictDoUpdate({ target: bots.botId, set: { username, firstName, ownerUserId: update.user.id, managerBotId, active: true } })
+      .returning({ transport: bots.transport });
     await vault.store({ id: botId, name }, token);
     this.forget(botId);
     this.deps.log?.info('telegram.bots.adopted', { managerBotId, botId, ownerUserId: update.user.id });
-    const ref: BotRef = { id: botId, name, ...(username ? { username } : {}), kind: 'managed', transport: 'webhook', tenantId };
+    const ref: BotRef = { id: botId, name, ...(username ? { username } : {}), kind: 'managed', transport: row?.transport === 'polling' ? 'polling' : 'webhook', tenantId };
     if (opts.duties !== 'skip') await this.deps.onAdded?.(ref);
     return ref;
   }

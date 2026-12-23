@@ -6,6 +6,7 @@ import type { StateStore } from '../../drivers/state/contract.mts';
 import type { AccessPolicy, AccessRule, TgActor } from './access.mts';
 import type { BotApi, Params } from './api.mts';
 import type { CallbackCodec, CallbackPayload } from './callback.mts';
+import { supportedLocale } from '../../services/locale.mts';
 import { TelegramApiError } from './errors.mts';
 import { type FeatureDef, helpFor } from './feature.mts';
 import { type ButtonSpec, inlineKeyboard } from './keyboard.mts';
@@ -54,6 +55,15 @@ export interface EngineTimes {
   loaderFloodCapMs?: number;
 }
 
+/** What a refused actor sees: the denied text, or nothing. */
+export type RefusalMode = 'reply' | 'silent';
+
+/** What an access rule refused: the kind of the entry and its name. */
+export interface Refusal {
+  entry: 'command' | 'action' | 'wizard' | 'route';
+  name: string;
+}
+
 export interface ContextDeps {
   api: BotApi;
   sender: Sender;
@@ -67,6 +77,10 @@ export interface ContextDeps {
   /** The TTL of a session value without its own. */
   sessionTtlMs: number;
   times?: EngineTimes;
+  /** Default `reply`. */
+  refusals?: RefusalMode;
+  /** Syncs the command menu of one reader. */
+  syncMenu?: (actor: TgActor) => Promise<unknown>;
   log?: Logger;
 }
 
@@ -90,7 +104,8 @@ function fromOf(update: TgUpdate): TgUser | undefined {
       if (typeof from === 'object' && from !== null && typeof (from as TgUser).id === 'number') return from as TgUser;
     }
   }
-  return undefined;
+  // A subscription update names its account `user`, not `from`.
+  return update.subscription?.user;
 }
 
 function chatOf(update: TgUpdate): TgChat | undefined {
@@ -231,6 +246,23 @@ export class TgContext {
     });
   }
 
+  /** Logs an access refusal as `telegram.access.refused`. */
+  logRefusal(refusal: Refusal): void {
+    this.log?.info('telegram.access.refused', { botId: this.bot.id, userId: this.userId, chatId: this.chatId, ...refusal });
+  }
+
+  /**
+   * Refuses the update: logs it, then shows the denied text, by default as an alert on a tap and as
+   * a message after text. With `telegram.access.refusals: 'silent'` it shows no text, and a tap gets
+   * an empty answer, so its spinner stops.
+   */
+  async refuse(refusal: Refusal, show: 'alert' | 'message' = this.callbackQuery ? 'alert' : 'message'): Promise<void> {
+    this.logRefusal(refusal);
+    if (this.deps.refusals === 'silent') await this.answer();
+    else if (show === 'alert') await this.answer(this.t('telegram.denied'), { alert: true });
+    else await this.reply(this.t('telegram.denied'));
+  }
+
   get isAnswered(): boolean {
     return this.answered;
   }
@@ -271,6 +303,22 @@ export class TgContext {
   /** True when the actor passes the rule under the access policy. A route guard uses it. */
   allows(rule?: AccessRule): Promise<boolean> {
     return this.deps.policy.allows(this.actor, rule);
+  }
+
+  /** True when the app has texts for `locale` or for its language. */
+  supportsLocale(locale: string): boolean {
+    return supportedLocale(this.deps.translator, locale) !== undefined;
+  }
+
+  /**
+   * Sets the command menu of the private chat of this reader, in `locale` (default: the locale of
+   * the update). An unchanged menu makes no call. False when the update has no user or the runtime
+   * has no menu sync.
+   */
+  async syncMenu(locale?: string): Promise<boolean> {
+    if (!this.deps.syncMenu || this.userId === undefined) return false;
+    await this.deps.syncMenu({ ...this.actor, locale: supportedLocale(this.deps.translator, locale) ?? this.locale });
+    return true;
   }
 
   /** Starts a wizard in this chat. It replaces a running one. */
