@@ -3,6 +3,8 @@
 # A Python-only module has no files for eslint, so it is skipped, never an error.
 #   tools/repo/lint.sh            lint cli, themes, tools and every module with ts/
 #   tools/repo/lint.sh http env   lint these modules only
+#   tools/repo/lint.sh modules/http/ts cli themes/default
+#                                 lint these packages only, a module with its fixtures and assets
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 targets=()
@@ -13,6 +15,13 @@ if [ "$#" -eq 0 ]; then
   done
 else
   for m in "$@"; do
+    case "$m" in
+      cli | tools | themes/*)
+        if [ ! -d "$root/$m" ]; then echo "lint.sh: no folder $m in $root" >&2; exit 2; fi
+        targets+=("$root/$m")
+        continue ;;
+      modules/*) m=${m#modules/}; m=${m%/ts} ;;
+    esac
     d="$root/modules/$m"
     if [ ! -d "$d" ]; then
       echo "lint.sh: no module $m in $root/modules" >&2

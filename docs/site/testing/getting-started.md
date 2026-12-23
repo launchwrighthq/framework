@@ -15,8 +15,8 @@ sources:
   - modules/testing/ts/src/services/templates/unit.mts
   - modules/testing/assets/rules/testing.md
 synced:
-  commit: 93c2a495e
-  hash: sha256:04004aa713d263c004425c0f4751e7065b547c760d68897d923520af4c87e289
+  commit: 6b0cffb8e
+  hash: sha256:446e850859a4415b5bd5ecc84c7c3dd13fc0c3e82a1be14a8b12cc9b832a94c4
 ---
 
 # Getting Started
@@ -179,13 +179,19 @@ the `e2e` tier, Playwright, and prints a report. It writes a run record to `.lw/
 | `lw test apps/api/tests/unit/services/episodes.test.mts` | That test file. |
 | `lw test apps/api/src/services/episodes.mts` | The tests that mirror that source file. |
 | `lw test api` | Every test of the `api` app, on both language sides. |
-| `lw test` | The packages of the files that changed since the merge base, and their dependents. |
-| `lw test --all` | Every test. `CI=true` does the same. |
+| `lw test` | The tests that a change can reach. devbox selects them. |
+| `lw test --failed` | The failed and unfinished files and the failed steps of the last gate. |
+| `lw test --direct --all` | Every test, with no selection by devbox. |
 | `lw test plan` | Nothing. It prints what would run and why. |
 | `lw test --list [--count]` | Nothing. It prints the plan files, or their count. |
 
-With no changed file, `lw test` prints `nothing to test: no file changed` and exits 0. A selection
-without a test exits 2 and names the selection. The `guards` tier of every package always runs.
+`lw test` runs `devbox verify`, and devbox selects by what each test read in its last run. A package
+or a source path names the test steps of its package. A test file runs alone. A selection without a
+test exits 2 and names the selection.
+
+`--direct` starts the test runners without devbox. Then a run with no selection runs every test, and
+a source file runs the tests that mirror it. A full run and a run of a package add the `guards` tier
+of every package.
 
 ### Exit Codes {#exit-codes}
 
@@ -244,13 +250,16 @@ the last command.
 | Option | What it does |
 |---|---|
 | `--tier <list>` | Runs only the tiers in the comma list, such as `--tier unit,contract`. |
-| `--base <ref>` | Sets the ref for the merge base of the changed-file plan. The default is `ci.base`. |
+| `--base <ref>` | Sets the ref for the check of changed `expect` lines. The default is `ci.base`. |
 | `--shard <i>/<n>` | Runs shard `i` of `n`. The split goes by file size, so every machine makes the same split. |
 | `--coverage` | Passes `--coverage` to Vitest and `--cov` to pytest. |
 | `--args-from-env` | Reads more arguments from `LW_TEST_ARGS`, a JSON list, and prints the record line `::lw-test-record::<base64>` last. The `actions` target uses it. |
 | `--live <provider> [--record]` | Runs the `live` tests of one provider. [Recorded HTTP](recorded-http.md) shows `--record`. |
 | `--update-golden` | Writes the golden files. It is refused when `CI=true`. |
-| `--target <name>` | Runs the tests on a test target. |
+| `--local` | Runs `devbox verify --local`: the same selection, on this machine. |
+| `--devbox` | Runs `devbox verify` on a devbox host. |
+| `--direct` | Starts the test runners on this machine, with no selection by devbox. |
+| `--target <name>` | Runs the tests on another test target, such as `actions`. |
 
 A file `*.e2e.mts` in `tests/e2e/` runs with Playwright. The default tiers leave `e2e` out, so add
 `--tier e2e`. `lw test` runs `npx playwright test` in each package with e2e files. A package with
@@ -319,23 +328,51 @@ testing: {
 },
 ```
 
-`targets.default` runs `lw test` with paths or one package. `targets.full` runs it with no
-selection, with `--all` and with `lw verify`. Add `--target <name>` to pick one for a run. The other
-targets (`devbox-ssh`, `devbox-runpod` and `actions`) run the suite on a remote machine. The
+`targets.default` is the target of `lw test`. `targets.full` is the target of `lw verify` and
+`lw test exec`. `--local` and `--devbox` pick one of the two for a run. `--target <name>` picks
+another target, such as `devbox-runpod` or `actions`. The
 [module page](../reference/modules/testing.md) lists their keys.
 
-A devbox target runs `lw test --all` as `devbox verify`: every step of the project's
-`.devbox/steps`, which devbox carries or narrows to the test files that a change can reach. It runs
-a selection, such as `lw test cache --target devbox-ssh`, through `devbox run` in the workspace.
+`--local` and `--devbox` select the same files: both run `devbox verify`, with the steps of the
+project's `.devbox/steps`. devbox carries a step whose inputs did not change, and narrows a test step
+to the files that a change can reach. The words of `lw test` name a part of that gate:
+
+| Words | Arguments of `devbox verify` |
+|---|---|
+| none, or `--all` | none: every step runs or is carried |
+| `lw test cache` | `--step ts:cache --step py:cache` |
+| `lw test apps/api/tests/unit/services/episodes.test.mts` | `--file apps/api/tests/unit/services/episodes.test.mts` |
+| `lw test --failed` | `--failed` |
+
+A run with a runner option, such as `--tier`, `--repeat` or `--coverage`, starts the runners itself.
+On this machine that is `--direct`. With `--devbox` it goes through `devbox run`, and
 `targets.devbox.command` names the `lw test` command there, by default `npx lw test`.
+
+A project with no `.devbox/steps` or no installed devbox client runs every selected test on this
+machine, and `lw test` prints a line that says so. `lw test targets sync` adds both. A run with
+`CI=true` or inside a devbox step also starts the runners itself.
 
 On SIGTERM, `lw test` passes the signal to the devbox client and waits up to 60 s. The client
 cancels the gate and records its failed and unfinished files. `lw test` then saves a stopped record
-and exits 143. `lw test --failed --target devbox-ssh` sends the failed and unfinished files of that
-record to devbox as a selection.
+and exits 143. `lw test --failed` runs those files.
 
-`lw test targets sync` writes `.devbox/config.env` from the config, and `--check` fails when the
-file differs. Five keys of `targets.devbox` shape the workspace setup:
+`lw test targets sync` writes `.devbox/config.env` and `.devbox/steps`, and `--check` fails when
+one of them differs. `.devbox/steps` gets one step per package with tests and one step per step of
+`ci.gate`. The `when` globs of a `ci.gate` step become its inputs, so devbox carries the step until
+a matching file changes. Add your own steps below the line `# devbox:custom`, which sync keeps.
+`targets.devbox.steps` adds attributes to a generated step:
+
+```ts
+steps: {
+  'ts:*': { memory: '2G' },
+  'ts:web': { after: ['build'], prepare: 'node build.mjs' },
+},
+```
+
+Sync leaves a `.devbox/steps` that you wrote before without that line. To get the generated steps,
+move the file away, run the sync, and add your own steps below the line.
+
+Five keys of `targets.devbox` shape the workspace setup:
 
 ```ts
 testing: {
@@ -357,11 +394,17 @@ before the Playwright browser install when the project needs one. `environment` 
 words to the line that the gate exports before each step; a credential-shaped name fails. `setupInputs` joins the lockfiles: a change to one of these files runs the setup again.
 `forwardEnv` names the variables that the devbox client passes from your shell to the workspace.
 
+A project can hold a budget for its import graph. `devbox reach --hubs --save` writes
+`.devbox/reach.json`: for each hub file, the number of test files that a change to it reruns. Commit
+the file. `devbox verify` then reports the step `reach-budget`, which fails when a hub reaches more
+test files than the budget. `devbox reach --hubs --check` runs the comparison alone. Save again only
+when a person accepts the wider reading. CI has no reading, so it skips the check.
+
 A devbox target from `targets.default` or `targets.full` falls back to this machine when it finds
 no devbox. That is no client installed, no `.devbox.env`, an unreachable host or no free target.
 `lw test` prints one line, runs the tests here and keeps the reason in the run record. A target
-that `--target` names never falls back. Any other infrastructure failure exits 2 and names the
-command `lw test ... --target local`.
+that a flag names never falls back. Any other infrastructure failure exits 2 and names the
+command `lw test ... --local`.
 
 ## Reference {#reference}
 

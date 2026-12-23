@@ -45,6 +45,7 @@ describe('syncTargets', () => {
         'DEVBOX_SERVICES=postgres',
         'DEVBOX_SERVICE_ENV=postgres=LW_TEST_DATABASE_URL',
         'DEVBOX_ENVIRONMENT="export LW_TEST_RUN_ID=p$$$RANDOM LW_TEST_DATABASE_URL=${LW_TEST_DATABASE_URL/#postgresql+psycopg:/postgresql:}"',
+        'DEVBOX_VITEST_MAIN_FILES=**/tests/vitest.plugins.mts',
         'DEVBOX_RUNPOD_IMAGE=ghcr.io/acme/devbox:1',
         'DEVBOX_PROVISION="corepack enable"',
         '',
@@ -58,6 +59,12 @@ describe('syncTargets', () => {
     expect(content).not.toContain('DEVBOX_WANT_TOKENS');
     expect(content).not.toContain('DEVBOX_MIN_TOKENS');
     expect(content).toContain('DEVBOX_PROJECT=acme-shop\nDEVBOX_SETUP_INPUTS=');
+  });
+
+  it('names the Vitest config and the plugin files of the preset as main-process files', async () => {
+    const root = await workspace();
+    await put(root, { 'vitest.config.mts': 'export default {};\n' });
+    expect(syncTargets(root, cfg).content).toContain('\nDEVBOX_VITEST_MAIN_FILES="vitest.config.mts **/tests/vitest.plugins.mts"\n');
   });
 
   it('writes the exclude list once and keeps the project edits', async () => {

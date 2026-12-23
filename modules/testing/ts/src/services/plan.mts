@@ -1,6 +1,5 @@
-// The plan of `lw test`: which test files run, and why. `planTests` is pure: it reads
-// a `RepoView` that `readRepo` builds from the files and git.
-import { matchesGlob } from 'node:path';
+// The plan of a run that starts the test runners itself: which test files run, and why. devbox makes
+// the plan of a gate. `planTests` is pure: it reads a `RepoView` that `readRepo` builds from the files.
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { Plan, PlannedPackage } from './record.mts';
 import { TIERS, type Tier } from './tiers.mts';
@@ -22,17 +21,11 @@ export interface RepoPackage {
   /** The folder from the repository root, with `/`. */
   dir: string;
   languages: ('ts' | 'py')[];
-  /** The names of the packages it depends on. */
-  deps: string[];
-  /** `module.toml [testing] reads`: globs from the repository root that its tests read. */
-  reads: string[];
 }
 
 export interface RepoView {
   packages: RepoPackage[];
   files: TestFile[];
-  /** The changed files since the merge base with `base`, or why git cannot list them. */
-  changes: { base: string; files: string[] } | { error: string };
 }
 
 export interface Selection {
@@ -52,22 +45,8 @@ export interface Selection {
 /** The tiers that a run without `--tier` holds. `e2e` runs with Playwright and `live` only with `--live`. */
 export const DEFAULT_TIERS: Tier[] = ['unit', 'contract', 'integration', 'guards'];
 
-/** Root files whose change plans the full suite. */
-const FULL_FILES = new Set([
-  'pnpm-lock.yaml',
-  'package-lock.json',
-  'yarn.lock',
-  'uv.lock',
-  'tsconfig.base.json',
-  'eslint.config.mjs',
-  'ruff.toml',
-  'pyproject.toml',
-  'vitest.config.mts',
-]);
-/** Modules whose change plans the full suite. */
-const FULL_MODULES = ['testing', 'kernel'];
-
-function inside(path: string, dir: string): boolean {
+/** True when `path` is `dir` or sits below it. An empty `dir` is the root. */
+export function inside(path: string, dir: string): boolean {
   return dir === '' || dir === '.' || path === dir || path.startsWith(`${dir}/`);
 }
 
@@ -88,8 +67,8 @@ function ownerOf(path: string, packages: RepoPackage[]): RepoPackage | null {
 }
 
 /**
- * The repository view without the folders of `exclude` (config `testing.exclude`): no package, test
- * file or changed file inside one of them reaches the plan.
+ * The repository view without the folders of `exclude` (config `testing.exclude`): no package and
+ * no test file inside one of them reaches the plan.
  */
 export function excludeFolders(repo: RepoView, exclude: string[]): RepoView {
   if (exclude.length === 0) return repo;
@@ -97,7 +76,6 @@ export function excludeFolders(repo: RepoView, exclude: string[]): RepoView {
   return {
     packages: repo.packages.filter((p) => kept(p.dir)),
     files: repo.files.filter((f) => kept(f.path)),
-    changes: 'error' in repo.changes ? repo.changes : { base: repo.changes.base, files: repo.changes.files.filter(kept) },
   };
 }
 
@@ -147,6 +125,8 @@ function describeSelection(sel: Selection): string {
 interface Picked {
   packages: PlannedPackage[];
   files: TestFile[];
+  /** True for the whole suite or a selection by package: the plan then holds the guards of every package. */
+  guards: boolean;
 }
 
 function plannedPackage(p: RepoPackage, why: string): PlannedPackage {
@@ -160,7 +140,7 @@ function filesOf(packages: RepoPackage[], repo: RepoView): TestFile[] {
   });
 }
 
-/** Rules 1 and 2: the named packages and the files of the named paths. */
+/** The named packages and the files of the named paths. */
 function pickSelection(sel: Selection, repo: RepoView): Picked {
   const packages: RepoPackage[] = [];
   const files: TestFile[] = [];
@@ -189,56 +169,28 @@ function pickSelection(sel: Selection, repo: RepoView): Picked {
   return {
     packages: [...packages.map((p) => plannedPackage(p, 'selected')), ...[...owners].filter((p) => !packages.includes(p)).map((p) => plannedPackage(p, 'selected path'))],
     files: all,
+    guards: packages.length > 0,
   };
 }
 
-/** Rules 3, 4 and 5: the changed packages and their dependents, or the full suite and why. */
-function pickChanges(changed: string[], repo: RepoView): Picked | string {
-  const why = new Map<RepoPackage, string>();
-  for (const file of changed) {
-    if (FULL_FILES.has(file)) return `full: ${file} changed`;
-    const owner = ownerOf(file, repo.packages);
-    if (owner && FULL_MODULES.includes(owner.name)) return `full: ${file} changed`;
-    const readers = repo.packages.filter((p) => p.reads.some((glob) => matchesGlob(file, glob)));
-    for (const r of readers) if (!why.has(r)) why.set(r, `reads ${file}`);
-    if (owner) {
-      if (!why.has(owner) || why.get(owner)?.startsWith('reads ')) why.set(owner, 'changed');
-    } else if (readers.length === 0) {
-      return `full: ${file} maps to no package`;
-    }
-  }
-  const queue = [...why.keys()];
-  while (queue.length > 0) {
-    const p = queue.shift() as RepoPackage;
-    for (const d of repo.packages) {
-      if (why.has(d) || !d.deps.includes(p.name)) continue;
-      why.set(d, `depends on ${p.name}`);
-      queue.push(d);
-    }
-  }
-  const packages = [...why.keys()];
-  return { packages: packages.map((p) => plannedPackage(p, why.get(p) ?? '')), files: filesOf(packages, repo) };
-}
-
 function finish(reason: string, full: boolean, picked: Picked, sel: Selection, repo: RepoView): Plan {
-  // Rule 6: the guards of every package run, after the other files of the plan.
-  const files = sel.live.length > 0 ? picked.files.filter((f) => wanted(f, sel)) : picked.files.filter((f) => f.tier !== 'guards' && wanted(f, sel));
-  if (sel.live.length === 0) files.push(...repo.files.filter((f) => f.tier === 'guards'));
+  const named = picked.files.filter((f) => wanted(f, sel));
+  // The guards read the text of the whole repository, so they follow the other files of a wide plan.
+  const files = picked.guards && sel.live.length === 0 ? [...named.filter((f) => f.tier !== 'guards'), ...repo.files.filter((f) => f.tier === 'guards')] : named;
   const tiers = TIERS.filter((t) => files.some((f) => f.tier === t));
   return { reason, full, packages: picked.packages, tiers, files: files.map((f) => f.path) };
 }
 
 /**
- * The plan of one `lw test` run. A selection that matches no test throws
- * `testing.plan`. With no selection and no changed file the plan is empty with the reason
- * `no file changed`.
+ * The plan of one run. A selection that matches no test throws `testing.plan`. With no selection
+ * the plan holds every file of the default tiers.
  */
 export function planTests(sel: Selection, repo: RepoView): Plan {
-  const all = (): Picked => ({ packages: repo.packages.map((p) => plannedPackage(p, 'full')), files: repo.files });
+  const all = (): Picked => ({ packages: repo.packages.map((p) => plannedPackage(p, 'full')), files: repo.files, guards: true });
   if (sel.live.length > 0 && sel.names.length === 0 && sel.paths.length === 0) {
     const files = repo.files.filter((f) => wanted(f, sel));
     const owners = [...new Set(files.map((f) => ownerOf(f.path, repo.packages)).filter((p): p is RepoPackage => p !== null))];
-    return finish(`live ${sel.live.join(',')}`, false, { packages: owners.map((p) => plannedPackage(p, `live ${sel.live.join(',')}`)), files }, sel, repo);
+    return finish(`live ${sel.live.join(',')}`, false, { packages: owners.map((p) => plannedPackage(p, `live ${sel.live.join(',')}`)), files, guards: false }, sel, repo);
   }
   if (sel.names.length > 0 || sel.paths.length > 0) {
     const picked = pickSelection(sel, repo);
@@ -247,11 +199,5 @@ export function planTests(sel: Selection, repo: RepoView): Plan {
     return finish(`selection ${label}`, false, picked, sel, repo);
   }
   if (sel.all) return finish('full: --all', true, all(), sel, repo);
-  if (sel.ci) return finish('full: CI=true', true, all(), sel, repo);
-  if ('error' in repo.changes) return finish(`full: git cannot list the changes (${repo.changes.error})`, true, all(), sel, repo);
-  const { base, files: changed } = repo.changes;
-  if (changed.length === 0) return { reason: 'no file changed', full: false, packages: [], tiers: [], files: [] };
-  const picked = pickChanges(changed, repo);
-  if (typeof picked === 'string') return finish(picked, true, all(), sel, repo);
-  return finish(`${changed.length} changed file${changed.length === 1 ? '' : 's'} since ${base}`, false, picked, sel, repo);
+  return finish(sel.ci ? 'full: CI=true' : 'full: no selection', true, all(), sel, repo);
 }

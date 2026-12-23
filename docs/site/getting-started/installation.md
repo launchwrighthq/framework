@@ -8,6 +8,7 @@ sources:
   - cli/src/shim.mts
   - cli/src/scaffold.mts
   - skeleton/package.json
+  - skeleton/REVIEW.md
   - modules/dev/ts/src/commands/services.command.mts
   - modules/dev/ts/src/services/compose.mts
   - modules/dev/ts/src/services/project.mts
@@ -15,8 +16,8 @@ sources:
   - modules/http/module.toml
   - modules/db/ts/src/commands/db.command.mts
 synced:
-  commit: 6a19ea6e1
-  hash: sha256:ea97ba61d2896a70a12ce521a9a9a473b6fef086523c48ed9a14b6275be42a57
+  commit: eb440f581
+  hash: sha256:2ed96f173a3e1fd2b258cf8bdb0685277731f4d52d1e11aab124a7047d7654fa
 ---
 
 # Installation
@@ -208,6 +209,7 @@ real path, and the project owns it from then on. The main files:
 | `.github/workflows/` | The `gate`, `deploy`, `images` and `release` workflows, when `ci` is picked. |
 | `.claude/`, `.codex/`, `.agents/`, `.githooks/` | The agent harness, when `harness` is picked. |
 | `AGENTS.md`, `CLAUDE.md` | The project rules for coding agents. |
+| `REVIEW.md` | The guide for the review of a diff. See [The Review Guide](directory-structure.md#the-review-guide). |
 
 A Python package installs from the framework git repository at the release tag. For example:
 `{ git = "https://github.com/launchwrighthq/framework", tag = "v0.1.0", subdirectory = "modules/db/py" }`.

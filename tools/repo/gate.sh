@@ -12,9 +12,13 @@
 #   tools/repo/gate.sh --only playground -- <runner words>
 #                                              the words devbox appends to the runner=vitest
 #                                              playground step: --maxWorkers=<n>, the reporters
-#                                              and the test files, relative to playground/
+#                                              and the test files, relative to playground/. The
+#                                              step then runs Vitest tests only
 #
 # Steps: install deps cli typecheck test contracts ruff mypy lint docs module-check harness targets consumer-types examples playground
+#
+# Parts of the lint and the playground step, which run only when --only names them: lint-playground
+# lint-python lint-imports playground-check. .devbox/steps calls each as a step of its own.
 #
 # A red run prints the result record last on stdout, one entry per failed step:
 #   verify: failures {"<step>": {"code": <exit code>, "attributable": <bool>, "failedFiles": [...]}}
@@ -23,6 +27,7 @@ set -uo pipefail
 
 root=$(git rev-parse --show-toplevel)
 steps_all=(install deps cli typecheck test contracts ruff mypy lint docs module-check harness targets consumer-types examples playground)
+parts_all=(lint-playground lint-python lint-imports playground-check)
 only=""
 skip=""
 modules_dir="$root/modules"
@@ -34,7 +39,7 @@ while [ "$#" -gt 0 ]; do
     --skip) skip=",$2,"; shift 2 ;;
     --modules) modules_dir=$(cd "$2" && pwd); shift 2 ;;
     --) shift; runner_words=("$@"); break ;;
-    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
     *) echo "gate.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -65,9 +70,9 @@ esac
 
 for list in "$only" "$skip"; do
   for s in ${list//,/ }; do
-    case " ${steps_all[*]} " in
+    case " ${steps_all[*]} ${parts_all[*]} " in
       *" $s "*) ;;
-      *) echo "gate.sh: unknown step $s; steps: ${steps_all[*]}" >&2; exit 2 ;;
+      *) echo "gate.sh: unknown step $s; steps: ${steps_all[*]} ${parts_all[*]}" >&2; exit 2 ;;
     esac
   done
 done
@@ -121,6 +126,11 @@ run_step() {
   fi
 }
 
+# A part of a step: it runs only when --only names it, because its step runs it too.
+run_part() {
+  if [[ "$only" == *",$1,"* ]]; then run_step "$@"; fi
+}
+
 # The record entry of a failed step. The test step takes the entry that lw test printed, in the
 # form that gateResultLine of modules/testing/ts/src/services/gate-result.mts writes. Every other
 # step names no file. The playground step runs lw test too, but its paths start at playground/.
@@ -163,10 +173,10 @@ step_typecheck() {
 
 # lw test --all: one plan of every test file, Vitest then pytest, with the test services of the
 # integration tier. The repo has no lw binary on the path, so tools/repo/test.mts runs the command.
-# The gate runs here: --target local, because the full target of the framework is devbox-ssh.
+# --direct starts the runners here: a gate step never starts a second devbox gate.
 step_test() {
   test_log=$(mktemp)
-  (cd "$root" && node --import tsx tools/repo/test.mts --all --target local) | tee "$test_log"
+  (cd "$root" && node --import tsx tools/repo/test.mts --all --direct) | tee "$test_log"
   return "${PIPESTATUS[0]}"
 }
 
@@ -204,11 +214,10 @@ step_mypy() {
 # eslint, then the Python AST check of lw test lint over every module: the rules that
 # ruff cannot express and the Python direct-time baseline. Then import-linter checks the Python
 # module boundaries against the requires of each module.toml.
-step_lint() {
-  (cd "$root" && tools/repo/lint.sh) && (cd "$root" && pnpm exec eslint playground/apps playground/tests) &&
-    (cd "$root" && uv run --no-sync python -m launchwright.testing.services.lint --root "$root" --all) &&
-    (cd "$root" && node --import tsx tools/repo/import-contracts.mts)
-}
+step_lint() { (cd "$root" && tools/repo/lint.sh) && part_lint_playground && part_lint_python && part_lint_imports; }
+part_lint_playground() { (cd "$root" && pnpm exec eslint playground/apps playground/tests); }
+part_lint_python() { (cd "$root" && uv run --no-sync python -m launchwright.testing.services.lint --root "$root" --all); }
+part_lint_imports() { (cd "$root" && node --import tsx tools/repo/import-contracts.mts); }
 
 # The docs site: the reference matches the generator, the site builds with no dead link, the guide
 # pages (every folder of docs/site but reference, node_modules and the dot folders) follow the prose
@@ -269,41 +278,49 @@ example_e2e=(tests/e2e/example-parity.e2e.mts tests/e2e/examples.e2e.mts tests/e
 step_examples() {
   (cd "$root/playground" && node --import tsx examples/check.mts) &&
     "$root/tools/repo/cli-dist.sh" &&
-    (cd "$root/playground" && node "$root/cli/dist/main.mjs" test "${example_e2e[@]}" --tier e2e --target local)
+    (cd "$root/playground" && node "$root/cli/dist/main.mjs" test "${example_e2e[@]}" --tier e2e --direct)
 }
 
 # The playground gate: lw check, the test types, then lw test of the playground on the lwVitest
-# preset with the guards: every synthetic check that runs locally and the Python tests.
-# It runs from the playground root, because the config paths are relative to it. lw test of the
-# framework leaves the playground out.
+# preset: every synthetic check that runs locally, the guards and the Python tests. It runs from the
+# playground root, because the config paths are relative to it. lw test of the framework leaves the
+# playground out. With runner words, devbox runs lw check, the types and pytest in steps of their
+# own, and this step runs the Vitest tests alone.
 step_playground() {
-  local selection=(--all)
-  if [ "${#playground_files[@]}" -gt 0 ]; then playground_selection || return 1; fi
-  qa_tools &&
-    (cd "$root/playground" && node "$root/cli/dist/main.mjs" check) &&
-    (cd "$root" && node_modules/.bin/tsc --noEmit -p playground/tests) &&
-    (cd "$root/playground" && node "$root/cli/dist/main.mjs" test "${selection[@]}" --target local)
+  qa_tools || return 1
+  if [ "${#runner_words[@]}" -gt 0 ]; then
+    playground_vitest
+    return
+  fi
+  part_playground_check && playground_lw test --all --direct
 }
 
-# The runner files into `selection`, each one that lw test --all of the playground plans, and
-# every pytest file of that plan. The runner names test files by their file name alone, so it
-# also names a fixture or a live test that --all leaves out, and lw test fails a selection of only
-# such files with exit 2. The runner names no pytest file, and lw test adds the guards to any
-# selection. A selection that keeps no file runs --all.
-playground_selection() {
-  local planned file
-  planned=$(cd "$root/playground" && node "$root/cli/dist/main.mjs" test --all --list --target local) || {
+playground_lw() { (cd "$root/playground" && node "$root/cli/dist/main.mjs" "$@"); }
+
+part_playground_check() { playground_lw check && (cd "$root" && node_modules/.bin/tsc --noEmit -p playground/tests); }
+
+# The files that devbox names run as they are, and nothing beside them. With no file, each Vitest
+# file of the full plan runs. The runner names a test file by its file name alone, so it also names
+# a fixture or a live test that no plan holds. The step leaves such a file out and says so.
+playground_vitest() {
+  local planned file selection=()
+  planned=$(playground_lw test --all --list --direct) || {
     echo "gate.sh: lw test --all --list of the playground failed, so the step cannot pick its files" >&2
     return 1
   }
-  selection=()
-  for file in "${playground_files[@]}"; do
-    if grep -Fxq -- "$file" <<<"$planned"; then selection+=("$file"); else echo "gate.sh: lw test --all of the playground does not plan $file, so the step leaves it out"; fi
-  done
-  while IFS= read -r file; do
-    case "$file" in *.py) selection+=("$file") ;; esac
-  done <<<"$planned"
-  if [ "${#selection[@]}" -eq 0 ]; then selection=(--all); fi
+  planned=$(grep -v '\.py$' <<<"$planned")
+  if [ "${#playground_files[@]}" -eq 0 ]; then
+    mapfile -t selection <<<"$planned"
+  else
+    for file in "${playground_files[@]}"; do
+      if grep -Fxq -- "$file" <<<"$planned"; then selection+=("$file"); else echo "gate.sh: lw test --all of the playground does not plan $file, so the step leaves it out"; fi
+    done
+  fi
+  if [ "${#selection[@]}" -eq 0 ]; then
+    echo "gate.sh: the runner named no test of the playground, so the step runs none"
+    return 0
+  fi
+  playground_lw test "${selection[@]}" --direct
 }
 
 run_step install step_install
@@ -315,6 +332,9 @@ run_step contracts step_contracts
 run_step ruff step_ruff
 run_step mypy step_mypy
 run_step lint step_lint
+run_part lint-playground part_lint_playground
+run_part lint-python part_lint_python
+run_part lint-imports part_lint_imports
 run_step docs step_docs
 run_step module-check step_module_check
 run_step harness step_harness
@@ -322,6 +342,7 @@ run_step targets step_targets
 run_step consumer-types step_consumer_types
 run_step examples step_examples
 run_step playground step_playground
+run_part playground-check part_playground_check
 
 if [ "${#failed[@]}" -gt 0 ]; then
   echo "gate: FAILED steps: ${failed[*]}" >&2

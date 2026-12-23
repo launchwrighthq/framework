@@ -3,11 +3,11 @@
 // (brand, locales, the config), and `node_modules` to the client app's, so the server bundle
 // resolves the packages that stay outside it.
 import { existsSync } from 'node:fs';
-import { cp, mkdir, readdir, rm, symlink } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, rm, symlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type BuildReport, buildWebApp, type DocumentBudgetOptions, partytownTargets } from '@launchwrighthq/build';
 import { type ResolvedApp, sectionApps } from '@launchwrighthq/kernel';
-import { tmpDir } from '@launchwrighthq/testing';
 import { type PlaygroundOptions, playgroundSections } from '../../apps/api/src/main.mts';
 import { type Booted, bootPlayground, PLAYGROUND } from './playground.mts';
 
@@ -64,7 +64,8 @@ export async function linkPlayground(root: string, except: readonly string[] = [
  * The Partytown targets come from `analytics.ga4` of the config, as `lw build` reads them.
  */
 export async function buildClient(opts: { budget?: DocumentBudgetOptions } = {}): Promise<ClientBuild> {
-  const dir = await tmpDir();
+  // `pnpm lw-qa` builds outside Vitest, where `tmpDir()` cannot load.
+  const dir = await mkdtemp(join(tmpdir(), 'lw-client-build-'));
   const root = join(dir, 'project');
   await linkPlayground(root);
   await symlink(join(CLIENT_DIR, 'node_modules'), join(root, 'node_modules'), 'dir');

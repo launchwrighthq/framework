@@ -103,5 +103,6 @@ version and its date. Then it has one section per breaking change:
 | 0.37.0 | [Upgrade to 0.37.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.37.0.md) |
 | 0.38.0 | [Upgrade to 0.38.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.38.0.md) |
 | 0.40.0 | [Upgrade to 0.40.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.40.0.md) |
+| 0.41.0 | [Upgrade to 0.41.0](https://github.com/launchwrighthq/framework/blob/main/docs/upgrading/0.41.0.md) |
 
 The [Release Notes](release-notes.md) link the changelog of each module.

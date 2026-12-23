@@ -373,7 +373,7 @@ record again. The seed takes longer than the hook limit of Vitest, so no test ho
 a project, run the same command in a CI step of its own.
 
 After the check, the step runs the three e2e tests below with
-`lw test <files> --tier e2e --target local` in `playground/`. The default tiers leave `e2e` out, so
+`lw test <files> --tier e2e --direct` in `playground/`. The default tiers leave `e2e` out, so
 the `playground` step does not run them.
 
 `tests/integration/example-project.test.mts` makes a project with `lw new`, adds a console app, a

@@ -27,9 +27,8 @@ export const FRAMEWORK_TEST_CONFIG = {
     exclude: ['playground'],
     // The binaries of the integration tests of cli/ and tools/, which have no module.toml.
     binaries: ['bash', 'docker', 'git', 'npm', 'pnpm', 'python3', 'tar', 'uv'],
-    // `lw test` with no selection and `--all` run devbox verify, the steps of .devbox/steps. A
-    // selection runs there too, through devbox run. tools/repo/gate.sh passes
-    // `--target local`.
+    // `lw test` runs devbox verify, the steps of .devbox/steps, and a selection names some of them.
+    // tools/repo/gate.sh passes --direct, so a step never starts a second gate.
     targets: {
       default: 'devbox-ssh',
       full: 'devbox-ssh',
@@ -43,6 +42,25 @@ export const FRAMEWORK_TEST_CONFIG = {
         // host, they passed the 120 s hook limit in a full gate.
         setup: 'node tools/release/warm-store.mjs',
         setupOutputs: ['~/.cache/lw-release-install/store'],
+        // memory is the peak of a step, and the peak of one worker of a test step. The workspace
+        // slows every process above its soft limit, so a step that reserves less than it uses slows
+        // the whole gate.
+        steps: {
+          'ts:*': { memory: '2G' },
+          'typecheck:*': { memory: '1G' },
+          'typecheck:partners': { memory: '2G' },
+          'typecheck:playground-api': { memory: '3G' },
+          'typecheck:playground-console': { memory: '2G' },
+          'typecheck:playground-status': { memory: '2G' },
+          'lint:*': { memory: '1G' },
+          'consumer-types:*': { memory: '1G' },
+          'consumer-types:partners': { memory: '2G' },
+          // Their integration tests start no Redis, so they stay out of the chain of the Redis steps.
+          'ts:cli': { services: [] },
+          // Its tests run the built CLI. A step that devbox carries leaves no cli/dist in a new
+          // workspace, so this step builds it when it is missing.
+          'ts:tools': { services: [], after: ['cli'], prepare: '../tools/repo/cli-dist.sh' },
+        },
         // The playground deploy tests read the tree of HEAD (git rev-parse HEAD:playground).
         gitObjects: 'head',
       },
@@ -79,7 +97,10 @@ export const FRAMEWORK_HARNESS = {
     // `devbox result --log` takes one step, so the loop prints the log end of each failed step.
     explainCommand:
       'for step in $(node_modules/.bin/devbox result --failed-steps); do echo "== devbox step $step"; node_modules/.bin/devbox result --log "$step" | tail -n 60; done',
+    // This list replaces the default of the module, so it repeats the first two entries.
+    gateFiles: ['.github/workflows/**', '.agents/harness.toml', '.devbox/**', 'tools/repo/**', 'tools/fixtures/**', 'tools/tests/guards/**'],
   },
+  verifySkill: 'lw-verify',
   testCommand: 'pnpm lw-test',
   envCommand: 'python3 .claude/agent-harness/bin/ah env',
   // The sibling repositories that the workspace tools read, at any depth beside the folder of this

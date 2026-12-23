@@ -5,7 +5,7 @@ import { testingConfig } from '@launchwrighthq/testing';
 import { parse } from 'smol-toml';
 import { describe, expect, it } from 'vitest';
 import { type HarnessCommandOptions } from '../../../src/commands/harness.command.mts';
-import { harnessConfig } from '../../../src/config.mts';
+import { DEFAULT_GATE_FILES, harnessConfig } from '../../../src/config.mts';
 import { CONFIG_FILE, CONFIG_HEADER } from '../../../src/services/config-file.mts';
 import { LEGACY_LOCK } from '../../../src/services/engine.mts';
 import { DEVBOX_IGNORE, GITIGNORE_FILE } from '../../../src/services/gitignore.mts';
@@ -132,6 +132,20 @@ describe('lw harness sync', () => {
     expect([result.code, result.err]).toEqual([0, []]);
     expect(read(root, '.claude/rules/lw/testing.md')).toContain('Vitest stops a hung test after 75 s and a hung hook after 150 s.');
     expect(read(root, '.claude/rules/lw/testing.md')).toContain('In this project, `lw test` runs as `pnpm lw-test`.');
+  });
+
+  it('gives the verify skill and the gate files to the config that a skill reads', async () => {
+    const root = await makeProject();
+    const modules = [{ name: 'qa', dir: join(MODULES_DIR, 'qa') }];
+    expect((await run(root, ['sync'], { modules })).code).toBe(0);
+    expect(configGet(root, 'harness.verifySkill')).toBe('lw-qa-pass');
+    expect(JSON.parse(configGet(root, 'harness.land.gateFiles'))).toEqual(DEFAULT_GATE_FILES);
+    expect(existsSync(join(root, '.claude/skills/lw-qa-pass/SKILL.md'))).toBe(true);
+    const own = { modules, config: { verifySkill: 'check-app', land: { gateFiles: ['ci/**'] } } };
+    expect((await run(root, ['sync'], own)).code).toBe(0);
+    expect(configGet(root, 'harness.verifySkill')).toBe('check-app');
+    expect(JSON.parse(configGet(root, 'harness.land.gateFiles'))).toEqual(['ci/**']);
+    expect((await run(root, ['check'], own)).code).toBe(0);
   });
 
   it('names the placeholder when no section gives its value', async () => {

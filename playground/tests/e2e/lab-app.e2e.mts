@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import type { FrameLocator, Page } from '@playwright/test';
 import { expect, test } from '@launchwrighthq/testing/playwright/test';
 import { childEnv, copyLab, type OpenLab, openLab } from '../support/lab.mts';
-import { LW, PLAYGROUND } from '../support/playground.mts';
+import { builtLw, PLAYGROUND } from '../support/playground.mts';
 
 const SLUGS = ['notes-summary', 'notes-summary-2', 'notes-board', 'notes-ranking', 'notes-tags', 'reply-model', 'reminder-copy'];
 /** A text of each variant of notes-summary in the state `many`. */
@@ -146,7 +146,7 @@ test('writes one shot per frame when a pick takes the shots first', async () => 
   const own = await mkdtemp(join(tmpdir(), 'lw-lab-shots-'));
   try {
     await copyLab(own, ['notes-summary']);
-    const run = spawnSync(process.execPath, [LW, 'lab', 'pick', 'notes-summary', 'a', '--note', 'the card', '--root', own], { cwd: PLAYGROUND, env: childEnv(), encoding: 'utf8' });
+    const run = spawnSync(process.execPath, [builtLw(), 'lab', 'pick', 'notes-summary', 'a', '--note', 'the card', '--root', own], { cwd: PLAYGROUND, env: childEnv(), encoding: 'utf8' });
     expect(run.status, run.stdout + run.stderr).toBe(0);
     const shots = (await readdir(join(own, 'lab', 'notes-summary', 'shots'))).sort();
     const expected = ['current', 'a', 'b'].flatMap((v) => ['empty', 'many'].flatMap((s) => ['phone', 'desktop'].map((d) => `${v}-${s}-${d}-web.webp`))).sort();

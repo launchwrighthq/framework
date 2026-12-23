@@ -34,10 +34,12 @@ export type ExecResult = { kind: 'ran'; code: number } | { kind: 'infra'; code: 
 
 /** A place where `lw test` runs. A remote target never falls back to this machine. */
 export interface TestTarget extends Driver {
-  /** Runs `lw test` with `args` (no `--target`) on the target. Resolves for a red run too. */
+  /** Runs `lw test` with `args` (paths from the root, and no flag that names a place) on the target. Resolves for a red run too. */
   run(args: string[], opts: TargetRunOptions): Promise<TargetResult>;
   /** Runs one `bash -c` command on the target (`lw test exec`). A target without it cannot run a `ci.gate` step. */
   exec?(command: string, opts: TargetRunOptions): Promise<ExecResult>;
+  /** Prints what `run` would run with `args`, and why (`lw test plan`). A target without it gets the plan of `lw test --direct`. */
+  plan?(args: string[], opts: TargetRunOptions): Promise<ExecResult>;
   /** What the target takes from its config in a few words, for `lw test targets list`. Absent or empty: nothing to show. */
   detail?(): string;
   /**

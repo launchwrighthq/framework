@@ -17,6 +17,7 @@
     "lab-contracts": "node --import tsx modules/lab/ts/src/services/contracts.mts",
     "lw-test": "node --import tsx tools/repo/test.mts",
     "lw-docs": "node --import tsx tools/docs/main.mts",
+    "lw-qa": "node --import tsx tools/repo/qa.mts",
     "lw-release": "node --import tsx tools/repo/release.mts",
     "lw-publish": "node --import tsx tools/release/publish.mts",
     "pack:release": "node tools/release/pack.mjs",

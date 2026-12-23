@@ -89,7 +89,7 @@ async function writeBaseline(root: string, out: Out): Promise<number> {
  */
 export function projectTestFiles(root: string, exclude: string[]): string[] {
   const packages = repoPackages(root);
-  const repo = excludeFolders({ packages, files: repoTestFiles(root, packages), changes: { error: 'not read' } }, exclude);
+  const repo = excludeFolders({ packages, files: repoTestFiles(root, packages) }, exclude);
   return repo.files.map((f) => join(root, f.path));
 }
 

@@ -11,6 +11,7 @@ gateCommand = "lw verify"
 landCommand = "bash .claude/skills/lw-land/land.sh"
 envCommand = "lw env"
 testCommand = "lw test"
+verifySkill = "lw-qa-pass"
 guardedFiles = [ ".env.production", "*.secret" ]
 secretFiles = []
 plainEnvFiles = []
@@ -26,6 +27,7 @@ overlapExclude = []
 defaultGate = "full"
 explainCommand = ""
 removeWorktree = false
+gateFiles = [ ".github/workflows/**", ".agents/harness.toml" ]
 
 [harness.land.gates]
 [harness.githooks]
@@ -47,9 +49,9 @@ worktreesOnly = false
 gitConfigAllow = [ "user.name", "user.email", "color.*", "core.pager", "core.quotepath", "advice.*", "diff.algorithm", "diff.colormoved", "diff.colormovedws", "diff.context", "diff.indentheuristic", "diff.interhunkcontext", "diff.mnemonicprefix", "diff.noprefix", "diff.relative", "diff.renamelimit", "diff.renames", "diff.statgraphwidth", "log.*", "format.pretty", "format.numbered", "format.subjectprefix", "format.signoff", "merge.conflictstyle", "pull.rebase", "init.defaultbranch" ]
 
 [harness.directives]
--u = "Use the maximum amount of reasoning on this. Be thorough."
--e = "Analyze carefully: weigh the evidence, do NOT jump to conclusions, then answer in short."
--d = "Think hard. Keep it simple. Answer in short."
+-u = "Use the maximum amount of reasoning on this. Be thorough. This flag does not raise the effort level. When the prompt does not hold the word ultrathink, tell the user in one line to type that word in the prompt to raise it."
+-e = "Analyze carefully: weigh the evidence, do not jump to conclusions, then answer in short."
+-d = "Keep it simple. Answer in short."
 
 [harness.localRuns]
 hint = "`lw verify` for the gate"

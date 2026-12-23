@@ -1,5 +1,5 @@
-// .devbox/steps names one test step per test folder, because each= cannot name them (see the
-// file's header). A module added without its line would pass every gate with its tests never run.
+// `lw test targets sync` writes .devbox/steps, and the `targets` step compares it. This guard reads
+// the test folders on its own, so a fault of the generator that drops a folder or a check shows.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
@@ -85,7 +85,47 @@ function redisModules(): Set<string> {
   return out;
 }
 
+/** The step that holds each check of tools/repo/gate.sh. A name that ends in `:` has one step per package. */
+const HOLDS: Record<string, readonly string[]> = {
+  deps: ['deps'],
+  cli: ['cli'],
+  typecheck: ['typecheck:'],
+  test: ['ts:', 'py:'],
+  contracts: ['ts:'],
+  ruff: ['ruff'],
+  mypy: ['mypy'],
+  lint: ['lint:', 'lint:playground', 'lint:python', 'lint:imports'],
+  docs: ['docs'],
+  'module-check': ['cli'],
+  harness: ['cli'],
+  targets: ['targets'],
+  'consumer-types': ['consumer-types:'],
+  examples: ['examples'],
+  playground: ['playground', 'playground-check', 'playground-python'],
+};
+
 describe('.devbox/steps', () => {
+  it('holds every step of tools/repo/gate.sh but install, which the devbox setup runs', () => {
+    const gate = /^steps_all=\((.*)\)$/m.exec(readFileSync(join(ROOT, 'tools', 'repo', 'gate.sh'), 'utf8'))?.[1]?.split(' ') ?? [];
+    expect(Object.keys(HOLDS).sort()).toEqual(gate.filter((name) => name !== 'install').sort());
+    const names = [...steps().keys()];
+    for (const [check, held] of Object.entries(HOLDS)) for (const step of held) expect(names.some((name) => (step.endsWith(':') ? name.startsWith(step) : name === step)), `${check} in ${step}`).toBe(true);
+  });
+
+  it('checks the types, the lint and the consumer types of every package in its own step', () => {
+    const packages = [...folders('modules').filter((m) => packageName(`modules/${m}/ts`) !== ''), ...folders('themes').map((t) => `theme-${t}`)];
+    const apps = folders('playground/apps').filter((app) => /"typecheck":/.test(existsSync(join(ROOT, 'playground/apps', app, 'package.json')) ? readFileSync(join(ROOT, 'playground/apps', app, 'package.json'), 'utf8') : ''));
+    const named = (prefix: string): string[] => [...steps().keys()].filter((name) => name.startsWith(prefix)).map((name) => name.slice(prefix.length)).sort();
+    expect(named('typecheck:')).toEqual([...packages, 'cli', ...apps.map((app) => `playground-${app}`)].sort());
+    expect(named('lint:')).toEqual([...packages, 'cli', 'tools', 'playground', 'python', 'imports'].sort());
+    expect(named('consumer-types:')).toEqual([...packages].sort());
+  });
+
+  it('gives every runner step one retry', () => {
+    const runners = [...steps()].filter(([, line]) => / runner=/.test(line));
+    expect(runners.filter(([, line]) => !line.includes(' retry=1 ')).map(([name]) => name)).toEqual([]);
+  });
+
   it('names one test step per test folder, in that folder, and no other test step', () => {
     const want = wanted();
     const have = written();
@@ -97,17 +137,29 @@ describe('.devbox/steps', () => {
     const all = steps();
     expect([...all].filter(([, line]) => /\bcli build\b/.test(line)).map(([name]) => name)).toEqual([]);
     const users = [...all].filter(([, line]) => line.includes('cli-dist.sh') || /--only (?:\S+,)?cli[,\s]/.test(line)).map(([name]) => name);
-    expect(users.sort()).toEqual(['cli', 'playground', 'ts:tools']);
+    expect(users.sort()).toEqual(['cli', 'playground', 'playground-check', 'ts:tools']);
     for (const name of users.filter((n) => n !== 'cli')) expect([...waitsFor(name, all)], name).toContain('cli');
   });
 
-  it('runs the playground suite as a narrowed vitest step that takes its worker count from devbox', () => {
+  it('runs the playground suite as a vitest step that takes its worker count from devbox', () => {
     // devbox appends the ledger reporter, --maxWorkers and the test files after the final `--`,
     // and gate.sh hands them to lw test. A worker count in the line would replace the runner's.
     const line = steps().get('playground') ?? '';
-    for (const word of [' runner=vitest ', ' narrow=failed ', ' dir=playground/ ']) expect(line).toContain(word);
+    for (const word of [' runner=vitest ', ' dir=playground/ ']) expect(line).toContain(word);
     expect(line.endsWith(' -- ../tools/repo/gate.sh --only cli,playground --')).toBe(true);
     expect(line).not.toMatch(/LW_TEST_WORKERS|--maxWorkers/);
+    // narrow=failed would run the failed files alone also after a change of a file that all tests read.
+    expect(line).not.toContain(' narrow=');
+    // A partial test file runs only after a change of a step input, so each synced file is one. The
+    // digest of a package.json leaves its scripts out, so the file of the CLI build counts whole.
+    expect(line).toContain(' inputs=*,cli/package.json ');
+  });
+
+  it('never starts lw test through devbox inside a step', () => {
+    const gate = readFileSync(join(ROOT, 'tools', 'repo', 'gate.sh'), 'utf8').split('\n');
+    const calls = gate.filter((line) => !line.startsWith('#') && /(?:playground_lw|tools\/repo\/test\.mts|main\.mjs") test\b|tools\/repo\/test\.mts --/.test(line));
+    expect(calls.length).toBeGreaterThan(3);
+    expect(calls.filter((line) => !line.includes('--direct'))).toEqual([]);
   });
 
   it('gives the playground step a floor of more than one worker', () => {

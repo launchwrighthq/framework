@@ -1,5 +1,5 @@
-# The framework gate: every step of .devbox/steps, one job per step and per
-# shard, through the shared workflow of the devbox client. It installs Node, pnpm, uv and the client
+# The framework gate: every step of .devbox/steps, one job per test step and
+# shard and one per group of checks, through the shared workflow of the devbox client. It installs Node, pnpm, uv and the client
 # of the root package.json pin, runs DEVBOX_SETUP once and caches its outputs, and each job runs
 # `devbox verify --local --step <step> --shard <i>/<n>`. devbox starts Postgres, Redis and RabbitMQ
 # in Docker, with the RabbitMQ management API that the queue fixtures read. Node comes from .nvmrc:
@@ -89,7 +89,7 @@ jobs:
       - name: lw test
         env:
           LW_TEST_ARGS: ${{ inputs.lw_test_args }}
-        run: node --import tsx tools/repo/test.mts --target local --args-from-env
+        run: node --import tsx tools/repo/test.mts --args-from-env
       # .lw is a hidden folder, and upload-artifact leaves out hidden files by default.
       - name: keep the record
         if: always()
