@@ -2,7 +2,7 @@ import type { Db } from '@launchwrighthq/db';
 import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { inbox } from '../../schema.mts';
 import { badAddress } from '../../services/http.mts';
-import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
+import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult, refuseMedia } from './contract.mts';
 
 /** Config of the `in-app` channel. It has no keys. */
 export const inAppChannelConfig = z.strictObject({});
@@ -23,6 +23,8 @@ export class InAppChannel extends BaseDriver implements Channel {
 
   async send(recipient: ChannelRecipient, message: ChannelMessage): Promise<ChannelResult> {
     if (recipient.address !== recipient.userId) badAddress(this.name, 'the user id');
+    const refused = refuseMedia(this, message);
+    if (refused !== undefined) return refused;
     try {
       await this.db()
         .insert(inbox)

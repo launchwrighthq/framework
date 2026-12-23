@@ -140,6 +140,7 @@ describe('Composer', () => {
         words: makeWords({ en: 'Five picks for your weekend.' }),
         abtest: null,
         groupWords: null,
+        sendAt: null,
       }),
     );
   });
@@ -157,8 +158,9 @@ describe('bodyOf', () => {
       sendAt: '',
     };
     expect(bodyOf(draft)).toEqual({
-      body: { name: 'News', channels: ['telegram'], audience: { criteria: { locales: ['de'] } }, words: makeWords({ en: 'Hi' }), abtest: null, groupWords: null },
+      body: { name: 'News', channels: ['telegram'], audience: { criteria: { locales: ['de'] } }, words: makeWords({ en: 'Hi' }), abtest: null, groupWords: null, sendAt: null },
     });
+    expect(bodyOf({ ...draft, sendAt: '2099-01-01T09:00' })).toMatchObject({ body: { sendAt: '2099-01-01T09:00:00.000Z' } });
   });
 
   it('names the field whose JSON does not parse', () => {

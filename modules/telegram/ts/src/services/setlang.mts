@@ -1,22 +1,32 @@
 // The `/setlang` feature: a drop-in like `versionFeature`. `/setlang`
 // shows an inline language picker; a tap stores the chosen locale in the state store under
-// `locale:<botId>:<userId>` (no TTL), answers the tap, and calls the optional `onChange` so a
-// project can re-push its menu. `resolveLocale` reads the same key. The picker buttons are callback
+// `locale:<botId>:<userId>` (no TTL), answers the tap, syncs the command menu of the reader, and calls
+// the optional `onChange`. The engine reads the same key for each update. The picker buttons are callback
 // actions on the route `setlang:pick`, with the locale code as the single argument.
 import type { TgContext } from '../engine/services/context.mts';
 import { defineFeature, type FeatureDef } from '../engine/services/feature.mts';
 import { button, rows } from '../engine/services/keyboard.mts';
 import { localeKey } from './locale.mts';
+import { errorLine } from './log-scrub.mts';
 
 /** The callback route of a picker button: `setlang:pick:<locale code>`. */
 export const SETLANG_PICK = 'setlang:pick';
 
 /** One language the picker offers: the stored locale code and the button label. */
 export interface SetlangLanguage {
-  /** The supported locale code, for example `en` or `pt-br`. The resolver returns it. */
+  /** A locale code of the app, for example `en` or `pt-br`. For a code with no locale, the engine keeps the old language and logs `telegram.setlang.unsupported`. */
   code: string;
   /** The button label, for example `English` or `Русский`. */
   label: string;
+}
+
+/** Syncs the menu of the reader. A failure is logged and does not undo the choice: a reader who picks in a group can have no private chat. */
+async function syncReaderMenu(ctx: TgContext, locale: string): Promise<void> {
+  try {
+    await ctx.syncMenu(locale);
+  } catch (error) {
+    ctx.log?.warn('telegram.setlang.menu_failed', { botId: ctx.bot.id, userId: ctx.userId, locale, error: errorLine(error) });
+  }
 }
 
 export interface SetlangFeatureOptions {
@@ -24,7 +34,7 @@ export interface SetlangFeatureOptions {
   languages: readonly SetlangLanguage[];
   /** Buttons per row. Default 2. */
   perRow?: number;
-  /** Runs after the choice is stored, with the chosen locale. A project re-pushes its menu here. */
+  /** Runs after the choice is stored and the menu is synced, with the chosen locale. */
   onChange?: (ctx: TgContext, locale: string) => Promise<void> | void;
   /** The prompt i18n key. Default `telegram.setlang.prompt`. */
   promptKey?: string;
@@ -36,7 +46,7 @@ export interface SetlangFeatureOptions {
 
 /**
  * The `/setlang` feature. A project registers it beside its own features and passes the languages.
- * The stored locale key is the one `resolveLocale` reads, so the picker and the resolver agree.
+ * The engine reads the stored locale key, so its texts and the reader's menu follow the choice.
  */
 export function setlangFeature(opts: SetlangFeatureOptions): FeatureDef {
   const perRow = opts.perRow ?? 2;
@@ -64,7 +74,9 @@ export function setlangFeature(opts: SetlangFeatureOptions): FeatureDef {
           return;
         }
         await ctx.offers.set(localeKey(ctx.bot.id, ctx.userId), language.code);
+        if (!ctx.supportsLocale(language.code)) ctx.log?.warn('telegram.setlang.unsupported', { botId: ctx.bot.id, locale: language.code });
         await ctx.answer(ctx.t(chosenKey, { language: language.label }));
+        await syncReaderMenu(ctx, language.code);
         await opts.onChange?.(ctx, language.code);
       },
     },

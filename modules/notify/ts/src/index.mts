@@ -8,11 +8,12 @@ export { InAppChannel, inAppChannelConfig } from './drivers/channel/in-app.mts';
 export { LogChannel, logChannelConfig } from './drivers/channel/log.mts';
 export { escapeSlack, SlackChannel, type SlackChannelConfig, slackChannelConfig } from './drivers/channel/slack.mts';
 export { SmsChannel, type SmsChannelConfig, smsChannelConfig } from './drivers/channel/sms.mts';
-export { TELEGRAM_MAX_TEXT, TelegramChannel, type TelegramChannelConfig, telegramChannelConfig } from './drivers/channel/telegram.mts';
+export { TELEGRAM_MAX_CAPTION, TELEGRAM_MAX_TEXT, telegramBotAddress, TelegramChannel, type TelegramChannelConfig, telegramChannelConfig } from './drivers/channel/telegram.mts';
 export { parseSubscription, pushSubscription, type PushSubscriptionJson, WebPushChannel, type WebPushChannelConfig, webPushChannelConfig } from './drivers/channel/webpush.mts';
 export * from './events.mts';
 export { deliverJob } from './jobs/deliver.job.mts';
 export { dailyDigestJob, hourlyDigestJob } from './jobs/digest.job.mts';
+export { receiptsJob } from './jobs/receipts.job.mts';
 export { retentionJob } from './jobs/retention.job.mts';
 export { type RouteRequest, routeJob, routeRequest } from './jobs/route.job.mts';
 export { notifyPermissions } from './permissions.mts';
@@ -54,10 +55,11 @@ export {
   type NotifyOptions,
   NotifyService,
   type PeriodFigures,
+  type ReceiptsRead,
   type RouteResult,
   type TypeRates,
 } from './services/notify.mts';
-export { type PreferenceCell, Preferences, QuietWindows } from './services/preferences.mts';
+export { PREFERENCE_ALL, type PreferenceCell, Preferences, type PreferenceSwitch, QuietWindows } from './services/preferences.mts';
 export {
   combineResolvers,
   mergeProfiles,

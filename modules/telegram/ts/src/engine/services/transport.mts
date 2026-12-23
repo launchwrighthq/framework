@@ -67,6 +67,8 @@ export interface Lease {
 
 export interface PollingOptions {
   api: BotApi;
+  /** Gives the client with the token that the vault holds now. The loop calls it after a 401. */
+  renewApi?: () => Promise<BotApi>;
   lease: Lease;
   /** Handles one update. An error is logged; the offset still moves on. */
   handle(update: TgUpdate): Promise<void>;
@@ -92,8 +94,10 @@ export class PollingTransport {
   private running: Promise<void> | undefined;
   private abort: AbortController | undefined;
   private readonly clock: Clock;
+  private api: BotApi;
 
   constructor(private readonly opts: PollingOptions) {
+    this.api = opts.api;
     this.clock = opts.clock ?? systemClock;
   }
 
@@ -101,10 +105,10 @@ export class PollingTransport {
   async runOnce(signal?: AbortSignal): Promise<'standby' | number> {
     if (!(await this.opts.lease.acquire())) return 'standby';
     if (!this.webhookCleared) {
-      await this.opts.api.deleteWebhook(false);
+      await this.api.deleteWebhook(false);
       this.webhookCleared = true;
     }
-    const updates = await this.opts.api.getUpdates(
+    const updates = await this.api.getUpdates(
       {
         ...(this.offset !== undefined ? { offset: this.offset } : {}),
         timeout: this.opts.timeoutSec ?? 30,
@@ -118,7 +122,7 @@ export class PollingTransport {
       try {
         await this.opts.handle(update);
       } catch (error) {
-        this.opts.log?.error('telegram.polling.update_failed', { botId: this.opts.api.botId, updateId: update.update_id, error: String(error) });
+        this.opts.log?.error('telegram.polling.update_failed', { botId: this.api.botId, updateId: update.update_id, error: String(error) });
       }
     }
     return updates.length;
@@ -144,8 +148,9 @@ export class PollingTransport {
         if (signal.aborted) break;
         failures += 1;
         const conflict = error instanceof TelegramApiError && error.reason === 'conflict';
-        this.opts.log?.error('telegram.polling.failed', { botId: this.opts.api.botId, failures, conflict, error: String(error) });
+        this.opts.log?.error('telegram.polling.failed', { botId: this.api.botId, failures, conflict, error: String(error) });
         if (conflict) this.webhookCleared = false;
+        if (error instanceof TelegramApiError && error.reason === 'unauthorized') await this.renew();
         const wait = error instanceof TelegramApiError && error.retryAfterMs !== undefined ? error.retryAfterMs : Math.min(60_000, 1000 * 2 ** Math.min(failures, 6));
         // Only an abort rejects the sleep; the loop condition then ends the loop.
         await this.clock.sleep(wait, signal).then(
@@ -153,6 +158,16 @@ export class PollingTransport {
           () => undefined,
         );
       }
+    }
+  }
+
+  /** Takes the client with the current token. A failure keeps the old client; the next 401 tries again. */
+  private async renew(): Promise<void> {
+    if (!this.opts.renewApi) return;
+    try {
+      this.api = await this.opts.renewApi();
+    } catch (error) {
+      this.opts.log?.error('telegram.polling.renew_failed', { botId: this.api.botId, error: String(error) });
     }
   }
 

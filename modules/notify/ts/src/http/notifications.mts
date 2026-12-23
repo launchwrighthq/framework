@@ -12,7 +12,8 @@ import type { InboxCursor, InboxItem } from '../services/inbox.mts';
 const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 import type { Mute } from '../services/mutes.mts';
 import type { NotifyService } from '../services/notify.mts';
-import { type Subscription, subscriptionKey, type SubscriptionOwner } from '../services/subscriptions.mts';
+import { PREFERENCE_ALL } from '../services/preferences.mts';
+import { INSTALL_SECRET, type Subscription, subscriptionKey, type SubscriptionOwner } from '../services/subscriptions.mts';
 import { type AccountDevice, NOTIFY, NOTIFY_ACCOUNTS } from '../tokens.mts';
 
 const MODES = ['off', 'instant', 'hourly', 'daily', 'default'] as const;
@@ -187,25 +188,31 @@ export function streamInbox({ ctx }: HandlerArgs): Response {
   return new Response(body, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' } });
 }
 
-/** `GET /v1/notifications/preferences`: the matrix of every type and channel in the tenant of the session. */
+/** `GET /v1/notifications/preferences`: the matrix of every type and channel in the tenant of the session, and the switches of the user. */
 export async function getPreferences({ ctx }: HandlerArgs): Promise<Record<string, unknown>> {
   const actor = actorOf(ctx);
-  return { cells: await service(ctx).preferences.matrix(actor.userId, actor.tenantId) };
+  const { preferences } = service(ctx);
+  return { cells: await preferences.matrix(actor.userId, actor.tenantId), switches: await preferences.switches(actor.userId, actor.tenantId) };
 }
 
-/** `PUT /v1/notifications/preferences` `{ type, channel, mode }`. `mode: 'default'` deletes the row. Gives the cell. */
+/**
+ * `PUT /v1/notifications/preferences` `{ type, channel, mode }`. `mode: 'default'` deletes the row.
+ * Gives the cell. With type or channel `*` it sets a switch and gives `{ type, channel, mode }`, with
+ * mode null after a delete.
+ */
 export async function putPreference({ ctx, input }: HandlerArgs): Promise<Record<string, unknown>> {
   const actor = actorOf(ctx);
   const p = parse(z.object({ type: z.string().min(1).max(200), channel: z.string().min(1).max(100), mode: z.enum(MODES) }), input);
   const notify = service(ctx);
   await refused(async () => {
     if (p.mode === 'default') {
-      notify.catalog.get(p.type);
+      if (p.type !== PREFERENCE_ALL) notify.catalog.get(p.type);
       await notify.preferences.reset(actor.userId, actor.tenantId, p.type, p.channel);
     } else {
       await notify.preferences.set(actor.userId, actor.tenantId, p.type, p.channel, p.mode);
     }
   });
+  if (p.type === PREFERENCE_ALL || p.channel === PREFERENCE_ALL) return { type: p.type, channel: p.channel, mode: p.mode === 'default' ? null : p.mode };
   const cell = (await notify.preferences.matrix(actor.userId, actor.tenantId)).find((c) => c.type === p.type && c.channel === p.channel);
   if (cell === undefined) throw new HttpError(400, 'notify.preference.channel', `Notification "${p.type}" has no channel "${p.channel}"`);
   return cell as unknown as Record<string, unknown>;
@@ -232,12 +239,13 @@ export async function deleteQuiet({ ctx }: HandlerArgs): Promise<Response> {
 
 /**
  * The body of a push subscription: the browser `PushSubscription.toJSON()` that `client`
- * `subscribePush` posts (webpush), or `{ channel: 'expo', token }`. `deviceId` names the `auth`
+ * `subscribePush` posts (webpush), or `{ channel: 'expo', token }`. `installSecret` is the secret of
+ * the app install, which lets the token move to the next user of that install. `deviceId` names the `auth`
  * device; the `x-lw-device-id` header gives it too.
  */
 const subscribeBody = z.union([
   pushSubscription.extend({ expirationTime: z.number().nullable().optional(), deviceId: z.uuid().optional() }),
-  z.object({ channel: z.string().min(1).max(50), token: z.string().min(1).max(512), deviceId: z.uuid().optional() }),
+  z.object({ channel: z.string().min(1).max(50), token: z.string().min(1).max(512), deviceId: z.uuid().optional(), installSecret: z.string().min(INSTALL_SECRET.min).max(INSTALL_SECRET.max).optional() }),
 ]);
 
 async function subscribeAs(ctx: RequestContext, owner: SubscriptionOwner, input: unknown, tenantId: string | null): Promise<Response> {
@@ -264,15 +272,15 @@ async function subscribeAs(ctx: RequestContext, owner: SubscriptionOwner, input:
           if (!notify.channels.knows(body.channel) || !notify.channels.driver(body.channel).supports('subscriptions')) {
             throw new HttpError(400, 'notify.subscription.channel', `Channel "${body.channel}" takes no device subscription`);
           }
-          return notify.subscriptions.subscribeAs(owner, body.channel, body.token, opts);
+          return notify.subscriptions.subscribeAs(owner, body.channel, body.token, { ...opts, ...(body.installSecret !== undefined ? { installSecret: body.installSecret } : {}) });
         });
   return Response.json(subscriptionView(sub, await devicesOf(ctx, owner, tenantId), subscriptionKey(sub.channel, sub.address)), { status: 201 });
 }
 
 /**
  * `POST /v1/notifications/push-subscriptions`: stores the push subscription of the user's
- * device. A row of another owner moves to the user only with the same push keys or the same
- * session device; else 409 `notify.subscription.taken` and nothing changes.
+ * device. A row of another owner moves to the user only with the same push keys, the same install
+ * secret or the same session device; else 409 `notify.subscription.taken` and nothing changes.
  */
 export async function addPushSubscription({ ctx, input }: HandlerArgs): Promise<Response> {
   const actor = actorOf(ctx);
@@ -285,20 +293,38 @@ export async function addPushSubscription({ ctx, input }: HandlerArgs): Promise<
  * the fold hook moves the row to the user.
  */
 export async function addVisitorPushSubscription({ ctx, input }: HandlerArgs): Promise<Response> {
+  return subscribeAs(ctx, { visitorId: await visitorOf(ctx) }, input, requestTenant(ctx) ?? null);
+}
+
+/** The visitor of the `auth` visitor cookie. Throws 401 without one. */
+async function visitorOf(ctx: RequestContext): Promise<string> {
   const visitorId = ctx.container.has(NOTIFY_ACCOUNTS) ? await ctx.get(NOTIFY_ACCOUNTS).visitorOf(ctx) : undefined;
   if (visitorId === undefined) throw new HttpError(401, 'notify.visitor.unknown', 'No visitor: open the app first');
-  return subscribeAs(ctx, { visitorId }, input, requestTenant(ctx) ?? null);
+  return visitorId;
+}
+
+/** Deletes the subscription of `owner` that the body names: `{ endpoint }` or `{ channel, token }`. */
+async function unsubscribeAs(ctx: RequestContext, owner: SubscriptionOwner, input: unknown): Promise<Response> {
+  const body = parse(z.union([z.object({ endpoint: z.url() }), z.object({ channel: z.string().min(1).max(50), token: z.string().min(1).max(512) })]), input);
+  const [channel, address] = 'endpoint' in body ? ['webpush', body.endpoint] : [body.channel, body.token];
+  if (!(await service(ctx).subscriptions.unsubscribeOwned(owner, channel, address))) {
+    throw new HttpError(404, 'notify.subscription.not-found', 'No such push subscription of the caller');
+  }
+  return new Response(null, { status: 204 });
+}
+
+/**
+ * `DELETE /v1/notifications/push-subscriptions/visitor` `{ endpoint }` or `{ channel, token }`: removes
+ * a device of a visitor before sign-in. Without the visitor cookie it gives 401. A row that moved to
+ * a user stays.
+ */
+export async function removeVisitorPushSubscription({ ctx, input }: HandlerArgs): Promise<Response> {
+  return unsubscribeAs(ctx, { visitorId: await visitorOf(ctx) }, input);
 }
 
 /** `DELETE /v1/notifications/push-subscriptions` `{ endpoint }` or `{ channel, token }`: removes a device of the user. */
 export async function removePushSubscription({ ctx, input }: HandlerArgs): Promise<Response> {
-  const actor = actorOf(ctx);
-  const body = parse(z.union([z.object({ endpoint: z.url() }), z.object({ channel: z.string().min(1).max(50), token: z.string().min(1).max(512) })]), input);
-  const [channel, address] = 'endpoint' in body ? ['webpush', body.endpoint] : [body.channel, body.token];
-  if (!(await service(ctx).subscriptions.unsubscribeOwned({ userId: actor.userId }, channel, address))) {
-    throw new HttpError(404, 'notify.subscription.not-found', 'No such push subscription of this user');
-  }
-  return new Response(null, { status: 204 });
+  return unsubscribeAs(ctx, { userId: actorOf(ctx).userId }, input);
 }
 
 /** `DELETE /v1/notifications/push-subscriptions/:id`: removes one push subscription of the user by its id. */

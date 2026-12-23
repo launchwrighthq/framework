@@ -1,6 +1,6 @@
 import { BaseDriver, z } from '@launchwrighthq/kernel';
 import { type Answer, byStatus, type Fetch, isAnswer, providerFetch, safeCode, send, webhookOf } from '../../services/http.mts';
-import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult } from './contract.mts';
+import { CHANNEL_SPEC_VERSION, type Channel, type ChannelMessage, type ChannelRecipient, type ChannelResult, refuseMedia } from './contract.mts';
 
 /** Config of the `discord` channel (webhook). */
 export const discordChannelConfig = z.strictObject({
@@ -36,6 +36,8 @@ export class DiscordChannel extends BaseDriver implements Channel {
 
   async send(recipient: ChannelRecipient, message: ChannelMessage): Promise<ChannelResult> {
     const url = new URL(webhookOf(this.name, recipient.address, this.config.webhookUrl));
+    const refused = refuseMedia(this, message);
+    if (refused !== undefined) return refused;
     url.searchParams.set('wait', 'true');
     const rich = message.title !== undefined || message.action !== undefined;
     const body = {

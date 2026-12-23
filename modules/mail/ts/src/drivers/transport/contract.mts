@@ -96,7 +96,9 @@ export interface MailTransport extends Driver {
    * Sends one message. Throws `mail.message.invalid` for a bad message and
    * `mail.capability.missing` for an ability the driver lacks, both before any request.
    * A provider refusal throws `mail.transport.rejected`; no answer throws `mail.transport.unreachable`.
-   * `context.retryable` is true for no answer, 429 and 5xx.
+   * `context.retryable` is true for no answer, 429 and 5xx. `context.reason` is `recipient` when the
+   * driver can tell that the provider refused the address of a recipient for good. Absent, the refusal
+   * has another cause or the driver cannot tell.
    */
   send(message: MailMessage): Promise<SendResult>;
 }

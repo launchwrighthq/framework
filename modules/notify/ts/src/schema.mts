@@ -13,15 +13,21 @@ import { index, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /** A delivery mode: no send, a send at once, or one digest per hour or per day. */
 export type DeliveryMode = 'off' | 'instant' | 'hourly' | 'daily';
-/** The states of a delivery row. `pending` changes to `sent` or `failed`, once. */
-export type DeliveryState = 'pending' | 'sent' | 'failed';
+/**
+ * The states of a delivery row. `pending` changes to one of the others, once. `skipped`: the renderer
+ * gave null at send time, so nothing went out.
+ */
+export type DeliveryState = 'pending' | 'sent' | 'failed' | 'skipped';
 /**
  * Where a delivery came from. `auto`: an automatic type, which obeys the send window and the cap.
  * `instant`: a type that a user action or a fact sends at once. `broadcast`: a campaign row.
  */
 export type SourceKind = 'auto' | 'instant' | 'broadcast';
 
-/** One row per tenant, user, type and channel that differs from the definition default. */
+/**
+ * One row per tenant, user, type and channel that differs from the definition default. Type `*` is
+ * the switch of every type of a channel, and channel `*` the switch of every channel of a type.
+ */
 export const preferences = table(
   'notify',
   'preferences',
@@ -81,7 +87,11 @@ export const subscriptions = table(
     address: col.text().personal(),
     keys: col.json<Record<string, string>>().nullable().personal(),
     userAgent: col.text().nullable().personal(),
+    /** The SHA-256 of the secret of the app install, for a token channel. NULL: the token never moves by a secret. */
+    installHash: col.text().nullable(),
     createdAt: col.createdAt(),
+    /** The last save of the device. NULL: not saved since the column exists, so `created_at` counts. */
+    savedAt: col.timestamp().nullable(),
     lastSentAt: col.timestamp().nullable(),
   },
   (t) => [
@@ -114,7 +124,7 @@ export const deliveries = table(
     payload: col.json<unknown>().personal(),
     /** `<type>:<subject>:<user>:<channel>`. Null for a type without `dedupSubject`. */
     dedupKey: col.text().nullable(),
-    /** `pending`, `sent` or `failed`. */
+    /** `pending`, `sent`, `failed` or `skipped`. */
     state: col.text().default('pending'),
     /** Failed sends so far. */
     attempts: col.integer().default(0),
@@ -125,6 +135,8 @@ export const deliveries = table(
     sentAt: col.timestamp().nullable(),
     providerId: col.text().nullable(),
     lastError: col.text().nullable(),
+    /** When the later answer of the push service was read. NULL: not read, or the channel gives none. */
+    receiptAt: col.timestamp().nullable(),
     /** `auto`, `instant` or `broadcast`. */
     sourceKind: col.text().default('instant'),
     /** True when the row counts for the cap across automatic types. */
@@ -136,6 +148,8 @@ export const deliveries = table(
     openedAt: col.timestamp().nullable(),
     /** The conversion name of the type, for example `purchase`. NULL when the type names none. */
     conversion: col.text().nullable(),
+    /** The id that the conversion is about, for example an order id. NULL when the type names none. */
+    conversionSubject: col.text().nullable(),
     /** When the reader did the conversion after this delivery. */
     convertedAt: col.timestamp().nullable(),
     createdAt: col.createdAt(),

@@ -160,7 +160,8 @@ export class CampaignSending {
 
   /**
    * Writes the page of a sending campaign after `cursor` (job `broadcasts.expand`). The delivery
-   * rows, the recipient rows, the new cursor and the next job commit together. A cursor that is not
+   * rows, the recipient rows, the writes of the page steps, the new cursor and the next job commit
+   * together. A cursor that is not
    * the cursor of the campaign gives `stale` and writes nothing.
    */
   async expand(campaignId: string, cursor: string | null): Promise<ExpandOutcome> {
@@ -213,7 +214,11 @@ export class CampaignSending {
             .insert(recipients)
             .values(people.map((p) => ({ campaignId, tenantId: row.tenantId, userId: p.userId, groupName: p.group, locale: p.locale, reached: reached.has(p.userId), createdAt: now })))
             .onConflictDoNothing()
-            .returning({ id: recipients.id });
+            .returning({ userId: recipients.userId });
+          // A person whose row exists already (two accounts that became one) had the steps on an earlier page.
+          const fresh = new Set(added.map((r) => r.userId));
+          const stepped = people.filter((p) => fresh.has(p.userId)).map((p) => ({ userId: p.userId, locale: p.locale, group: p.group, reached: reached.has(p.userId) }));
+          if (stepped.length > 0) await this.store.deps.steps?.run({ tx, campaign: locked, recipients: stepped });
           const nextAt = new Date(result.endsAt.getTime() + gap);
           await tx
             .update(campaigns)

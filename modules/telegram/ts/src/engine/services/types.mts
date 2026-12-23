@@ -91,6 +91,15 @@ export interface TgChatMemberUpdated {
   [key: string]: unknown;
 }
 
+/** Bot API `BotSubscriptionUpdated`: the payment subscription of `user` to this bot changed. */
+export interface TgBotSubscriptionUpdated {
+  user: TgUser;
+  invoice_payload: string;
+  /** `active`: the user turned a canceled subscription on again. `failed`: its payment failed. */
+  state: 'canceled' | 'active' | 'failed' | (string & {});
+  [key: string]: unknown;
+}
+
 export interface TgUpdate {
   update_id: number;
   message?: TgMessage;
@@ -103,6 +112,7 @@ export interface TgUpdate {
   my_chat_member?: TgChatMemberUpdated;
   chat_member?: TgChatMemberUpdated;
   managed_bot?: TgManagedBotUpdated;
+  subscription?: TgBotSubscriptionUpdated;
   [key: string]: unknown;
 }
 
@@ -132,6 +142,7 @@ export const UPDATE_KINDS = [
   'edited_business_message',
   'deleted_business_messages',
   'managed_bot',
+  'subscription',
 ] as const;
 export type UpdateKind = (typeof UPDATE_KINDS)[number];
 
@@ -141,13 +152,30 @@ export function updateKind(update: TgUpdate): UpdateKind | 'unknown' {
   return 'unknown';
 }
 
+/** The color of a button: `danger` is red, `success` is green, `primary` is blue. */
+export type ButtonStyle = 'danger' | 'success' | 'primary';
+
+/** The `parse_mode` of a text. */
+export type ParseMode = 'HTML' | 'MarkdownV2' | 'Markdown';
+
+/** The Bot API `SwitchInlineQueryChosenChat`. */
+export interface SwitchInlineQueryChosenChat {
+  query?: string;
+  allow_user_chats?: boolean;
+  allow_bot_chats?: boolean;
+  allow_group_chats?: boolean;
+  allow_channel_chats?: boolean;
+}
+
 export interface InlineKeyboardButton {
   text: string;
+  style?: ButtonStyle;
   callback_data?: string;
   url?: string;
   web_app?: { url: string };
   switch_inline_query?: string;
   switch_inline_query_current_chat?: string;
+  switch_inline_query_chosen_chat?: SwitchInlineQueryChosenChat;
   pay?: boolean;
   copy_text?: { text: string };
 }
@@ -158,6 +186,7 @@ export interface InlineKeyboardMarkup {
 
 export interface KeyboardButton {
   text: string;
+  style?: ButtonStyle;
   request_contact?: boolean;
   request_location?: boolean;
   web_app?: { url: string };

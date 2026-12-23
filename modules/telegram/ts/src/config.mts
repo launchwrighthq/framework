@@ -23,7 +23,10 @@ const sharedDriverSet = () =>
     drivers: z.record(z.string(), z.record(z.string(), z.unknown())).default({}),
   });
 
-const profileText = z.union([z.string().min(1), z.strictObject({ key: z.string().min(1) })]);
+const profileText = z.union([
+  z.string().min(1),
+  z.strictObject({ key: z.string().min(1), values: z.record(z.string(), z.union([z.string(), z.number()])).optional() }),
+]);
 
 /** A bot profile: name, descriptions and the menu button. */
 const profileConfig = z
@@ -180,8 +183,10 @@ export const telegramConfig = z.strictObject({
       adminRole: z.string().min(1).default('superadmin'),
       /** The roles that `/grant` may give. */
       grantable: z.array(z.string().min(1)).default([]),
+      /** What a refused tap, wizard step or screen shows: the denied text (`reply`) or nothing (`silent`). */
+      refusals: z.enum(['reply', 'silent']).default('reply'),
     })
-    .default({ defaultRoles: ['user'], roles: {}, permissions: {}, provider: 'config', adminRole: 'superadmin', grantable: [] }),
+    .default({ defaultRoles: ['user'], roles: {}, permissions: {}, provider: 'config', adminRole: 'superadmin', grantable: [], refusals: 'reply' }),
   /**
    * The managed bot manager. With `enabled`, a manager bot keeps a pool of managed bots and leases
    * them to owners, and each managed bot runs the leased bot feature. `miniAppUrl` is the Mini App

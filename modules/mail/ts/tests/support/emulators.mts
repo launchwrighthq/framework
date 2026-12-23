@@ -47,8 +47,8 @@ async function record(input: Parameters<typeof globalThis.fetch>[0], init: Reque
   return call;
 }
 
-/** Mailgun `POST /v3/<domain>/messages`. A wrong key gets the recorded 401. */
-export function emulateMailgun(opts: { apiKey: string; domain: string; host?: string; answer?: Answer }) {
+/** Mailgun `POST /v3/<domain>/messages`. A wrong key gets the recorded 401, and a `to` of `refuse` the recorded 400. */
+export function emulateMailgun(opts: { apiKey: string; domain: string; host?: string; answer?: Answer; refuse?: string }) {
   const calls: Call[] = [];
   let n = 0;
   const fetchFn = (async (input: Parameters<typeof globalThis.fetch>[0], init?: RequestInit) => {
@@ -57,6 +57,7 @@ export function emulateMailgun(opts: { apiKey: string; domain: string; host?: st
     if (`${url.origin}` !== (opts.host ?? 'https://api.mailgun.net') || url.pathname !== `/v3/${opts.domain}/messages`) return respond({ status: 404, text: 'Not Found' });
     if (call.headers.authorization !== `Basic ${Buffer.from(`api:${opts.apiKey}`).toString('base64')}`) return respond(MAILGUN.unauthorized);
     if (opts.answer) return respond(opts.answer);
+    if (call.form?.some(([name, value]) => name === 'to' && value === opts.refuse)) return respond(MAILGUN.badTo);
     n += 1;
     const body = { ...MAILGUN.send.body, id: MAILGUN.send.body.id.replace('.1.', `.${n}.`) };
     return respond({ status: MAILGUN.send.status, body });
@@ -64,8 +65,8 @@ export function emulateMailgun(opts: { apiKey: string; domain: string; host?: st
   return { fetch: fetchFn, calls };
 }
 
-/** Resend `POST /emails`, with `Idempotency-Key`. */
-export function emulateResend(opts: { apiKey: string; answer?: Answer }) {
+/** Resend `POST /emails`, with `Idempotency-Key`. A `to` of `refuse` gets the recorded 422. */
+export function emulateResend(opts: { apiKey: string; answer?: Answer; refuse?: string }) {
   const calls: Call[] = [];
   const keys = new Map<string, string>();
   let n = 0;
@@ -74,6 +75,7 @@ export function emulateResend(opts: { apiKey: string; answer?: Answer }) {
     if (call.url !== 'https://api.resend.com/emails' || call.method !== 'POST') return respond({ status: 404, body: { statusCode: 404, name: 'not_found', message: 'Not found' } });
     if (call.headers.authorization !== `Bearer ${opts.apiKey}`) return respond(RESEND.unauthorized);
     if (opts.answer) return respond(opts.answer);
+    if (call.json.to.includes(opts.refuse)) return respond(RESEND.validation);
     const key = call.headers['idempotency-key'];
     if (key && keys.has(key)) return respond({ status: 200, body: { id: keys.get(key) } });
     n += 1;

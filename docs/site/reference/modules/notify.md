@@ -19,13 +19,13 @@ Notification catalog, channel drivers (telegram, email, webpush, expo, sms, slac
 | Part | Exports |
 |---|---|
 | Catalog | `defineNotification`, `NotificationDefinition`, `RenderContext`, `NotificationCatalog`, `DIGEST_TYPE` |
-| Service | token `NOTIFY`, `NotifyService` with `register`, `notify`, `route`, `deliver`, `sweep`, `setDigestRenderer`, `opened`, `convert`, `rates`, `prune`, `unsubscribe`, `unsubscribeUrl`, and `preferences`, `quiet`, `subscriptions`, `inbox` (with `page`, `get`), `deliveries` (`list`), `mutes`, `channels`. `new NotifyService(config, notifyDeps(container, channels))`: the deps object names what the service reads from the app. |
+| Service | token `NOTIFY`, `NotifyService` with `register`, `notify`, `route`, `deliver`, `sweep`, `setDigestRenderer`, `opened`, `convert`, `rates`, `prune`, `readReceipts`, `unsubscribe`, `unsubscribeUrl`, and `preferences`, `quiet`, `subscriptions`, `inbox` (with `page`, `get`), `deliveries` (`list`), `mutes`, `channels`. `new NotifyService(config, notifyDeps(container, channels))`: the deps object names what the service reads from the app. |
 | Routes | `notifyRoutes(app)`, `notifyRouteTable`: `/v1/notifications/*` and `/v1/unsubscribe/:token` |
 | Accounts | token `NOTIFY_ACCOUNTS` (`NotifyAccounts`: `timezoneOf`, `devices`, `visitorOf`), `notifyFoldHook`, type `auth.new-device` (`NEW_DEVICE_TYPE`, `newDeviceNotification`) |
 | Planning | `windowStart`, `capSlot`, `unsubscribeToken`, `readUnsubscribeToken` |
 | Channels | `Channel`, `ChannelResult`, `Rendered`, `ChannelMessage`, `ChannelManager`; drivers `TelegramChannel`, `EmailChannel`, `WebPushChannel`, `ExpoChannel`, `SmsChannel`, `SlackChannel`, `DiscordChannel`, `InAppChannel`, `LogChannel`, `FakeChannel` |
 | Recipients | token `RECIPIENTS`, `RecipientResolver`, `RecipientProfile`, `combineResolvers`, `noAddresses` |
-| Jobs | `notify.route` (`routeJob`), `notify.deliver` (`deliverJob`), `notify.digest_hourly`, `notify.digest_daily`, `notify.retention` (`retentionJob`) |
+| Jobs | `notify.route` (`routeJob`), `notify.deliver` (`deliverJob`), `notify.digest_hourly`, `notify.digest_daily`, `notify.retention` (`retentionJob`), `notify.push_receipts` (`receiptsJob`) |
 | Events | `addressGone` (`notify.address_gone`), written to the outbox in the transaction of the send. `preferenceChanged`, `quietWindowChanged`, `muteSaved`, `muteRemoved`, `subscriptionSaved` and `subscriptionRemoved`, emitted through the kernel event bus after the change. A remove or a reset emits only when a row went. `contracts/events/notify.json` lists them. No payload holds a delivery address. |
 | Tables | `notify_preferences`, `notify_quiet_windows`, `notify_subscriptions`, `notify_deliveries`, `notify_digest_items`, `notify_inbox`, `notify_mutes`; also `@launchwrighthq/notify/schema` |
 | Permissions | `notify.read`, `notify.send` |
@@ -61,6 +61,9 @@ Notification catalog, channel drivers (telegram, email, webpush, expo, sms, slac
 | `maxAttempts` | `integer` | `8` | Failed sends before a row is `failed`. |
 | `openTracking.param` | `string` | `"lw_n"` | The query parameter of the open mark. |
 | `quiet.exempt` | `array` | `["in-app","log"]` | Channels that send inside a quiet window. |
+| `receipts.cron` | `string` | `"*/15 * * * *"` | The schedule of `notify.push_receipts`, and the age of a row before its receipt is read. |
+| `receipts.enabled` | `boolean` | `false` | The schedule of `notify.push_receipts`, and the age of a row before its receipt is read. |
+| `receipts.minAgeMs` | `integer` | `900000` | The schedule of `notify.push_receipts`, and the age of a row before its receipt is read. |
 | `retention.cron` | `string` | `"23 3 * * *"` | The schedule of `notify.retention`. |
 | `retention.deliveryDays` | `integer` | `90` | The age after which rows go. |
 | `retention.enabled` | `boolean` | `true` | The schedule of `notify.retention`. |

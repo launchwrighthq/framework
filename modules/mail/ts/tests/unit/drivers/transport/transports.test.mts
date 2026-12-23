@@ -1,6 +1,7 @@
 import { redirectTrap } from '@launchwrighthq/kernel/testing';
 import { afterAll, describe, expect, it } from 'vitest';
 import { MailgunTransport, parseAddress, RapidmailTransport, ResendTransport, SmtpTransport } from '../../../../src/index.mts';
+import { FakeTransport } from '../../../../src/testing/index.mts';
 import { emulateMailgun, emulateRapidmail, emulateResend, MAILGUN, RAPIDMAIL, rapidmailStatus, RESEND } from '../../../support/emulators.mts';
 import { closedPort } from '../../../support/closed-port.mts';
 import { startSmtp } from '../../../support/smtp-server.mts';
@@ -77,6 +78,7 @@ describe('mailgun transport', () => {
     const badFrom = emulateMailgun({ apiKey: 'k', domain: 'mg.example.com', answer: MAILGUN.badFrom });
     const e400 = await failure(new MailgunTransport({ apiKey: 'k', domain: 'mg.example.com', from: FROM }, { fetch: badFrom.fetch }).send({ to: 'a@example.com', subject: 's', text: 't' }));
     expect(e400.message).not.toContain('parameter');
+    expect(e400.context).not.toHaveProperty('reason');
     const down = (async () => {
       throw new TypeError('fetch failed');
     }) as typeof fetch;
@@ -84,6 +86,61 @@ describe('mailgun transport', () => {
       code: 'mail.transport.unreachable',
       context: { retryable: true },
     });
+  });
+});
+
+describe('a refused recipient', () => {
+  const msg = { to: 'a@example.com', subject: 's', text: 't' };
+
+  it('gives reason recipient for the mailgun answer that names the to parameter, without its text', async () => {
+    const mg = emulateMailgun({ apiKey: 'k', domain: 'mg.example.com', answer: MAILGUN.badTo });
+    const err = await failure(new MailgunTransport({ apiKey: 'k', domain: 'mg.example.com', from: FROM }, { fetch: mg.fetch }).send(msg));
+    expect(err).toMatchObject({ code: 'mail.transport.rejected', context: { status: 400, reason: 'recipient', retryable: false } });
+    expect(`${err.message} ${JSON.stringify(err.context)}`).not.toContain('parameter');
+  });
+
+  it('gives reason recipient for the resend answer that names the to field only', async () => {
+    const send = async (answer: typeof RESEND.validation) => failure(new ResendTransport({ apiKey: 'k', from: FROM }, { fetch: emulateResend({ apiKey: 'k', answer }).fetch }).send(msg));
+    const err = await send(RESEND.validation);
+    expect(err).toMatchObject({ context: { status: 422, code: 'validation_error', reason: 'recipient', retryable: false } });
+    expect(`${err.message} ${JSON.stringify(err.context)}`).not.toContain('field');
+    expect((await send(RESEND.badFrom)).context).not.toHaveProperty('reason');
+    expect((await send(RESEND.rateLimit)).context).not.toHaveProperty('reason');
+  });
+
+  it('reads the recipient refusals of smtp from the RCPT answer', async () => {
+    const smtp = await startSmtp({
+      rcpt: {
+        'plain@example.com': '550 Mailbox unavailable',
+        'unknown@example.com': '550 5.1.1 No such user',
+        'full@example.com': '552 5.2.2 Mailbox full',
+        'relay@example.com': '554 5.7.1 Relay access denied',
+        'norelay@example.com': '550 relay not permitted',
+        'long@example.com': '552 5.2.3 Message length exceeds the limit',
+        'sender@example.com': '550 5.1.8 Sender address rejected',
+        'later@example.com': '450 4.2.0 Greylisted',
+      },
+    });
+    const data = await startSmtp({ reject: 550 });
+    try {
+      const d = new SmtpTransport({ host: '127.0.0.1', port: smtp.port, security: 'none', from: FROM });
+      const contextOf = async (...to: string[]) => (await failure(d.send({ ...msg, to }))).context;
+      for (const to of ['unknown@example.com', 'full@example.com']) expect(await contextOf(to)).toMatchObject({ reason: 'recipient', retryable: false });
+      for (const to of ['plain@example.com', 'norelay@example.com', 'long@example.com', 'relay@example.com', 'sender@example.com', 'later@example.com']) expect(await contextOf(to)).not.toHaveProperty('reason');
+      expect(await contextOf('relay@example.com', 'unknown@example.com')).not.toHaveProperty('reason');
+      expect((await failure(new SmtpTransport({ host: '127.0.0.1', port: data.port, security: 'none', from: FROM }).send(msg))).context).not.toHaveProperty('reason');
+    } finally {
+      await smtp.close();
+      await data.close();
+    }
+  });
+
+  it('lets the fake transport refuse the addresses of its config', async () => {
+    const fake = new FakeTransport({ from: FROM, refuse: ['A@example.com'] });
+    expect(await failure(fake.send(msg))).toMatchObject({ code: 'mail.transport.rejected', context: { driver: 'fake', reason: 'recipient', retryable: false } });
+    expect(fake.sent).toEqual([]);
+    await fake.send({ ...msg, to: 'b@example.com' });
+    expect(fake.sent).toHaveLength(1);
   });
 });
 

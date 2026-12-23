@@ -1,10 +1,11 @@
 // Device addresses of the subscription channels (webpush, expo).
 import { type Db, isSqlState, SQLSTATE, withTx, type WriteOptions } from '@launchwrighthq/db';
-import { type EventBus, LaunchwrightError } from '@launchwrighthq/kernel';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { createHash } from 'node:crypto';
+import { type Clock, type EventBus, LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
+import { and, asc, eq, inArray, isNull, lte, type SQL, sql } from 'drizzle-orm';
 import { pushSubscription, type PushSubscriptionJson } from '../drivers/channel/webpush.mts';
 import { type SubscriptionPayload, subscriptionRemoved, subscriptionSaved } from '../events.mts';
-import { subscriptions } from '../schema.mts';
+import { deliveries, digestItems, subscriptions } from '../schema.mts';
 import { lockKeys, SUBSCRIPTION_LOCK } from './locks.mts';
 
 export interface Subscription {
@@ -31,6 +32,24 @@ type Row = typeof subscriptions.$inferSelect;
 /** The delivery address of a row: webpush gets the subscription JSON with its keys. */
 function addressOf(row: Pick<Row, 'channel' | 'address' | 'keys'>): string {
   return row.channel === 'webpush' ? JSON.stringify({ endpoint: row.address, keys: row.keys ?? {} }) : row.address;
+}
+
+/** The `last_error` of a waiting delivery whose device moved to another owner. */
+export const SUBSCRIPTION_MOVED = 'notify.subscription.moved';
+
+/** True for the delivery address of `row`. The keys of a webpush address can be older than those of the row. */
+function sendsTo(column: typeof deliveries.address | typeof digestItems.address, row: Pick<Row, 'channel' | 'address'>): SQL {
+  if (row.channel !== 'webpush') return eq(column, row.address);
+  return sql`starts_with(${column}, ${`${JSON.stringify({ endpoint: row.address }).slice(0, -1)},`})`;
+}
+
+/** Ends what waits for the user of `row` at its address, in every tenant: the device has another owner now. */
+async function endWaiting(tx: Db, row: Row, userId: string): Promise<void> {
+  await tx
+    .update(deliveries)
+    .set({ state: 'failed', lastError: SUBSCRIPTION_MOVED })
+    .where(and(eq(deliveries.userId, userId), eq(deliveries.channel, row.channel), eq(deliveries.state, 'pending'), sendsTo(deliveries.address, row)));
+  await tx.delete(digestItems).where(and(eq(digestItems.userId, userId), eq(digestItems.channel, row.channel), isNull(digestItems.deliveryId), sendsTo(digestItems.address, row)));
 }
 
 /** The row key of a delivery address: the endpoint of a webpush subscription JSON, else the address. */
@@ -83,6 +102,18 @@ function sameKeys(a: Record<string, string> | null, b: Record<string, string> | 
   return names.length === Object.keys(b).length && names.every((n) => a[n] === b[n]);
 }
 
+/** The length limits of `installSecret`: 32 characters are 128 bits as hex. */
+export const INSTALL_SECRET = { min: 32, max: 256 } as const;
+
+/** The stored form of an install secret. The secret is random, so one SHA-256 is enough. Throws `notify.subscription.invalid`. */
+function installHashOf(secret: string | undefined, channel: string): string | null {
+  if (secret === undefined) return null;
+  if (secret.length < INSTALL_SECRET.min || secret.length > INSTALL_SECRET.max) {
+    throw new LaunchwrightError('notify.subscription.invalid', `An install secret has ${INSTALL_SECRET.min} to ${INSTALL_SECRET.max} characters.`, { context: { channel } });
+  }
+  return createHash('sha256').update(secret).digest('hex');
+}
+
 /** The values of a new or saved row. */
 interface RowValues {
   userId: string | null;
@@ -93,17 +124,19 @@ interface RowValues {
   address: string;
   keys: Record<string, string> | null;
   userAgent: string | null;
+  installHash: string | null;
 }
 
 /**
  * With `owners: 'one'`, the row that the caller may save: the one row of the address when the
- * caller holds it or proves the browser (the same push keys or the same session device, in the same
- * tenant). Throws `notify.subscription.taken` for a row of another owner.
+ * caller holds it or proves the browser or the app (the same push keys, the same install secret or
+ * the same session device, in the same tenant). Throws `notify.subscription.taken` for a row of another owner.
  */
 function oneOwnerRow(held: Row[], owner: SubscriptionOwner, values: RowValues, opts: SubscribeOptions): Row | undefined {
   const row = held[0];
   if (row === undefined) return undefined;
-  const proof = sameKeys(row.keys, values.keys) || (opts.provenDeviceId !== undefined && row.deviceId === opts.provenDeviceId);
+  const sameInstall = row.installHash !== null && values.installHash !== null && safeEqual(row.installHash, values.installHash);
+  const proof = sameKeys(row.keys, values.keys) || sameInstall || (opts.provenDeviceId !== undefined && row.deviceId === opts.provenDeviceId);
   if (ownedBy(row, owner, opts.adoptVisitorId) || (proof && row.tenantId === values.tenantId)) return row;
   throw new LaunchwrightError('notify.subscription.taken', `This ${values.channel} address belongs to another user.`, { context: { channel: values.channel } });
 }
@@ -123,6 +156,11 @@ export interface SubscribeOptions {
    * row of another owner on this device moves to the caller: the browser is the same.
    */
   provenDeviceId?: string;
+  /**
+   * A random secret that the app makes once per install and keeps in its secure store. The row keeps
+   * its SHA-256. A row of another owner moves to a caller that gives the same secret.
+   */
+  installSecret?: string;
 }
 
 /**
@@ -131,10 +169,13 @@ export interface SubscribeOptions {
  * row to the caller, only when the caller holds the row or proves that it has the browser:
  * - the caller owns the row, or the row is the visitor row of the caller's own visitor;
  * - or the request presents the same webpush keys (`p256dh` and `auth`) as the row;
+ * - or the request gives the install secret (`installSecret`) that the row was saved with, for a
+ *   channel with a token and no keys;
  * - or the session device of the caller (`provenDeviceId`) is the device of the row.
  * Any other caller gets `notify.subscription.taken` and nothing changes, so a caller who knows only
  * the push endpoint of another user cannot take over that user's notifications. The tenant of a
- * row never changes: a match in another tenant is `taken` too.
+ * row never changes: a match in another tenant is `taken` too. When the row leaves a user, the
+ * deliveries and the digest items of that user that wait for the address end in the same transaction.
  *
  * With `owners: 'many'`, each user (and each visitor) has a row of its own for one address, and
  * a save refreshes only the caller's row. A save holds the lock `notify.subscription` of the
@@ -146,6 +187,7 @@ export class Subscriptions {
     /** The bus that gets the events of `events.mts` after each change. */
     private readonly events: () => Pick<EventBus, 'emit'> | undefined = () => undefined,
     private readonly owners: SubscriptionOwners = 'one',
+    private readonly clock: () => Pick<Clock, 'date'> = () => systemClock,
   ) {}
 
   private async removed(rows: Row[], tx: Db): Promise<void> {
@@ -174,7 +216,7 @@ export class Subscriptions {
     if (opts.tx) return withTx(this, opts.tx).subscribeAs(owner, channel, device, { ...opts, tx: undefined });
     const { address, keys } = deviceAddress(channel, device);
     const who = 'userId' in owner ? { userId: owner.userId, visitorId: null } : { userId: null, visitorId: owner.visitorId };
-    const values: RowValues = { ...who, deviceId: opts.deviceId ?? null, tenantId: opts.tenantId ?? null, channel, address, keys, userAgent: opts.userAgent ?? null };
+    const values: RowValues = { ...who, deviceId: opts.deviceId ?? null, tenantId: opts.tenantId ?? null, channel, address, keys, userAgent: opts.userAgent ?? null, installHash: installHashOf(opts.installSecret, channel) };
     try {
       return await this.db().transaction(async (tx) => {
         await lockKeys(tx, SUBSCRIPTION_LOCK, [`${channel}:${address}`]);
@@ -186,13 +228,15 @@ export class Subscriptions {
           this.owners === 'one'
             ? oneOwnerRow(held, owner, values, opts)
             : (held.find((r) => ownedBy(r, owner)) ?? held.find((r) => ownedBy(r, owner, opts.adoptVisitorId)));
+        if (mine && mine.userId !== null && mine.userId !== who.userId) await endWaiting(tx, mine, mine.userId);
+        const savedAt = this.clock().date();
         const [row] = mine
           ? await tx
               .update(subscriptions)
-              .set({ ...who, deviceId: values.deviceId ?? mine.deviceId, keys, userAgent: values.userAgent })
+              .set({ ...who, deviceId: values.deviceId ?? mine.deviceId, keys, userAgent: values.userAgent, installHash: values.installHash ?? mine.installHash, savedAt })
               .where(eq(subscriptions.id, mine.id))
               .returning()
-          : await tx.insert(subscriptions).values(values).returning();
+          : await tx.insert(subscriptions).values({ ...values, savedAt }).returning();
         if (row === undefined) throw new LaunchwrightError('notify.subscription.lost', 'The subscription row went during the save.', { context: { channel } });
         await this.events()?.emit(subscriptionSaved, payloadOf(row), { tx });
         return toSubscription(row);
@@ -236,14 +280,28 @@ export class Subscriptions {
     return gone.length > 0;
   }
 
-  /** Deletes a device by its delivery address or its row key, for every owner. Returns true when a row went. */
-  async unsubscribe(channel: string, address: string, db: Db = this.db()): Promise<boolean> {
+  /**
+   * Deletes a device by its delivery address or its row key, for every owner. With `savedBefore`, a
+   * row that was saved after that time stays. Returns true when a row went.
+   */
+  async unsubscribe(channel: string, address: string, db: Db = this.db(), savedBefore?: Date): Promise<boolean> {
+    const old = savedBefore === undefined ? undefined : lte(sql`coalesce(${subscriptions.savedAt}, ${subscriptions.createdAt})`, savedBefore);
     const gone = await db
       .delete(subscriptions)
-      .where(and(eq(subscriptions.channel, channel), eq(subscriptions.address, subscriptionKey(channel, address))))
+      .where(and(eq(subscriptions.channel, channel), eq(subscriptions.address, subscriptionKey(channel, address)), old))
       .returning();
     await this.removed(gone, db);
     return gone.length > 0;
+  }
+
+  /** True when some owner has a row for a delivery address or a row key. */
+  async holds(channel: string, address: string, db: Db = this.db()): Promise<boolean> {
+    const rows = await db
+      .select({ id: subscriptions.id })
+      .from(subscriptions)
+      .where(and(eq(subscriptions.channel, channel), eq(subscriptions.address, subscriptionKey(channel, address))))
+      .limit(1);
+    return rows.length > 0;
   }
 
   /**

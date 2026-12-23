@@ -124,7 +124,7 @@ export class Navigator {
     }
     const { route, params } = match;
     if (!(await this.ctx.allows(route.access))) {
-      await this.deny({ edit });
+      await this.ctx.refuse({ entry: 'route', name: route.path }, edit && this.ctx.callbackQuery ? 'alert' : 'message');
       return;
     }
     let data: unknown;
@@ -164,12 +164,6 @@ export class Navigator {
     }
     const sent = await this.ctx.reply(text, extra);
     return sent.message_id;
-  }
-
-  /** The access-denied answer: an alert on a tap, a message after text. The stack does not change. */
-  private async deny({ edit }: { edit: boolean }): Promise<void> {
-    if (edit && this.ctx.callbackQuery) await this.ctx.answer(this.ctx.t('telegram.denied'), { alert: true });
-    else await this.ctx.reply(this.ctx.t('telegram.denied'));
   }
 }
 

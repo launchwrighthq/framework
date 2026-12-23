@@ -1,10 +1,12 @@
 // The router of one bot: middlewares of every feature, then the update handlers, then commands,
 // button taps, a running wizard, and message handlers by priority. Every entry passes the access
 // policy first.
+import { isDeepStrictEqual } from 'node:util';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
+import { errorLine } from '../../services/log-scrub.mts';
 import type { AccessPolicy } from './access.mts';
 import type { CallbackArg, CallbackCodec } from './callback.mts';
-import type { TgContext, WizardControl } from './context.mts';
+import type { SendExtra, TgContext, WizardControl } from './context.mts';
 import { actionOf, allowed, commandOf, type FeatureDef, type Middleware } from './feature.mts';
 import type { ButtonSpec } from './keyboard.mts';
 import { OFFER_ROUTE, offerKey, type OfferEntry } from './offer.mts';
@@ -15,6 +17,7 @@ import {
   WIZARD_CANCEL,
   WIZARD_KEY_LABEL,
   type WizardDef,
+  type WizardEvent,
   type WizardSession,
   type WizardView,
   wizardSignature,
@@ -66,8 +69,14 @@ export class BotRouter implements WizardControl {
 
   async handle(ctx: TgContext): Promise<void> {
     const middlewares = this.features.flatMap((f) => f.middlewares ?? []);
-    await compose(middlewares, ctx, () => this.dispatch(ctx));
-    if (ctx.callbackQuery && !ctx.isAnswered) await ctx.answer();
+    try {
+      await compose(middlewares, ctx, () => this.dispatch(ctx));
+    } catch (error) {
+      // The answer stops the spinner of the button. Its own failure must not hide the handler error.
+      await ctx.answer().catch((failed: unknown) => ctx.log?.warn('telegram.callback.answer_failed', { botId: ctx.bot.id, error: errorLine(failed) }));
+      throw error;
+    }
+    await ctx.answer();
   }
 
   private async dispatch(ctx: TgContext): Promise<void> {
@@ -76,7 +85,7 @@ export class BotRouter implements WizardControl {
       if (handler && (await allowed(this.deps.policy, ctx.actor, f))) await handler(ctx);
     }
     if (ctx.kind === 'callback_query') return this.onCallback(ctx);
-    if (ctx.kind === 'message' && ctx.text !== undefined) return this.onText(ctx);
+    if (ctx.kind === 'message') return ctx.text === undefined ? this.runMessages(ctx) : this.onText(ctx);
   }
 
   private async onCallback(ctx: TgContext): Promise<void> {
@@ -94,10 +103,7 @@ export class BotRouter implements WizardControl {
       const def = f.actions?.[payload.route];
       if (!def) continue;
       const action = actionOf(def);
-      if (!(await allowed(this.deps.policy, ctx.actor, f, action.access))) {
-        await ctx.answer(ctx.t('telegram.denied'), { alert: true });
-        return;
-      }
+      if (!(await allowed(this.deps.policy, ctx.actor, f, action.access))) return ctx.refuse({ entry: 'action', name: payload.route });
       await action.run(ctx);
       return;
     }
@@ -122,10 +128,7 @@ export class BotRouter implements WizardControl {
       const def = f.actions?.[entry.action];
       if (!def) continue;
       const action = actionOf(def);
-      if (!(await allowed(this.deps.policy, ctx.actor, f, action.access))) {
-        await ctx.answer(ctx.t('telegram.denied'), { alert: true });
-        return;
-      }
+      if (!(await allowed(this.deps.policy, ctx.actor, f, action.access))) return ctx.refuse({ entry: 'action', name: entry.action });
       ctx.offerData = entry.data;
       await action.run(ctx);
       return;
@@ -145,7 +148,10 @@ export class BotRouter implements WizardControl {
         const cmd = commandOf(def);
         // A command that the actor may not run behaves as an unknown command: it goes on to the
         // message handlers, and its existence is not shown.
-        if (!(await allowed(this.deps.policy, ctx.actor, f, cmd.access))) break;
+        if (!(await allowed(this.deps.policy, ctx.actor, f, cmd.access))) {
+          ctx.logRefusal({ entry: 'command', name: command.name });
+          break;
+        }
         ctx.command = { name: command.name, args: command.args };
         await this.dropWizard(ctx);
         await cmd.run(ctx);
@@ -153,8 +159,13 @@ export class BotRouter implements WizardControl {
       }
     }
     if (!command && (await this.onWizardText(ctx))) return;
+    await this.runMessages(ctx);
+  }
+
+  /** The message handlers by priority. A message without text reaches only those with `withoutText`. */
+  private async runMessages(ctx: TgContext): Promise<void> {
     const handlers = this.features
-      .flatMap((f, order) => (f.messages ?? []).map((m) => ({ f, m, order })))
+      .flatMap((f, order) => (f.messages ?? []).filter((m) => ctx.text !== undefined || m.withoutText === true).map((m) => ({ f, m, order })))
       .sort((a, b) => a.m.priority - b.m.priority || a.order - b.order);
     const chain: Middleware[] = [];
     for (const { f, m } of handlers) {
@@ -168,10 +179,7 @@ export class BotRouter implements WizardControl {
   async start(ctx: TgContext, id: string, input?: unknown): Promise<void> {
     const entry = this.wizards.get(id);
     if (!entry) throw new LaunchwrightError('telegram.wizard.unknown', `No feature of bot "${ctx.bot.name}" has wizard "${id}".`, { context: { id } });
-    if (!(await this.wizardAllowed(ctx, entry))) {
-      await this.deny(ctx);
-      return;
-    }
+    if (!(await this.wizardAllowed(ctx, entry))) return ctx.refuse({ entry: 'wizard', name: id });
     const session: WizardSession = { id, state: entry.def.start(input, ctx.actor), history: [] };
     const [text, extra, actions] = await this.view(ctx, entry.def, session);
     const sent = await ctx.reply(text, extra);
@@ -181,12 +189,6 @@ export class BotRouter implements WizardControl {
   /** The rule of the feature that declares the wizard, and the rule of the wizard. */
   private wizardAllowed(ctx: TgContext, entry: { def: WizardDef; feature: FeatureDef }): Promise<boolean> {
     return allowed(this.deps.policy, ctx.actor, entry.feature, entry.def.access);
-  }
-
-  /** The access-denied reply: an alert on a tap, a message after text. */
-  private async deny(ctx: TgContext): Promise<void> {
-    if (ctx.callbackQuery) await ctx.answer(ctx.t('telegram.denied'), { alert: true });
-    else await ctx.reply(ctx.t('telegram.denied'));
   }
 
   /**
@@ -204,7 +206,7 @@ export class BotRouter implements WizardControl {
     }
     if (!(await this.wizardAllowed(ctx, entry))) {
       await handle.clear();
-      await this.deny(ctx);
+      await ctx.refuse({ entry: 'wizard', name: id });
       return;
     }
     const [signature = '', action = '', ...rest] = args;
@@ -219,23 +221,32 @@ export class BotRouter implements WizardControl {
       await ctx.answer(ctx.t('telegram.expired'));
       return;
     }
-    await this.apply(ctx, entry.def, session, { type: 'action', action, args: rest }, 'edit');
+    if (!(await this.apply(ctx, entry.def, session, { type: 'action', action, args: rest }, 'edit'))) await ctx.answer(ctx.t('telegram.expired'));
   }
 
+  /**
+   * A text for the running wizard. When another update moved the wizard during the lookup of this
+   * text, the text runs again on the wizard as it is now. False when no wizard takes the text.
+   */
   private async onWizardText(ctx: TgContext): Promise<boolean> {
     if (this.wizards.size === 0) return false;
+    let out = await this.wizardText(ctx);
+    while (out === 'stale') out = await this.wizardText(ctx);
+    return out === 'done';
+  }
+
+  private async wizardText(ctx: TgContext): Promise<'done' | 'stale' | 'none'> {
     const handle = ctx.session(WIZARD_SESSION);
     const session = await handle.get<WizardSession>();
-    if (!session) return false;
+    if (!session) return 'none';
     const entry = this.wizards.get(session.id);
-    if (!entry) return false;
+    if (!entry) return 'none';
     if (!(await this.wizardAllowed(ctx, entry))) {
       await handle.clear();
-      await this.deny(ctx);
-      return true;
+      await ctx.refuse({ entry: 'wizard', name: session.id });
+      return 'done';
     }
-    await this.apply(ctx, entry.def, session, { type: 'text', text: ctx.text ?? '' }, 'send');
-    return true;
+    return (await this.apply(ctx, entry.def, session, { type: 'text', text: ctx.text ?? '' }, 'send')) ? 'done' : 'stale';
   }
 
   /** The key that signs wizard buttons, derived from the bot token. */
@@ -243,27 +254,46 @@ export class BotRouter implements WizardControl {
     return ctx.api.deriveKey(WIZARD_KEY_LABEL);
   }
 
-  private async apply(ctx: TgContext, def: WizardDef, session: WizardSession, event: Parameters<typeof stepWizard>[2], mode: 'edit' | 'send'): Promise<void> {
-    const out = stepWizard(def, session, event);
+  /** Steps the wizard with one event. False when the stored wizard changed during the lookup: nothing was done. */
+  private async apply(ctx: TgContext, def: WizardDef, session: WizardSession, event: WizardEvent, mode: 'edit' | 'send'): Promise<boolean> {
+    const ready = await this.resolve(ctx, def, session, event);
+    if (!ready) return false;
+    const out = stepWizard(def, session, ready);
     if (out.kind === 'cancel') {
       await ctx.session(WIZARD_SESSION).clear();
       await this.show(ctx, mode, ctx.t('telegram.wizard.canceled'), {}, session.messageId);
-      return;
+      return true;
     }
     if (out.kind === 'done') {
       await ctx.session(WIZARD_SESSION).clear();
-      const text = await def.finish?.(out.state, ctx.actor);
+      const text = await def.finish?.(out.state, ctx.actor, ctx);
       const [finalText, extra] = typeof text === 'string' ? [text, {}] : await this.view(ctx, def, { ...session, state: out.state }, false);
       await this.show(ctx, mode, finalText, extra, session.messageId);
-      return;
+      await def.after?.(out.state, ctx);
+      return true;
     }
     const [text, extra, actions] = await this.view(ctx, def, out.session);
     const messageId = await this.show(ctx, mode, text, extra, session.messageId);
     await this.save(ctx, def, { ...out.session, actions, ...(messageId !== undefined ? { messageId } : {}) });
+    return true;
+  }
+
+  /**
+   * The event with the answer of the wizard's `resolve`. Undefined when the stored wizard changed
+   * during the lookup, for example by a command on another replica: a step from the old state would
+   * bring that wizard back.
+   */
+  private async resolve(ctx: TgContext, def: WizardDef, session: WizardSession, event: WizardEvent): Promise<WizardEvent | undefined> {
+    const builtIn = event.type === 'action' && (event.action === WIZARD_BACK || event.action === WIZARD_CANCEL);
+    if (!def.resolve || builtIn) return event;
+    const resolved = await def.resolve(session.state, event, ctx);
+    if (isDeepStrictEqual(await ctx.session(WIZARD_SESSION).get<WizardSession>(), session)) return { ...event, resolved };
+    ctx.log?.debug('telegram.wizard.stale', { botId: ctx.bot.id, wizard: def.id, event: event.type });
+    return undefined;
   }
 
   /** Edits the wizard message after a tap, or sends a new one after text. Returns the message id. */
-  private async show(ctx: TgContext, mode: 'edit' | 'send', text: string, extra: { keyboard?: ButtonSpec[][] }, messageId: number | undefined): Promise<number | undefined> {
+  private async show(ctx: TgContext, mode: 'edit' | 'send', text: string, extra: SendExtra, messageId: number | undefined): Promise<number | undefined> {
     if (mode === 'edit' && ctx.callbackQuery?.message) {
       await ctx.edit(text, extra);
       return ctx.callbackQuery.message.message_id;
@@ -284,7 +314,7 @@ export class BotRouter implements WizardControl {
    * carries `wz:<id>:<signature>:<action>:<args>`; the codec stores it by ref when it is over 64
    * bytes.
    */
-  private async view(ctx: TgContext, def: WizardDef, session: WizardSession, controls = true): Promise<[string, { keyboard?: ButtonSpec[][] }, string[]]> {
+  private async view(ctx: TgContext, def: WizardDef, session: WizardSession, controls = true): Promise<[string, SendExtra, string[]]> {
     const view: WizardView = def.render(session.state, (key, values) => ctx.t(key, values));
     const route = `wz:${def.id}`;
     const key = this.key(ctx);
@@ -293,14 +323,14 @@ export class BotRouter implements WizardControl {
       actions.add(action);
       return { text, action: route, args: [wizardSignature(key, ctx.chatId, def.id, action, args), action, ...args] };
     };
-    const keyboard: ButtonSpec[][] = (view.buttons ?? []).map((row) => row.map((b): ButtonSpec => ('url' in b ? { text: b.text, url: b.url } : signed(b.text, b.action, b.args))));
+    const keyboard: ButtonSpec[][] = (view.buttons ?? []).map((row) => row.map((b): ButtonSpec => ({ ...('url' in b ? { text: b.text, url: b.url } : signed(b.text, b.action, b.args)), ...(b.style ? { style: b.style } : {}) })));
     if (controls) {
       const nav: ButtonSpec[] = [];
       if (view.back && session.history.length > 0) nav.push(signed(ctx.t('telegram.wizard.back'), WIZARD_BACK));
       if (view.cancel !== false) nav.push(signed(ctx.t('telegram.wizard.cancel'), WIZARD_CANCEL));
       if (nav.length > 0) keyboard.push(nav);
     }
-    return [view.text, keyboard.length > 0 ? { keyboard } : {}, [...actions]];
+    return [view.text, { ...(keyboard.length > 0 ? { keyboard } : {}), ...(view.parseMode ? { parse_mode: view.parseMode } : {}) }, [...actions]];
   }
 
   private save(ctx: TgContext, def: WizardDef, session: WizardSession): Promise<void> {

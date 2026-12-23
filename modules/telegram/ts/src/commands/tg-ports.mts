@@ -49,13 +49,14 @@ export interface TgPorts {
 
 /**
  * Runs `lw env <args>` with the `lw` of this process, so the env engine checks the key and the file.
- * The value goes on standard input, never in an argument.
+ * The value goes on standard input, never in an argument. The Node flags go along, because an `lw`
+ * that runs from source needs its TypeScript loader.
  */
 function lwEnv(cwd: string, args: readonly string[], value?: string): Promise<void> {
   const script = process.argv[1];
   if (script === undefined) throw new LaunchwrightError('telegram.command.env', 'Cannot tell which lw runs this command: process.argv has no script.');
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [script, 'env', ...args], { cwd, stdio: ['pipe', 'ignore', 'pipe'] });
+    const child = spawn(process.execPath, [...process.execArgv, script, 'env', ...args], { cwd, stdio: ['pipe', 'ignore', 'pipe'] });
     let problem = '';
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => (problem += chunk));
     child.on('error', (cause) => reject(new LaunchwrightError('telegram.command.env', `Cannot start lw env ${args[0]}.`, { cause })));

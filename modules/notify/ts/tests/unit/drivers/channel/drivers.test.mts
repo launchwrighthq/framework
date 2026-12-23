@@ -68,6 +68,31 @@ describe('telegram', () => {
     await ch.send(to('1'), msg({ text: 'x'.repeat(5000) }));
     expect((json(r.requests[0]!.body).text as string).length).toBe(4096);
   });
+
+  it('sends media with sendPhoto, sendVideo or sendAnimation and the text as the caption', async () => {
+    const { r, ch } = make();
+    const url = 'https://example.com/a.jpg';
+    await ch.send(to('1'), msg({ html: '<b>Paid</b>', media: { kind: 'photo', url }, action: { label: 'Open', url: 'https://example.com' } }));
+    await ch.send(to('1'), msg({ title: 'Invoice', media: { kind: 'video', fileId: 'file-1' } }));
+    await ch.send(to('1'), msg({ media: { kind: 'animation', fileId: 'file-2' } }));
+    expect(r.requests.map((q) => q.url.split('/').at(-1))).toEqual(['sendPhoto', 'sendVideo', 'sendAnimation']);
+    const [photo, video, animation] = r.requests.map((q) => json(q.body));
+    expect(photo).toEqual({ chat_id: 1, photo: url, caption: '<b>Paid</b>', parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: 'Open', url: 'https://example.com' }]] } });
+    expect(video).toEqual({ chat_id: 1, video: 'file-1', caption: 'Invoice\n\nPaid' });
+    expect(animation).toEqual({ chat_id: 1, animation: 'file-2', caption: 'Paid' });
+  });
+
+  it('keeps a text that is too long for a caption, with a preview of the URL or a named error for a file id', async () => {
+    const { r, ch } = make();
+    const url = 'https://example.com/a.jpg';
+    const text = 'x'.repeat(1025);
+    expect(await ch.send(to('1'), msg({ text, media: { kind: 'photo', url } }))).toMatchObject({ ok: true });
+    expect(json(r.requests[0]!.body)).toMatchObject({ text, link_preview_options: { url, prefer_large_media: true, show_above_text: true } });
+    expect(await ch.send(to('1'), msg({ text, media: { kind: 'photo', fileId: 'file-1' } }))).toEqual({ permanent: 'telegram caption_too_long' });
+    // Telegram counts the characters after the parse, so tags and entities do not fill the caption.
+    await ch.send(to('1'), msg({ html: `<b>${'&amp;'.repeat(1000)}</b>`, media: { kind: 'photo', fileId: 'file-1' } }));
+    expect(r.requests.map((q) => q.url.split('/').at(-1))).toEqual(['sendMessage', 'sendPhoto']);
+  });
 });
 
 describe('webpush', () => {

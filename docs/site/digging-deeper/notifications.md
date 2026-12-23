@@ -26,8 +26,8 @@ sources:
   - modules/notify/ts/src/drivers/channel/telegram.mts
   - modules/notify/ts/src/testing/index.mts
 synced:
-  commit: bd47ddd8c
-  hash: sha256:facd845124541331906e91c2230d23575585d93ddb954a97a988579d62cf0838
+  commit: 2f1370342
+  hash: sha256:2a9e2d4b7b78f0e4693864b62ca607bd5cf48e7ffda89c147fd80e08e7c91c94
 ---
 
 # Notifications
@@ -43,6 +43,7 @@ synced:
   - [Recipients](#recipients)
   - [How a Notification Goes Out](#how-a-notification-goes-out)
 - [Preferences and Quiet Windows](#preferences-and-quiet-windows)
+  - [Switches](#switches)
   - [Mutes](#mutes)
   - [Digests](#digests)
 - [Automatic Notifications](#automatic-notifications)
@@ -76,7 +77,8 @@ Remove the keys of a channel that you do not use. Run `lw db schema`, `lw db dif
 `lw db migrate` to create the tables.
 
 The module also adds the permissions `notify.read` and `notify.send`, and the jobs `notify.route`,
-`notify.deliver`, `notify.digest_hourly`, `notify.digest_daily` and `notify.retention`. Run a
+`notify.deliver`, `notify.digest_hourly`, `notify.digest_daily`, `notify.retention` and
+`notify.push_receipts`. Run a
 worker, as [Queues](queues.md#running-the-worker) shows, or no notification leaves the database.
 
 ## Configuration {#configuration}
@@ -114,10 +116,10 @@ Boot builds each configured channel and each channel that a definition names. It
 
 | Channel | Address | Notes |
 |---|---|---|
-| `telegram` | chat id or `@channel` | Bot API `sendMessage` through `@launchwrighthq/telegram`. 29 messages per second per bot (`perSecond`). A blocked chat is gone. |
+| `telegram` | chat id, `@channel` or `bot:<bot id>:<chat id>` | Bot API `sendMessage`, `sendPhoto`, `sendVideo` and `sendAnimation` through `@launchwrighthq/telegram`. 29 messages per second per bot (`perSecond`). A blocked chat is gone. |
 | `email` | email address | Through `MAIL`. A mail template renders in the locale of the recipient. The subject is cut to `subjectMax` characters of the channel config (default 120). |
 | `webpush` | subscription JSON | VAPID keys. A 404 or 410 means the subscription is gone. `providerOptions.webpush.topic` sets the `Topic` header, so an offline device gets only the newest message of the topic. |
-| `expo` | Expo push token | Push tickets only. `DeviceNotRegistered` is gone. |
+| `expo` | Expo push token | Push tickets, and receipts with `notify.receipts.enabled`. `DeviceNotRegistered` is gone. |
 | `sms` | E.164 number | Twilio Messages API. |
 | `slack` | webhook URL or `default` | Incoming webhook. |
 | `discord` | webhook URL or `default` | `allowed_mentions` is empty. |
@@ -129,7 +131,13 @@ The `telegram` channel needs the package `@launchwrighthq/telegram`. Without it,
 with `notify.channel.peer`. A message whose `data.sender` names a lease of the managed bot manager
 goes out through the bot of that lease, and a 429 pauses that bot. A campaign of `broadcasts` sets
 it, as [Sending Through One Bot](broadcasts.md#sending-through-one-bot) shows. Without the
-`telegram` module, such a message fails with `telegram no_sender`. Every HTTP channel refuses
+`telegram` module, such a message fails with `telegram no_sender`.
+
+An app with several bots gives the address `telegramBotAddress(botId, chatId)` in its resolver. The
+message then goes out through that bot of `TELEGRAM_BOTS`. The bot must be active and belong to the
+tenant of the notification, else the row fails with `telegram unknown_bot`.
+
+Every HTTP channel refuses
 private addresses and does not follow redirects, so a token in a URL never reaches another host.
 See the [driver page](../reference/drivers/notify-channel.md) for the config keys of each channel.
 
@@ -175,7 +183,8 @@ second definition of one type.
 
 ### Renderers {#renderers}
 
-A renderer is `(payload, ctx) => Rendered`. The module renders at send time, so a copy fix
+A renderer is `(payload, ctx) => Rendered | null`. Null sends nothing, for a message that is no longer
+true at the send time: the row ends in the state `skipped`, and a digest leaves the item out. The module renders at send time, so a copy fix
 reaches the rows that still wait. `ctx` has `locale`, `userId`, `tenantId`, `channel`,
 `t(key, values)` for translated text, `track(url)` for a link with the open mark, and
 `unsubscribeUrl` when the type has one. `Rendered` has these fields:
@@ -187,6 +196,7 @@ reaches the rows that still wait. `ctx` has `locale`, `userId`, `tenantId`, `cha
 | `html` | A rich body, for channels that take it. |
 | `action` | `{ label, url }`: one button. The URL is `http:` or `https:`, or a path such as `/a`. Any other link fails the row with `notify.render.invalid`. |
 | `template` | `{ id, vars }`: a mail template, for the `email` channel. |
+| `media` | `{ kind, url }` or `{ kind, fileId }`: a `photo`, a `video` or an `animation`. The `telegram` channel sends it with the text as the caption, and as a link preview when Telegram refuses the URL. Another channel fails the row with `notify.channel.media`. |
 | `data`, `providerOptions` | Extra data, and options for one driver. |
 
 The payload is stored as JSON. The schema must accept the JSON form of the payload, so use
@@ -204,7 +214,7 @@ The payload is stored as JSON. The schema must accept the JSON form of the paylo
 | `quiet` | `'delay'` (the default) waits for the end of a quiet window. `'drop'` sends nothing inside the window. |
 | `namespaces` | The i18n namespaces that `ctx.t` loads. |
 | `source` | `'auto'` marks a message that no user action sent. See [Automatic Notifications](#automatic-notifications). |
-| `conversion` | `{ event, withinHours }`: the action that the message asks for. |
+| `conversion` | `{ event, withinHours, subject? }`: the action that the message asks for. `subject(payload)` names what it is about. |
 
 ## Sending a Notification {#sending-a-notification}
 
@@ -212,7 +222,8 @@ The payload is stored as JSON. The schema must accept the JSON form of the paylo
 (`notify.type.unknown`), the payload (`notify.payload.invalid`) and the recipients
 (`notify.recipient.invalid`). It dispatches one `notify.route` job in `options.tx`, so the
 notification exists only when your transaction commits. It returns the request id, or `null` for
-no recipients:
+no recipients. `options.channels` limits this notification to some channels of the type. The
+preferences of each user still apply:
 
 ```ts
 import { NOTIFY } from '@launchwrighthq/notify';
@@ -278,6 +289,22 @@ Each `set` emits `preferenceChanged`, and a `reset` that deletes a row emits it 
 `quiet.set` and a `quiet.clear` that deletes a row emit `quietWindowChanged`. A device emits
 `subscriptionSaved` when it is added or refreshed, and `subscriptionRemoved` when it goes. No
 payload holds the device address. [Events](events.md#the-event-register) lists the payloads.
+
+### Switches {#switches}
+
+The value `*` stands for every type or every channel. A user turns a whole channel off, or one type
+off everywhere:
+
+```ts
+await notify.preferences.set(userId, tenantId, '*', 'telegram', 'off');
+await notify.preferences.set(userId, tenantId, 'podcasts.new_episode', '*', 'off');
+```
+
+A switch deletes the single choices that it covers, except those that are `off`. So an unsubscribe
+from a mail stays when the user turns the channel on again. A single choice that the user makes later
+wins over the switch. Of two switches, `off` wins, then the switch of the type. A switch also covers an
+`urgent` type, so tell the user what a channel switch stops. `PUT /v1/notifications/preferences` takes
+`*`, and `GET` gives the `switches` next to the `cells`.
 
 ### Mutes {#mutes}
 
@@ -345,6 +372,17 @@ A browser that holds several accounts keeps one push subscription per user with 
 `subscriptions.owners: 'many'`. `GET /v1/notifications/devices?current=<endpoint>` marks the
 subscription of the calling browser with `current`, and each subscription has the `label` of its
 device. `DELETE /v1/notifications/push-subscriptions/:id` removes one subscription of the user.
+`DELETE /v1/notifications/push-subscriptions/visitor` removes one of a visitor before sign-in.
+
+An Expo token carries no proof of the device. Send `installSecret` with it, a random value that the app
+keeps, as [Install and Push Prompts](../clients-ui/client-apps.md#install-and-push-prompts) shows. The
+token then moves to the next user of the same install. Without the secret, or with another one, the
+save gives 409 `notify.subscription.taken`. When a device moves to another user, the messages that
+still wait for the first user on that device are dropped.
+
+Set `notify.receipts.enabled` to read the Expo receipts. The job `notify.push_receipts` runs every 15
+minutes, writes the error of a refused message to its delivery row, and deletes the subscription of a
+removed app. A token that the app saved again after the send stays.
 
 The routes cover the inbox, a live stream of unread counts, preferences, quiet windows, mutes, push
 subscriptions, the push prompt report and the open tracking route. The client reports the answer
@@ -359,19 +397,21 @@ new item or the next stream. Config
 
 Each delivery row has an open mark. `ctx.track(url)` adds it to a link as `lw_n`. The client sends
 the mark to `POST /v1/notifications/opened`. `convert(userId, event)` marks the newest sent
-delivery of a type with a `conversion` as converted, and `rates({ tenantId, from, to })` gives the
+delivery of a type with a `conversion` as converted. With `conversion.subject`,
+`convert(userId, event, at, { subject })` marks only a delivery about that subject. And `rates({ tenantId, from, to })` gives the
 open and conversion rates of each type. `figures({ tenantId, from, to })` gives the sent, opened,
 converted and failed counts over every type. The console route `GET /notifications/figures` gives
 them for the last 30 days and the 30 days before, and the Notifications page shows the change.
 
 ## Failed Deliveries {#failed-deliveries}
 
-A channel returns one of four results from `send`:
+A channel returns one of five results from `send`:
 
 | Result | Next step |
 |---|---|
 | `{ ok: true, id? }` | The row is `sent`. `provider_id` holds the id. |
 | `{ retry: ms, reason }` | The row waits `ms`, or the backoff when `ms` is `null`. After `maxAttempts` (8) the row is `failed`. |
+| `{ retry: ms, reason, paused: true }` | The provider holds the sends, such as a Telegram 429. The row waits `ms`, and no attempt counts. |
 | `{ permanent: reason }` | The row is `failed`. |
 | `{ permanent: reason, gone: true }` | The row is `failed`. A push address is deleted, and the event `notify.address_gone` goes to the outbox. |
 

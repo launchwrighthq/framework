@@ -15,10 +15,11 @@ import { broadcastsFoldHook } from './services/fold-hook.mts';
 import { abtestGroups, type AbtestsService } from './services/groups.mts';
 import { MarkupRegistry } from './services/markup.mts';
 import { messageNotification } from './services/message.mts';
+import { PageStepRegistry } from './services/page-steps.mts';
 import { llmPeer } from './services/peers.mts';
 import { Templates } from './services/templates.mts';
 import { llmTranslator } from './services/translate.mts';
-import { BROADCAST_CRITERIA, BROADCAST_GROUPS, BROADCAST_MARKUP, BROADCAST_TEMPLATES, BROADCAST_TRANSLATOR, BROADCASTS } from './tokens.mts';
+import { BROADCAST_CRITERIA, BROADCAST_GROUPS, BROADCAST_MARKUP, BROADCAST_PAGE_STEPS, BROADCAST_TEMPLATES, BROADCAST_TRANSLATOR, BROADCASTS } from './tokens.mts';
 
 /** The schedule names of jobs `broadcasts.start` and `broadcasts.resume`. */
 const START_SCHEDULE = 'broadcasts.start';
@@ -50,6 +51,7 @@ export const broadcastsProvider = provider({
     app.get(NOTIFY).register(messageNotification(cfg.channels, cfg.conversion));
     app.singleton(BROADCAST_CRITERIA, () => new AudienceRegistry());
     app.singleton(BROADCAST_MARKUP, () => new MarkupRegistry());
+    app.singleton(BROADCAST_PAGE_STEPS, () => new PageStepRegistry());
     app.singleton(BROADCAST_TEMPLATES, (c) => new Templates(() => c.get(DB)));
     app.singleton(
       BROADCASTS,
@@ -59,6 +61,7 @@ export const broadcastsProvider = provider({
           notify: () => c.get(NOTIFY),
           criteria: c.get(BROADCAST_CRITERIA),
           markup: c.get(BROADCAST_MARKUP),
+          steps: c.get(BROADCAST_PAGE_STEPS),
           settings: cfg,
           groups: () => (c.has(BROADCAST_GROUPS) ? c.get(BROADCAST_GROUPS) : undefined),
           dispatchPage: async (tx: Db, campaignId, cursor, tenantId, runAt) => {

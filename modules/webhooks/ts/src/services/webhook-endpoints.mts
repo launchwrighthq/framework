@@ -7,8 +7,8 @@ import { type EndpointChangedPayload, endpointCreated, endpointDeleted, endpoint
 import { endpoints, type EndpointRow } from '../schema.mts';
 import { generateSecret } from './signature.mts';
 import { checkEndpointUrl } from './url.mts';
-import { endpointInput, notFound, ownerIs, publicEndpoint, secretAad, UUID, type WebhookStore } from './webhook-store.mts';
-import type { Endpoint, EndpointInput, EndpointOwner, EndpointPatch, PageInput, Paged } from './webhooks.mts';
+import { endpointInput, notFound, ownerIs, publicEndpoint, rotateInput, secretAad, UUID, type WebhookStore } from './webhook-store.mts';
+import type { Endpoint, EndpointInput, EndpointOwner, EndpointPatch, PageInput, Paged, RotateOptions } from './webhooks.mts';
 
 /** The endpoints of the tenants. Each call needs `webhooks.read` or `webhooks.write` in `actor.tenantId`. */
 export class WebhookEndpoints {
@@ -19,14 +19,14 @@ export class WebhookEndpoints {
     return new WebhookEndpoints(withTx(this.store, tx, 'deps.db'));
   }
 
-  /** Adds an endpoint. Returns it with its new signing secret. The secret is shown once; the table keeps it sealed. */
+  /** Adds an endpoint. Returns it with its signing secret: `input.secret`, or a new one. The table keeps it sealed. */
   async createEndpoint(actor: Actor, input: EndpointInput, opts: WriteOptions = {}): Promise<{ endpoint: Endpoint; secret: string }> {
     if (opts.tx) return this.inTx(opts.tx).createEndpoint(actor, input);
     await this.store.authorize(actor, 'webhooks.write');
     const parsed = this.parseInput(input);
     const url = await this.checkUrl(parsed.url);
     const id = uuidv7();
-    const secret = generateSecret(this.store.cfg.secretPrefix);
+    const secret = parsed.secret ?? generateSecret(this.store.cfg.secretPrefix);
     const row = await this.store.deps.db.transaction(async (tx) => {
       const [inserted] = await this.store.endpointsOf(tx, actor.tenantId).insert({
         id,
@@ -90,12 +90,13 @@ export class WebhookEndpoints {
     });
   }
 
-  /** Replaces the signing secret and returns the new one. The old secret stops working at once. */
-  async rotateSecret(actor: Actor, id: string, opts: WriteOptions = {}): Promise<string> {
-    if (opts.tx) return this.inTx(opts.tx).rotateSecret(actor, id);
+  /** Replaces the signing secret with `opts.secret`, or a new one, and returns it. The old secret stops working at once. */
+  async rotateSecret(actor: Actor, id: string, opts: RotateOptions = {}): Promise<string> {
+    if (opts.tx) return this.inTx(opts.tx).rotateSecret(actor, id, { secret: opts.secret });
     await this.store.authorize(actor, 'webhooks.write');
+    const given = this.parsed(rotateInput.safeParse({ secret: opts.secret })).secret;
     await this.store.requireEndpoint(actor.tenantId, id);
-    const secret = generateSecret(this.store.cfg.secretPrefix);
+    const secret = given ?? generateSecret(this.store.cfg.secretPrefix);
     await this.store.deps.db.transaction(async (tx) => {
       const [row] = await this.store.endpointsOf(tx, actor.tenantId).update({ secret: this.store.deps.box.seal(secret, secretAad(id)) }, eq(endpoints.id, id));
       if (row !== undefined) await this.changed(secretRotated, row, tx);
@@ -142,7 +143,11 @@ export class WebhookEndpoints {
   }
 
   parseInput(input: EndpointPatch): z.infer<typeof endpointInput> {
-    const parsed = endpointInput.safeParse(input);
+    return this.parsed(endpointInput.safeParse(input));
+  }
+
+  /** The parsed input, or `webhooks.endpoint.invalid` with the names of the bad fields. */
+  private parsed<T>(parsed: z.ZodSafeParseResult<T>): T {
     if (!parsed.success) {
       throw new LaunchwrightError('webhooks.endpoint.invalid', `The webhook endpoint input is invalid: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`, {
         cause: parsed.error,

@@ -1,7 +1,7 @@
 // The PWA: the web app manifest from the brand of a tenant, the PWA platform, Web Push
 // subscribe, and the session carry-over token that moves a browser session into the installed
 // app.
-import { LaunchwrightError } from '@launchwrighthq/kernel/errors';
+import { errorCode, LaunchwrightError } from '@launchwrighthq/kernel/errors';
 import { CLAIM_PARAM } from '../config.mts';
 import { createClientFetch, type FetchFn, responseError } from './fetch.mts';
 import { type Platform, webPlatform } from './platform.mts';
@@ -194,6 +194,10 @@ export interface PushOptions {
  * `path`. It asks for the notification permission when the user has not answered yet. Throws
  * `client.push.unsupported` without service worker or Push API, `client.push.denied` without the
  * permission, and `ClientApiError` when the route refuses.
+ *
+ * When another account holds the subscription of this browser (409 `notify.subscription.taken`), it
+ * makes a new subscription and posts once more. A subscription that this call made and could not
+ * save is removed, so the browser never says "subscribed" for a device that the server does not know.
  */
 export async function subscribePush(opts: PushOptions): Promise<PushSubscriptionJSON> {
   const env = opts.env ?? browserPushEnv();
@@ -205,9 +209,35 @@ export async function subscribePush(opts: PushOptions): Promise<PushSubscription
   if (permission === 'default') permission = await env.Notification.requestPermission();
   if (permission !== 'granted') throw new LaunchwrightError('client.push.denied', 'The user did not allow notifications', { context: { permission } });
   const registration = await ready;
-  const subscription =
-    (await registration.pushManager.getSubscription()) ??
-    (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(opts.vapidPublicKey) }));
+  const make = (): Promise<PushSubscription> => registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(opts.vapidPublicKey) });
+  const existing = await registration.pushManager.getSubscription();
+  const first = existing ?? (await make());
+  try {
+    return await postSubscription(first, opts);
+  } catch (err) {
+    if (errorCode(err) !== 'notify.subscription.taken') {
+      // An existing subscription may be saved from an earlier call, so a failed repeat keeps it.
+      if (existing === null) await discard(first);
+      throw err;
+    }
+  }
+  await first.unsubscribe();
+  const second = await make();
+  try {
+    return await postSubscription(second, opts);
+  } catch (err) {
+    await discard(second);
+    throw err;
+  }
+}
+
+/** Removes a subscription that the server did not save. The caller throws the error of the post, also when the browser keeps the subscription. */
+async function discard(subscription: PushSubscription): Promise<void> {
+  await Promise.allSettled([subscription.unsubscribe()]);
+}
+
+/** Posts one subscription to the route. Throws `ClientApiError` when the route refuses it. */
+async function postSubscription(subscription: PushSubscription, opts: PushOptions): Promise<PushSubscriptionJSON> {
   const json = subscription.toJSON();
   const url = `${(opts.baseUrl ?? '').replace(/\/+$/, '')}${opts.path}`;
   const res = await createClientFetch(opts.fetch === undefined ? {} : { fetch: opts.fetch })(url, {

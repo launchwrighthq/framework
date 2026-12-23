@@ -1,6 +1,7 @@
 // A runtime of two config bots over the fake Bot API, without an app. Tests that need the provider
 // boot an app instead.
 import type { Db } from '@launchwrighthq/db';
+import type { Logger } from '@launchwrighthq/kernel';
 import { FakeTokenVault } from '../../src/bots/drivers/vault/fake.mts';
 import { BotRegistry, type StaticBot } from '../../src/bots/services/registry.mts';
 import { FakeRateGate } from '../../src/drivers/rate-gate/fake.mts';
@@ -8,12 +9,14 @@ import { FakeSessionStore } from '../../src/drivers/session/fake.mts';
 import { FakeStateStore } from '../../src/drivers/state/fake.mts';
 import { ConfigRoleProvider, DefaultAccessPolicy, type RoleProvider } from '../../src/engine/services/access.mts';
 import { CallbackCodec } from '../../src/engine/services/callback.mts';
-import type { BotRef, EngineTimes } from '../../src/engine/services/context.mts';
+import type { BotRef, EngineTimes, RefusalMode } from '../../src/engine/services/context.mts';
 import { type FeatureDef, FeatureRegistry } from '../../src/engine/services/feature.mts';
 import { TelegramRuntime } from '../../src/engine/services/runtime.mts';
 import { type Clock, Sender, type SendLimits } from '../../src/engine/services/sender.mts';
 import { PlainTranslator } from '../../src/engine/services/translator.mts';
 import { type InboundDedupe, type Lease, MemoryInboundDedupe } from '../../src/engine/services/transport.mts';
+import { MenuSync } from '../../src/menu/services/menu-sync.mts';
+import { type ReaderLocaleResolver, readerLocale } from '../../src/services/locale.mts';
 import type { BotUserStore } from '../../src/services/users.mts';
 import { FAKE_API_URL, FakeBotApi } from '../../src/testing/index.mts';
 
@@ -33,6 +36,7 @@ export interface Harness {
   registry: BotRegistry;
   runtime: TelegramRuntime;
   codec: CallbackCodec;
+  menu: MenuSync;
   roles: ConfigRoleProvider;
   translator: PlainTranslator;
 }
@@ -56,6 +60,13 @@ export interface HarnessOptions {
   polling?: { rescanMs?: number };
   /** The engine defaults of config section `telegram`. */
   times?: EngineTimes;
+  /** What a refused actor sees. */
+  refusals?: RefusalMode;
+  /** The language resolver of the project. */
+  locale?: ReaderLocaleResolver;
+  /** The tokens of config bots, by name. */
+  tokens?: Record<string, string>;
+  log?: Logger;
 }
 
 export function harness(opts: HarnessOptions = {}): Harness {
@@ -78,6 +89,7 @@ export function harness(opts: HarnessOptions = {}): Harness {
       { name: BOT_B.name, id: BOT_B.id, username: 'manager_bot', transport: 'polling', manager: true },
     ],
     vault: () => vault,
+    ...(opts.tokens ? { tokens: opts.tokens } : {}),
     ...(opts.db ? { db: () => opts.db } : {}),
     api: { apiUrl: FAKE_API_URL, fetch: api.fetch },
     ...(opts.onAdded ? { onAdded: opts.onAdded } : {}),
@@ -86,6 +98,16 @@ export function harness(opts: HarnessOptions = {}): Harness {
   const roles = new ConfigRoleProvider({ defaultRoles: ['user'], roles: { admin: [ADMIN_ID] }, permissions: { admin: ['telegram.bots.write'] } }, (opts.bots ?? [BOT_A, BOT_B]).map((b) => b.id));
   const translator = new PlainTranslator(opts.dict ?? { en: { 'cmd.start': 'Start', 'cmd.admin': 'Admin' }, ru: { 'cmd.start': 'Старт', 'cmd.admin': 'Админ' } });
   const dedupe = opts.dedupe ?? new MemoryInboundDedupe();
+  const locales = { state, translator, ...(opts.locale ? { resolver: opts.locale } : {}) };
+  const menu = new MenuSync({
+    api: (id) => registry.api(id),
+    features,
+    policy: new DefaultAccessPolicy(),
+    roles: opts.roles ?? roles,
+    translator: () => translator,
+    store: () => sessions,
+    readerLocale: (bot, userId) => readerLocale(locales, { bot, userId }),
+  });
   const runtime = new TelegramRuntime({
     bots: registry,
     features,
@@ -100,12 +122,16 @@ export function harness(opts: HarnessOptions = {}): Harness {
     webhook: { secret: MASTER, baseUrl: 'https://api.example.com', path: '/tg/bots' },
     sessionTtlMs: 3_600_000,
     ...(opts.times ? { times: opts.times } : {}),
+    ...(opts.refusals ? { refusals: opts.refusals } : {}),
+    locale: () => opts.locale,
+    syncMenu: (bot, actor) => menu.syncChat(bot, actor),
+    ...(opts.log ? { log: opts.log } : {}),
     ...(opts.lease ? { leaseFor: opts.lease } : {}),
     polling: { timeoutSec: 0, standbyMs: 10, idleMs: 5, rescanMs: 0, ...opts.polling },
     ...(opts.clock && 'date' in opts.clock ? { clock: opts.clock as Clock & { date(): Date } } : {}),
     ...(opts.users ? { users: () => opts.users as BotUserStore } : {}),
   });
-  return { api, vault, sessions, state, gate, sender, features, registry, runtime, codec, roles, translator };
+  return { api, vault, sessions, state, gate, sender, features, registry, runtime, codec, menu, roles, translator };
 }
 
 /** A lease held by one holder at a time, in memory. */

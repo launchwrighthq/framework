@@ -14,6 +14,8 @@ export interface HttpCall {
   headers?: Record<string, string>;
   body?: RequestInit['body'];
   timeoutMs: number;
+  /** Matches the `message` of an answer that refuses a `to` address. A match sets `context.reason` to `recipient`. */
+  refusedRecipient?: RegExp;
 }
 
 export interface HttpAnswer {
@@ -39,6 +41,12 @@ export function providerErrorCode(body: unknown): string {
     if (typeof candidate === 'string' && CODE.test(candidate)) return candidate;
   }
   return 'unknown';
+}
+
+/** The `reason` of a refusal. The text of the answer is only matched: it can hold the address. */
+function refusalReason(call: HttpCall, json: unknown): { reason?: 'recipient' } {
+  const message = typeof json === 'object' && json !== null ? (json as { message?: unknown }).message : undefined;
+  return typeof message === 'string' && call.refusedRecipient?.test(message) ? { reason: 'recipient' } : {};
 }
 
 function pathOf(url: string): string {
@@ -103,6 +111,7 @@ export async function request(fetchFn: Fetch, call: HttpCall, accept: number[] =
   }
   if (res.status >= 400 && !accept.includes(res.status)) {
     const code = providerErrorCode(json);
+    const retryable = res.status === 429 || res.status >= 500;
     throw new LaunchwrightError(`${call.area}.rejected`, `${call.driver} ${call.method} ${path}: HTTP ${res.status} ${code}`, {
       context: {
         driver: call.driver,
@@ -110,7 +119,8 @@ export async function request(fetchFn: Fetch, call: HttpCall, accept: number[] =
         path,
         status: res.status,
         code,
-        retryable: res.status === 429 || res.status >= 500,
+        retryable,
+        ...(retryable ? {} : refusalReason(call, json)),
       },
     });
   }

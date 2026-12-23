@@ -36,10 +36,10 @@ change needs `webhooks.write`. A missing leaf throws `webhooks.forbidden`.
 
 | Method | What it does |
 |---|---|
-| `createEndpoint(actor, { url, events, description?, active? })` | Checks the URL, makes a signing secret (`webhooks.secretPrefix` and 32 random bytes), and stores it sealed. Returns `{ endpoint, secret }`. The secret is shown once. |
+| `createEndpoint(actor, { url, events, description?, active?, secret? })` | Checks the URL, makes a signing secret (`webhooks.secretPrefix` and 32 random bytes), and stores it sealed. Returns `{ endpoint, secret }`. The secret is shown once. `secret` gives the key of the receiver instead: 32 to 256 printable ASCII characters without a space, else `webhooks.endpoint.invalid`. |
 | `updateEndpoint(actor, id, patch)` | Changes `url`, `events`, `description` or `active`. A new URL passes the check again. `disabledReason` (1 to 64 characters) goes with `active: false` and sets `disabled_at` and `disabled_reason`, for example `account`. A null `disabledReason` sets `disabled_at` and no reason, for an endpoint that its owner turns off. Without `active: false` it throws `webhooks.endpoint.invalid`. |
 | `deleteEndpoint(actor, id)` | Removes the endpoint and its delivery log. |
-| `rotateSecret(actor, id)` | Makes a new secret and returns it. The old one stops working at once. |
+| `rotateSecret(actor, id, { secret? })` | Makes a new secret, or takes `secret` with the rules of `createEndpoint`, and returns it. The old one stops working at once. |
 | `listEndpoints(actor)`, `getEndpoint(actor, id)` | The endpoints of the tenant. The sealed secret is never in the result. |
 | `listDeliveries(actor, { endpointId?, status?, limit?, offset? })` | The delivery log, newest first. `limit` is 1 to 200, default 50. |
 | `pageEndpoints(actor, { limit?, offset? })` | One page of the endpoints, newest first, as `{ rows, total }`. The paging rules of `listDeliveries` apply. |
@@ -102,7 +102,8 @@ each body field in the order `id`, `type`, `delivery`, `createdAt`, `data`; null
 and `delivery` adds the delivery id. A null `data` puts the fields of the payload at the root, before
 the envelope fields: `{ ...payload, event, delivery }`. An envelope field wins over a payload field
 of the same name. A payload that is not a plain object then throws `webhooks.event.payload`, and
-null or undefined gives no field. `signerHeader(signer, secret, t, deliveryId, body)` gives the
+null or undefined gives no field. With every envelope field null, the body is the payload object
+alone, and only `eventHeader` names the event. `signerHeader(signer, secret, t, deliveryId, body)` gives the
 header value. This config gives the body `{"event","delivery","report"}` with
 `Example-Signature: t=<t>,v1=<hex HMAC of "<t>.<body>">`:
 
@@ -209,6 +210,13 @@ failure count does not change, `disableOn` does not apply, and a payload resolve
 body holds `payload` in the envelope of `webhooks.signer`. With `record: true`, the attempt is a
 `delivered` or `failed` row of the delivery log with `attempt = 1`, and it gets no job. A recorded
 event `id` that the endpoint has throws `webhooks.event.duplicate` before the send.
+
+### One attempt without the service
+
+`attemptDelivery(fetch, request, now)` sends one attempt for a module with its own delivery table.
+`signer: null` sends a request with no signature, event or delivery header, for a receiver that takes
+a plain postback. It ignores `secret`. With `method: 'GET'`, the values go in the query of `url`. An
+endpoint of the service always sends a signed `POST`.
 
 ### Failing endpoints
 

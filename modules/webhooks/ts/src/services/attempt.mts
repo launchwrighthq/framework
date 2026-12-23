@@ -19,14 +19,18 @@ export interface AttemptRequest {
   method?: 'POST' | 'GET';
   /** The body of a `POST`. A `GET` ignores it. */
   body: string;
+  /** The signing key. A null `signer` ignores it. */
   secret: string;
   event: string;
   deliveryId: string;
   timeoutMs: number;
   /** The longest `Retry-After` wait. Absent: `RETRY_AFTER_CAP_MS`. */
   retryAfterCapMs?: number;
-  /** The wire format. Absent: `Lw-Signature` v2 and the `Lw-*` headers. */
-  signer?: Omit<WebhookSigner, 'envelope'>;
+  /**
+   * The wire format. Absent: `Lw-Signature` v2 and the `Lw-*` headers. Null: no signature, event or
+   * delivery header, for a receiver that takes a plain postback.
+   */
+  signer?: Omit<WebhookSigner, 'envelope'> | null;
   /** Keeps the headers and the first `bytes` bytes of the body of the answer in `response`. Absent: the body is not read. */
   keep?: { bytes: number };
 }
@@ -103,8 +107,9 @@ export function signedContent(req: Pick<AttemptRequest, 'method' | 'url' | 'body
 }
 
 function attemptHeaders(req: AttemptRequest, timestampSec: number): Record<string, string> {
-  const signed = signedContent(req);
   const type: Record<string, string> = req.method === 'GET' ? {} : { 'content-type': 'application/json' };
+  if (req.signer === null) return { ...type, 'user-agent': USER_AGENT };
+  const signed = signedContent(req);
   if (req.signer) {
     return {
       ...type,
@@ -175,7 +180,7 @@ function fetchFailure(error: unknown, host: string, timeoutMs: number, durationM
 }
 
 /**
- * Sends one signed attempt. The request goes through `fetch` (the `safeFetch` of the `http` module)
+ * Sends one attempt, signed unless `signer` is null. The request goes through `fetch` (the `safeFetch` of the `http` module)
  * without `allowPrivate`, with `redirect: 'manual'` and a timeout of `timeoutMs`. The body of the
  * answer is read only with `keep`. An error summary names the host, never the path or the query,
  * because a path can hold a token. `nowMs` gives the signed timestamp and the `durationMs` of the

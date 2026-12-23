@@ -9,6 +9,7 @@ import { defineFeature } from '../../../../src/engine/services/feature.mts';
 import { offerButton } from '../../../../src/engine/services/offer.mts';
 import { makeUpdate, TEST_USER } from '../../../../src/testing/index.mts';
 import { BOT_A, harness } from '../../../support/harness.mts';
+import { recordingLogger } from '../../../support/recording-logger.mts';
 
 type Keyboard = Array<Array<{ text: string; callback_data: string }>>;
 
@@ -75,6 +76,16 @@ describe('offers (through the router)', () => {
     await tap(h, bot, data);
     expect(h.api.callsOf('answerCallbackQuery').at(-1)).toMatchObject({ text: 'This offer has expired.' });
     expect(claims(h)).toBe(0);
+  });
+
+  it('refuses the tap of a user who may not run the action, and logs the action', async () => {
+    const log = recordingLogger();
+    const h = harness({ features: [{ ...shop, actions: { 'shop:claim': { access: 'admin', run: () => undefined } } }], log });
+    const bot = (await h.registry.get(BOT_A.id))!;
+    await h.runtime.process(bot, makeUpdate.command('promo'));
+    await tap(h, bot, dataOf(h, 'Claim'));
+    expect(h.api.callsOf('answerCallbackQuery').at(-1)).toMatchObject({ text: 'You cannot do this.', show_alert: true });
+    expect(log.lines).toContainEqual({ level: 'info', message: 'telegram.access.refused', fields: { botId: BOT_A.id, userId: TEST_USER.id, chatId: TEST_USER.id, entry: 'action', name: 'shop:claim' } });
   });
 
   it('refuses a second tap of a single use offer', async () => {

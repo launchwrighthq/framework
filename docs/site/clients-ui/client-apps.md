@@ -37,8 +37,8 @@ sources:
   - playground/apps/client/src/root.tsx
   - playground/launchwright.config.ts
 synced:
-  commit: 989a78477
-  hash: sha256:a3e655b394ee20958e19036b320e918604e0d8bc93399ff2a7ea453049468136
+  commit: 2f1370342
+  hash: sha256:576ce56684591bcef27e80e0308d606ad1ec4f5870986ecad9345869593d44b1
 ---
 
 # Client Apps
@@ -541,6 +541,24 @@ const push = pushAsk({ vapidPublicKey: 'BK3example' });
 if (install.shouldOffer()) showInstallButton(() => install.prompt());
 if (push.shouldAsk(true)) showPushQuestion({ yes: () => push.accept(), no: () => push.dismiss() });
 ```
+
+When another account of the browser holds the subscription, `accept()` makes a new one and posts it
+once more. A new subscription that the server did not save is removed again. For a visitor before
+sign-in, give `pushAsk` the `path` `/v1/notifications/push-subscriptions/visitor`.
+
+A native app with Expo push has no browser keys that prove the install. It makes a secret with
+`installSecret(store)`, where `store` keeps one value in the keychain of the device, and posts it
+with the token. `clientFetch` is the fetch of `createClientFetch()`:
+
+```ts
+import { installSecret, NOTIFY_PUSH_PATH } from '@launchwrighthq/client';
+
+const body = { channel: 'expo', token, installSecret: await installSecret(keychain) };
+await clientFetch(NOTIFY_PUSH_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+```
+
+`notify` moves the token to the next account that signs in on the device only when the secret is the
+same. A token that was saved without a secret stays with its account.
 
 ### Session Carry-Over {#session-carry-over}
 
