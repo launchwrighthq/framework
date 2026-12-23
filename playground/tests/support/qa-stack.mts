@@ -97,8 +97,8 @@ export async function openQaStack(opts: QaStackOptions): Promise<QaStack> {
 }
 
 /** Runs `lw qa world api` until `signal` aborts. Resolves once it listens, with the end of the run. */
-async function startApi(stack: QaStack, signal: AbortSignal): Promise<{ ended: Promise<number> }> {
-  const c = stack.cli({ signal });
+async function startApi(stack: QaStack, worldRoot: string, signal: AbortSignal): Promise<{ ended: Promise<number> }> {
+  const c = stack.cli({ cwd: worldRoot, signal });
   let listening!: () => void;
   const ready = new Promise<void>((resolve) => (listening = resolve));
   c.opts.out = (line) => {
@@ -125,8 +125,11 @@ async function setWebhook(stack: QaStack, apiUrl: string): Promise<string> {
 
 const urlOf = (server: ViteDevServer): string => `http://127.0.0.1:${(server.httpServer?.address() as AddressInfo).port}`;
 
-/** Starts the QA API and both dev servers, and writes their origins to `qa.baseUrls` of the stack. */
-export async function serveQaStack(stack: QaStack): Promise<QaServers> {
+/**
+ * Starts the QA API and both dev servers, and writes their origins to `qa.baseUrls` of the stack.
+ * `worldRoot` is the project root that `lw qa world reset` seeded.
+ */
+export async function serveQaStack(stack: QaStack, worldRoot: string = PLAYGROUND): Promise<QaServers> {
   const stops: Array<() => Promise<unknown>> = [];
   const close = async (): Promise<void> => {
     for (const stop of stops.splice(0)) await stop();
@@ -135,7 +138,7 @@ export async function serveQaStack(stack: QaStack): Promise<QaServers> {
     const qa = stack.sections['qa'] as Record<string, unknown>;
     const apiUrl = `http://127.0.0.1:${qa['apiPort'] as number}`;
     const abort = new AbortController();
-    const api = await startApi(stack, abort.signal);
+    const api = await startApi(stack, worldRoot, abort.signal);
     stops.push(() => {
       abort.abort();
       return api.ended;

@@ -85,12 +85,16 @@ export function reportStatus(text: string): string {
   return /^Status: (.+)$/m.exec(text)?.[1] ?? 'missing';
 }
 
-/** Runs the rows of the plan file and updates the report. The working folder is the root of the client build. */
-async function runPass(stack: QaStack, opts: RowsOptions, report: string): Promise<number> {
+/**
+ * Runs the rows of the plan file and updates the report. The working folder is `root`, the root of
+ * the client build. The world lives there too: `lw qa world reset` keeps one seed stamp per root,
+ * so a world in the playground root would unseed the world of another run.
+ */
+async function runPass(stack: QaStack, opts: RowsOptions, root: string, report: string): Promise<number> {
   const print = { out: opts.out, err: opts.out };
-  const reset = await stack.run(['world', 'reset'], print);
+  const reset = await stack.run(['world', 'reset'], { ...print, cwd: root });
   if (reset.code !== 0) return reset.code;
-  const servers = await serveQaStack(stack);
+  const servers = await serveQaStack(stack, root);
   try {
     // Each need of a row stays inside this stack: a seeded database, fake tokens and loopback servers.
     const pass = await stack.run(['session', 'run', opts.plan, '--allow-all'], { ...print, targets: { playwright: qaPlaywright() } });
@@ -131,7 +135,7 @@ export async function runRows(opts: RowsOptions): Promise<number> {
     try {
       // The client provider finds the bundles from the working folder, as a deployed app does.
       process.chdir(build.root);
-      return await runPass(stack, opts, report);
+      return await runPass(stack, opts, build.root, report);
     } finally {
       process.chdir(cwd);
       if (opts.build === undefined) await build.remove();
