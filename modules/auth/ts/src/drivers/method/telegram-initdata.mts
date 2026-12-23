@@ -34,6 +34,7 @@ export interface InitDataUser {
   lastName: string;
   username: string;
   languageCode: string;
+  isPremium: boolean;
 }
 
 /** A checked `initData`. */
@@ -96,7 +97,7 @@ function parseUser(raw: string | null): InitDataUser {
   const id = u?.id;
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) throw invalidCredentials(new Error('initData user has no id'));
   const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-  return { id, firstName: str(u.first_name), lastName: str(u.last_name), username: str(u.username), languageCode: str(u.language_code) };
+  return { id, firstName: str(u.first_name), lastName: str(u.last_name), username: str(u.username), languageCode: str(u.language_code), isPremium: u.is_premium === true };
 }
 
 /** The `initData` check of `@launchwrighthq/telegram/miniapp`: only the member that auth calls. */
@@ -129,7 +130,7 @@ export function verifyWithTelegram(
   }
   const u = data.user;
   return {
-    user: { id: u.id, firstName: u.firstName, lastName: u.lastName, username: u.username, languageCode: u.languageCode },
+    user: { id: u.id, firstName: u.firstName, lastName: u.lastName, username: u.username, languageCode: u.languageCode, isPremium: u.isPremium === true },
     authDate: data.authDate,
     startParam: data.startParam,
   };
@@ -158,9 +159,11 @@ export interface InitDataCheckInput {
 /**
  * Sign-in from a Telegram Mini App: the app posts `initData`, and the route sets the
  * session cookie. The identity is `telegram` / the Telegram user id, the same subject as
- * `telegram-oidc`, so both methods find one user.
+ * `telegram-oidc`, so both methods find one user. The facts are `botId`, `isPremium`, and
+ * `startParam` and `username` when the launch has them.
  */
 export class TelegramInitDataMethod extends BaseDriver implements AuthMethod {
+  readonly provider = 'telegram';
   readonly config: TelegramInitDataConfig;
 
   constructor(
@@ -214,6 +217,12 @@ export class TelegramInitDataMethod extends BaseDriver implements AuthMethod {
       subject: String(data.user.id),
       ...(name !== '' ? { displayName: name } : {}),
       ...(data.user.languageCode !== '' ? { locale: data.user.languageCode } : {}),
+      facts: {
+        botId: bot ?? this.brandBotId,
+        isPremium: data.user.isPremium,
+        ...(data.startParam !== '' ? { startParam: data.startParam } : {}),
+        ...(data.user.username !== '' ? { username: data.user.username } : {}),
+      },
     };
   }
 }

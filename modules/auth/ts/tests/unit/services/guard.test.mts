@@ -2,7 +2,7 @@ import { currentTenant, DB, type Db, TENANT_SCOPE } from '@launchwrighthq/db';
 import { buildHonoApp, type HttpGuard, HTTP_GUARDS, type RouteEntry, routes } from '@launchwrighthq/http';
 import { definePermissions, PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AUTH_SECOND_FACTORS, permissionGuard, SESSIONS, sessionGuard, USERS } from '../../../src/index.mts';
+import { AUTH_SECOND_FACTORS, permissionGuard, sessionActorOf, SESSIONS, sessionGuard, USERS } from '../../../src/index.mts';
 import { FakeSecondFactor } from '../../../src/testing/index.mts';
 import { Jar, TENANT, type TestApp, testApp } from '../../support/app.mts';
 
@@ -49,6 +49,20 @@ describe('guards', () => {
       const denied = await hono.request('https://app.example.com/notes', { headers: jar.headers() });
       expect(denied.status).toBe(403);
       expect((await hono.request('https://app.example.com/notes')).status).toBe(401);
+    });
+
+    it('puts the surface of the session on the actor', async () => {
+      t = await testApp();
+      const table = routes((r) => r.group({ auth: 'session' }, (g) => g.get('/surface', ({ ctx }) => ({ surface: sessionActorOf(ctx)?.surface }))));
+      const hono = buildHonoApp(t.app, [table]);
+      const user = await t.app.get(USERS).create(TENANT, { email: 's@example.com' });
+      const asked = async (surface?: 'miniapp') => {
+        const { token } = await t.app.get(SESSIONS).create({ tenantId: TENANT, userId: user.id, method: 'test', place: {}, ...(surface === undefined ? {} : { surface }) });
+        const jar = new Jar();
+        jar.cookies.set('__Host-lw_session', token);
+        return (await hono.request('https://app.example.com/surface', { headers: jar.headers() })).json();
+      };
+      expect([await asked('miniapp'), await asked()]).toEqual([{ surface: 'miniapp' }, { surface: 'browser' }]);
     });
 
     it('makes the tenant of the session the tenant of the request, apart from parallel requests of another tenant', async () => {

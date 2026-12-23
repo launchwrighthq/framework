@@ -7,8 +7,10 @@ import type { VerifiedIdentity } from '../drivers/method/contract.mts';
 import { identityLinked } from '../events.mts';
 import type { AuthActivity } from './activity.mts';
 import { authError } from './errors.mts';
+import type { Continuation } from './continuation.mts';
 import type { MergeOrigin } from './fold-hooks.mts';
 import type { AccountMerger, MergeRow } from './merger.mts';
+import { holdsOne, type ProviderRule } from './provider-rule.mts';
 import type { UserRepository } from './users.mts';
 
 /**
@@ -30,14 +32,14 @@ export type LinkOutcome = { action: 'linked' | 'nothing' | 'merged' | 'switched'
 export class AccountLinker {
   constructor(
     protected readonly db: Db,
-    protected readonly deps: { users: UserRepository; merger: AccountMerger; activity: AuthActivity; onePerProvider: boolean; clock?: Clock },
+    protected readonly deps: ProviderRule & { users: UserRepository; merger: AccountMerger; activity: AuthActivity; clock?: Clock },
   ) {}
 
   /** The plan of linking `identity` to `userId`. It reads only. */
   async plan(tenantId: string, userId: string, identity: Pick<VerifiedIdentity, 'provider' | 'subject'>): Promise<LinkPlan> {
     const held = await this.deps.users.identityOf(tenantId, identity.provider, identity.subject);
     if (held === undefined) {
-      if (!this.deps.onePerProvider) return { action: 'attach' };
+      if (!holdsOne(this.deps, identity.provider)) return { action: 'attach' };
       const mine = await this.deps.users.identitiesOf(tenantId, userId);
       return mine.some((i) => i.provider === identity.provider) ? { action: 'refuse', reason: 'provider_conflict' } : { action: 'attach' };
     }
@@ -70,11 +72,19 @@ export class AccountLinker {
     return this.run(tenantId, userId, plan, origin, actor, sessionId);
   }
 
-  /** Runs a users plan of `planUsers`: nothing, or the merge. The merge keeps the caller's `sessionId`. */
-  async run(tenantId: string, userId: string, plan: LinkPlan, origin: MergeOrigin, actor: string, sessionId?: string): Promise<LinkOutcome> {
+  /** Runs a users plan of `planUsers`: nothing, or the merge. The merge keeps the caller's `sessionId`, and its fold hooks get the `continuation`. */
+  async run(tenantId: string, userId: string, plan: LinkPlan, origin: MergeOrigin, actor: string, sessionId?: string, continuation?: Continuation): Promise<LinkOutcome> {
     if (plan.action === 'nothing' || plan.action === 'attach') return { action: 'nothing', userId };
     if (plan.action === 'refuse') throw linkRefused(plan.reason);
-    const merge = await this.deps.merger.merge({ tenantId, from: plan.from, into: plan.into, origin, actor, ...(sessionId === undefined ? {} : { sessionId }) });
+    const merge = await this.deps.merger.merge({
+      tenantId,
+      from: plan.from,
+      into: plan.into,
+      origin,
+      actor,
+      ...(sessionId === undefined ? {} : { sessionId }),
+      ...(continuation === undefined ? {} : { continuation }),
+    });
     return { action: plan.into === userId ? 'merged' : 'switched', userId: plan.into, merge };
   }
 }

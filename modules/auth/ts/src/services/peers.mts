@@ -87,6 +87,7 @@ export interface PeerInitDataUser {
   lastName: string;
   username: string;
   languageCode: string;
+  isPremium?: boolean;
 }
 
 /** `MiniAppBotResolver` of `telegram/miniapp`: the bots of the active leases of managed bots. */

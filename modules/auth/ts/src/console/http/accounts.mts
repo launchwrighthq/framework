@@ -245,7 +245,7 @@ export const unlinkIdentity = endpoint({
     const users = ctx.get(USERS);
     const identity = await users.identity(tenantId, input.id);
     if (identity === undefined) throw authError(404, 'auth.identity.unknown', 'The identity does not exist');
-    await users.unlink(tenantId, identity.userId, identity.provider);
+    await users.unlink(tenantId, identity.userId, identity.provider, { id: identity.id });
     await recordUnlink(ctx, tenantId, identity.userId, identity.provider);
     await audit(ctx, { action: 'auth.identity.unlink', entity: 'identity', entityId: identity.id, after: null, meta: { userId: identity.userId, provider: identity.provider }, reason: input.reason });
     return { userId: identity.userId, provider: identity.provider };

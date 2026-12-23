@@ -11,7 +11,9 @@ import { accountMerged } from '../events.mts';
 import { devices, identities, linkTokens, type MergePlan, merges, recoveryCodes, sessions, totp, trustedBrowsers, users, visitors } from '../schema/index.mts';
 import type { AuthActivity } from './activity.mts';
 import { authError } from './errors.mts';
-import type { FoldHookRegistry, MergeOrigin } from './fold-hooks.mts';
+import type { Continuation } from './continuation.mts';
+import type { FoldContext, FoldHookRegistry, MergeOrigin } from './fold-hooks.mts';
+import { holdsOne, type ProviderRule } from './provider-rule.mts';
 import type { SessionService } from './sessions.mts';
 
 export type MergeRow = typeof merges.$inferSelect;
@@ -35,12 +37,14 @@ export interface MergeInput {
   weights?: Record<string, number>;
   /** The session of the caller. It never ends: on a shared device the other session ends. */
   sessionId?: string;
+  /** The continuation of the link, for the fold hooks. */
+  continuation?: Continuation;
 }
 
 export class AccountMerger {
   constructor(
     protected readonly db: Db,
-    protected readonly deps: { hooks: FoldHookRegistry; sessions: SessionService; activity: AuthActivity; onePerProvider: boolean; clock?: Clock },
+    protected readonly deps: ProviderRule & { hooks: FoldHookRegistry; sessions: SessionService; activity: AuthActivity; clock?: Clock },
   ) {}
 
   protected now(): Date {
@@ -49,7 +53,7 @@ export class AccountMerger {
 
   /**
    * Reads only. Refuses when a hook refuses, or when both users hold one provider with two
-   * subjects and `onePerProvider` is on. Else the keeper is the user with the higher sum of `rank`
+   * subjects, `onePerProvider` is on and `many` does not name it. Else the keeper is the user with the higher sum of `rank`
    * weights; a tie keeps `tieKeeper`.
    */
   async decide(tenantId: string, a: string, b: string, tieKeeper: string): Promise<MergeDecision> {
@@ -60,7 +64,7 @@ export class AccountMerger {
         .from(identities)
         .where(and(eq(identities.tenantId, tenantId), inArray(identities.userId, [a, b])));
       const ofA = new Set(rows.filter((r) => r.userId === a).map((r) => r.provider));
-      const shared = rows.find((r) => r.userId === b && ofA.has(r.provider) && r.provider !== 'password');
+      const shared = rows.find((r) => r.userId === b && ofA.has(r.provider) && r.provider !== 'password' && holdsOne(this.deps, r.provider));
       if (shared !== undefined) return { action: 'refuse', reason: 'provider_conflict', module: 'auth' };
     }
     const hooks = this.deps.hooks.list();
@@ -102,6 +106,7 @@ export class AccountMerger {
       hooks: this.deps.hooks.list().map((h) => h.module),
       weights: input.weights ?? {},
       ...(input.sessionId === undefined ? {} : { keepSessionId: input.sessionId }),
+      ...(input.continuation === undefined ? {} : { continuation: input.continuation }),
     };
     const [row] = await this.db
       .insert(merges)
@@ -121,7 +126,15 @@ export class AccountMerger {
 
   protected async run(row: MergeRow): Promise<MergeRow> {
     const done = new Set(row.stepsDone);
-    const base = { tenantId: row.tenantId, from: row.fromUserId, into: row.intoUserId, origin: row.origin as MergeOrigin, mergeId: row.id };
+    const { continuation } = row.plan;
+    const base: Omit<FoldContext, 'tx' | 'now'> = {
+      tenantId: row.tenantId,
+      from: row.fromUserId,
+      into: row.intoUserId,
+      origin: row.origin as MergeOrigin,
+      mergeId: row.id,
+      ...(continuation === undefined ? {} : { continuation }),
+    };
     for (const hook of this.deps.hooks.list()) {
       if (done.has(hook.module)) continue;
       await this.step(row, hook.module, (tx) => hook.fold({ ...base, tx, now: this.now() }));
@@ -157,7 +170,7 @@ export class AccountMerger {
 
   /**
    * The auth rows of `from` move to `into`: identities (the keeper wins per provider when
-   * `onePerProvider` is on), devices (the keeper wins per device key), live sessions with their
+   * `onePerProvider` is on, except a provider of `many`), devices (the keeper wins per device key), live sessions with their
    * tokens, trusted browsers, visitors and live link tokens. The keeper's TOTP stays. `from`
    * becomes a `merged` tombstone with `merged_into_id`, and its email moves to a keeper without one.
    */
@@ -166,7 +179,7 @@ export class AccountMerger {
     const now = this.now();
     if (this.deps.onePerProvider) {
       const kept = await tx.select({ provider: identities.provider }).from(identities).where(eq(identities.userId, into));
-      const providers = kept.map((k) => k.provider);
+      const providers = kept.map((k) => k.provider).filter((p) => holdsOne(this.deps, p));
       if (providers.length > 0) await tx.delete(identities).where(and(eq(identities.userId, from), inArray(identities.provider, providers)));
     }
     await tx.update(identities).set({ userId: into }).where(eq(identities.userId, from));
@@ -218,7 +231,9 @@ export class AccountMerger {
 
     await this.deps.activity.record(tx, { tenantId, kind: 'merged', at: now, userId: into, detail: { mergeId: row.id, origin: row.origin } });
     await this.deps.activity.emit(tx, accountMerged, { fromUserId: from, intoUserId: into, mergeId: row.id }, tenantId);
-    await tx.update(merges).set({ state: 'done', finishedAt: now }).where(eq(merges.id, row.id));
+    const plan: MergePlan = { ...row.plan };
+    delete plan.continuation;
+    await tx.update(merges).set({ state: 'done', finishedAt: now, plan }).where(eq(merges.id, row.id));
   }
 
   /** The device of a live session, or undefined. */

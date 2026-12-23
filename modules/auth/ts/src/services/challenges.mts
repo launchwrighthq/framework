@@ -1,5 +1,5 @@
 // The challenge rows of `magic-link` and `email-otp`, and the password hashes, on the database.
-import { and, desc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { type Db, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { safeEqual } from '@launchwrighthq/kernel';
 import type { ChallengeStore, CodeUse, LinkUse, PasswordStore } from '../drivers/method/contract.mts';
@@ -17,26 +17,53 @@ export class DbChallengeStore implements ChallengeStore, PasswordStore {
     if (opts.tx) return withTx(this, opts.tx).useLink(tenantId, tokenHash, now);
     const where = and(eq(magicLinks.tenantId, tenantId), eq(magicLinks.tokenHash, tokenHash));
     // One statement, so two clicks never both pass.
-    const used = await this.db
-      .update(magicLinks)
-      .set({ usedAt: now })
-      .where(and(where, isNull(magicLinks.usedAt), gt(magicLinks.expiresAt, now)))
-      .returning({ email: magicLinks.email });
-    const first = used[0];
-    if (first !== undefined) return { ok: true, email: first.email };
+    const spend = async (db: Db): Promise<string | undefined> => {
+      const [used] = await db
+        .update(magicLinks)
+        .set({ usedAt: now })
+        .where(and(where, isNull(magicLinks.usedAt), gt(magicLinks.expiresAt, now)))
+        .returning({ email: magicLinks.email });
+      return used?.email;
+    };
+    const [link] = await this.db.select({ challengeId: magicLinks.challengeId }).from(magicLinks).where(where).limit(1);
+    if (link === undefined) return { ok: false, reason: 'unknown' };
+    const email = link.challengeId === null ? await spend(this.db) : await this.spendWithCode(tenantId, link.challengeId, now, spend);
+    if (email !== undefined) return { ok: true, email };
     const [row] = await this.db.select({ usedAt: magicLinks.usedAt }).from(magicLinks).where(where).limit(1);
     if (row === undefined) return { ok: false, reason: 'unknown' };
     return { ok: false, reason: row.usedAt !== null ? 'used' : 'expired' };
   }
 
-  async saveCode(tenantId: string, email: string, codeHash: string, expiresAt: Date, opts: WriteOptions = {}): Promise<void> {
-    if (opts.tx) return withTx(this, opts.tx).saveCode(tenantId, email, codeHash, expiresAt);
+  /**
+   * Runs `spend` for the link of a code, then closes the code. The row of the code is the lock of
+   * the pair: `useCode` takes it first too, so a parallel code and link never both pass or deadlock.
+   */
+  private spendWithCode(tenantId: string, codeId: string, now: Date, spend: (tx: Db) => Promise<string | undefined>): Promise<string | undefined> {
+    const code = and(eq(emailCodes.tenantId, tenantId), eq(emailCodes.id, codeId));
+    return this.db.transaction(async (tx) => {
+      await tx.select({ id: emailCodes.id }).from(emailCodes).where(code).for('update');
+      const email = await spend(tx);
+      if (email !== undefined) await tx.update(emailCodes).set({ usedAt: now }).where(and(code, isNull(emailCodes.usedAt)));
+      return email;
+    });
+  }
+
+  async saveCode(tenantId: string, email: string, codeHash: string, expiresAt: Date, opts: WriteOptions & { linkHash?: string } = {}): Promise<void> {
+    const { tx: outer, linkHash } = opts;
+    if (outer) return withTx(this, outer).saveCode(tenantId, email, codeHash, expiresAt, linkHash === undefined ? {} : { linkHash });
     await this.db.transaction(async (tx) => {
+      // Two starts at once do not see the new row of each other, so the second waits for the first.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`auth.email_code:${tenantId}:${email}`}, 0))`);
       await tx
         .update(emailCodes)
         .set({ usedAt: sql`now()` })
         .where(and(eq(emailCodes.tenantId, tenantId), eq(emailCodes.email, email), isNull(emailCodes.usedAt)));
-      await tx.insert(emailCodes).values({ tenantId, email, codeHash, expiresAt });
+      await tx
+        .update(magicLinks)
+        .set({ usedAt: sql`now()` })
+        .where(and(eq(magicLinks.tenantId, tenantId), eq(magicLinks.email, email), isNotNull(magicLinks.challengeId), isNull(magicLinks.usedAt)));
+      const [code] = await tx.insert(emailCodes).values({ tenantId, email, codeHash, expiresAt }).returning({ id: emailCodes.id });
+      if (linkHash !== undefined && code !== undefined) await tx.insert(magicLinks).values({ tenantId, email, tokenHash: linkHash, challengeId: code.id, expiresAt });
     });
   }
 
@@ -59,12 +86,19 @@ export class DbChallengeStore implements ChallengeStore, PasswordStore {
       .returning({ codeHash: emailCodes.codeHash, attempts: emailCodes.attempts });
     if (counted === undefined) return 'locked';
     if (safeEqual(counted.codeHash, codeHash)) {
-      const done = await this.db
-        .update(emailCodes)
-        .set({ usedAt: now })
-        .where(and(eq(emailCodes.id, latest.id), isNull(emailCodes.usedAt)))
-        .returning({ id: emailCodes.id });
-      return done.length === 1 ? 'ok' : 'none';
+      return this.db.transaction(async (tx) => {
+        const done = await tx
+          .update(emailCodes)
+          .set({ usedAt: now })
+          .where(and(eq(emailCodes.id, latest.id), isNull(emailCodes.usedAt)))
+          .returning({ id: emailCodes.id });
+        if (done.length !== 1) return 'none';
+        await tx
+          .update(magicLinks)
+          .set({ usedAt: now })
+          .where(and(eq(magicLinks.tenantId, tenantId), eq(magicLinks.email, email), eq(magicLinks.challengeId, latest.id), isNull(magicLinks.usedAt)));
+        return 'ok';
+      });
     }
     if (counted.attempts >= maxAttempts) {
       await this.db.update(emailCodes).set({ usedAt: now }).where(eq(emailCodes.id, latest.id));

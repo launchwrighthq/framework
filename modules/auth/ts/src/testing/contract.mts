@@ -3,6 +3,7 @@ import { HttpError } from '@launchwrighthq/http';
 import { type Driver, moduleFixture } from '@launchwrighthq/kernel';
 import { defineContract } from '@launchwrighthq/kernel/testing';
 import { type AuthMethod, METHOD_SPEC_VERSION, type MethodContext } from '../drivers/method/contract.mts';
+import { assertFacts } from '../services/facts.mts';
 
 /** One method under the contract suite: the method, its context and proofs. It is a `Driver`, so `runContract` takes it. */
 export interface MethodHarness extends Driver {
@@ -14,10 +15,12 @@ export interface MethodHarness extends Driver {
   forged(): Promise<unknown>;
   /** The input of `start`, for a method with the `start` capability. */
   startInput?: unknown;
+  /** Two fresh proofs of one message, such as a code and a link, for a method that sends both. */
+  pair?(): Promise<[unknown, unknown]>;
 }
 
 /** Wraps a method and its proofs as a `MethodHarness`. */
-export function methodHarness(method: AuthMethod, ctx: MethodContext, rest: Pick<MethodHarness, 'proof' | 'forged' | 'startInput'>): MethodHarness {
+export function methodHarness(method: AuthMethod, ctx: MethodContext, rest: Pick<MethodHarness, 'proof' | 'forged' | 'startInput' | 'pair'>): MethodHarness {
   return {
     name: method.name,
     specVersion: method.specVersion,
@@ -71,6 +74,24 @@ export const methodContract = defineContract<MethodHarness>('auth.method', METHO
     },
   },
   {
+    name: 'gives identities of the provider that the method declares',
+    async run(h) {
+      if (h.method.provider === undefined) return;
+      const id = await h.method.verify(await h.proof(0), h.ctx);
+      check(id.provider === h.method.provider, `provider ${id.provider} is not the declared ${h.method.provider}`);
+    },
+  },
+  {
+    name: 'gives only flat facts that fit in the sign-in cookie',
+    async run(h) {
+      const { facts } = await h.method.verify(await h.proof(0), h.ctx);
+      if (facts === undefined) return;
+      const nested = Object.entries(facts).filter(([, v]) => !['string', 'number', 'boolean'].includes(typeof v));
+      check(nested.length === 0, `facts ${nested.map(([k]) => k).join(', ')} are not flat`);
+      assertFacts(h.name, facts);
+    },
+  },
+  {
     name: 'refuses a forged proof with 401 and an auth code',
     async run(h) {
       const err = await refusal(h.method.verify(await h.forged(), h.ctx));
@@ -95,6 +116,35 @@ export const methodContract = defineContract<MethodHarness>('auth.method', METHO
       await h.method.verify(proof, h.ctx);
       const err = await refusal(h.method.verify(proof, h.ctx));
       check(err.status === 401 || err.status === 410, `status ${err.status}`);
+    },
+  },
+  {
+    name: 'gives one identity whether the tenant knows the person or not',
+    async run(h) {
+      const asked: string[] = [];
+      const as = (known: boolean): MethodContext => ({
+        ...h.ctx,
+        async knownIdentity(provider) {
+          asked.push(provider);
+          return known;
+        },
+      });
+      const a = await h.method.verify(await h.proof(0), as(false));
+      const b = await h.method.verify(await h.proof(0), as(true));
+      check(a.provider === b.provider && a.subject === b.subject, `${a.provider}/${a.subject} differs from ${b.provider}/${b.subject}`);
+      check(asked.every((p) => p === a.provider), `asked for the provider ${asked.join(', ')}`);
+    },
+  },
+  {
+    name: 'ends both proofs of one message when one is used',
+    async run(h) {
+      if (h.pair === undefined) return;
+      for (const [used, ended] of [[0, 1], [1, 0]] as const) {
+        const pair = await h.pair();
+        await h.method.verify(pair[used], h.ctx);
+        const err = await refusal(h.method.verify(pair[ended], h.ctx));
+        check(err.status === 401 || err.status === 410, `status ${err.status}`);
+      }
     },
   },
   {

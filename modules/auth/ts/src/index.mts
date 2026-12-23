@@ -1,5 +1,5 @@
 // The public API of @launchwrighthq/auth.
-export { type AuthConfig, authConfig } from './config.mts';
+export { type AuthConfig, authConfig, type HandoffTarget, type HandoffUrlResolver } from './config.mts';
 export {
   type AuthMethod,
   type ChallengeStore,
@@ -8,11 +8,14 @@ export {
   type LinkUse,
   type MethodCapability,
   type MethodContext,
+  type MethodFacts,
   METHOD_SPEC_VERSION,
   type PasswordStore,
   type StartResult,
   type VerifiedIdentity,
 } from './drivers/method/contract.mts';
+export { AppleMethod, appleConfig } from './drivers/method/apple.mts';
+export { DeviceMethod, deviceConfig } from './drivers/method/device.mts';
 export { EmailOtpMethod, emailOtpConfig } from './drivers/method/email-otp.mts';
 export { FakeMethod, fakeMethodConfig } from './drivers/method/fake.mts';
 export { GoogleMethod, googleConfig } from './drivers/method/google.mts';
@@ -32,7 +35,7 @@ export {
   verifyWithTelegram,
 } from './drivers/method/telegram-initdata.mts';
 export { TelegramOidcMethod, telegramOidcConfig } from './drivers/method/telegram-oidc.mts';
-export { endImpersonation, impersonationCookies, ORIGIN_COOKIE, OIDC_COOKIE, SECOND_FACTOR_COOKIE, signInRequest, TRUSTED_COOKIE } from './http/handlers.mts';
+export { endImpersonation, FACTS_COOKIE, impersonationCookies, ORIGIN_COOKIE, OIDC_COOKIE, SECOND_FACTOR_COOKIE, signInRequest, TRUSTED_COOKIE } from './http/handlers.mts';
 export { authIdentityPermissions, authPermissions } from './permissions.mts';
 export { AUTH_MAIL_TEMPLATES, authProvider } from './provider.mts';
 export { type AuthRouteOptions, authRoutes, authRouteTable, consoleKindRoutes, consoleKindRouteTable } from './routes.mts';
@@ -82,6 +85,7 @@ export { type ConsoleLimit, type ConsoleLinkFilter, type ConsoleLinkRow, Console
 export { type AccessFilter, ConsoleSessionService, type Entered, type EnterRequest } from './services/console-sessions.mts';
 export { type AudienceSettings, DEFAULT_AUDIENCE, routeAudience, sessionAudience } from './services/audiences.mts';
 export { attachSession, permissionGuard, requestTenant, sessionActorOf, sessionGuard, sessionGuardFor } from './services/guard.mts';
+export type { Continuation } from './services/continuation.mts';
 export { AuthMethodManager } from './services/methods.mts';
 export { OidcMethod, oidcBaseConfig, pkceChallenge } from './services/oidc.mts';
 export {
@@ -131,11 +135,11 @@ export { LINK_TOKEN_KINDS, type LinkTokenKind, type LinkTokenRow, LinkTokenServi
 export { AccountLinker, type LinkOutcome, type LinkPlan, linkRefused } from './services/linker.mts';
 export { AccountMerger, CORE_STEP, type MergeDecision, type MergeInput, type MergeRow } from './services/merger.mts';
 export { type PurgeReport, purgeAuth } from './services/purge.mts';
-export { type EraseReport, type UserDataDeps, UserDataService, type UserExport } from './services/user-data.mts';
+export { type EraseOptions, type EraseReport, type UserDataDeps, UserDataService, type UserExport } from './services/user-data.mts';
 export { auditUserDataHook, authUserDataHook, ERASED, erasedActor } from './services/user-data-hooks.mts';
 export { bearerToken, clientFacts, DEVICE_HEADER, edgeTrusted, REMEMBER_HEADER, requestPlace, SURFACE_HEADER, TIMEZONE_HEADER, TRANSPORT_HEADER } from './services/request.mts';
 export { requireStepUp, SecondFactorManager, STEP_UP_HEADER, STEP_UP_REQUIRED_HEADER, type StepUpExtra, type StepUpOptions } from './services/second-factor.mts';
-export { type VisitorRow, VisitorService, type VisitorSettings } from './services/visitors.mts';
+export { type PendingJoin, type VisitorRow, VisitorService, type VisitorSettings } from './services/visitors.mts';
 export {
   SECOND_FACTOR_SPEC_VERSION,
   type SecondFactorCapability,

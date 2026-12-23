@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AUTH_METHODS, AUTH_SECOND_FACTORS, SESSIONS, USERS } from '../../../src/index.mts';
 import { type FakeMethod, FakeSecondFactor } from '../../../src/testing/index.mts';
+import { createAuthClient } from '../../../src/ui/index.mts';
 import { Jar, lastLinkToken, TENANT, type TestApp, testApp } from '../../support/app.mts';
 
 let t: TestApp;
@@ -74,6 +75,19 @@ describe('links', () => {
     const { jar, userId } = await signIn('ada@example.com');
     const res = await jar.post(t, '/auth/link/confirm', { method: 'fake', input: { token: fake().issue({ subject: 'gh-1' }) } });
     expect(await res.json()).toEqual({ action: 'linked', userId });
+  });
+
+  it('attaches a new identity through confirmLink of the client, with a method proof or a token', async () => {
+    const { jar, userId } = await signIn('ada@example.com');
+    const clientOf = (own: Jar) => createAuthClient({ fetch: (url, init) => t.request(url, { ...init, headers: own.headers(init.headers as Record<string, string>) }).then((r) => own.take(r)) });
+    const web = clientOf(jar);
+    expect(await web.confirmLink({ method: 'fake', input: { token: fake().issue({ subject: 'gh-1' }) } })).toEqual({ action: 'linked', userId });
+    await expect(web.confirmLink({ method: 'fake', input: { token: 'wrong' } })).rejects.toMatchObject({ status: 401 });
+    const other = await signIn('bob@example.com');
+    const { url } = await clientOf(other.jar).startLink('telegram');
+    const token = (new URL(url ?? '').searchParams.get('startapp') ?? '').replace(/^link_/, '');
+    const mini = await miniAppUser('tg-42');
+    expect(await clientOf(mini.jar).confirmLink(token)).toEqual({ action: 'switched', userId: other.userId });
   });
 
   it('refuses a second identity of a held provider and spends nothing', async () => {

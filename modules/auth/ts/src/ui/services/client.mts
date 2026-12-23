@@ -44,11 +44,19 @@ export interface AuthOptions {
   default: string;
   /** Every method that is on. */
   methods: string[];
+  /** The methods that take an ID token and have no redirect to start. */
+  idTokenOnly?: string[];
   redirects: { afterSignIn: string; secondFactor: string };
 }
 
+/** What the method learned beside the identity, such as `startParam` of a Mini App launch. */
+export type SignInFacts = Record<string, string | number | boolean>;
+
+/** Data that the start of a handoff or a link gives and its end answers. At most 1024 bytes as JSON. Check it before use: another person can have started the join. */
+export type JoinContinuation = Record<string, unknown>;
+
 /** The end of a first factor: a session, or the TOTP step. `next` is the page to go to, when the route gives one. */
-export type SignInResult = { kind: 'session'; userId: string; next?: string } | { kind: 'second-factor'; next?: string };
+export type SignInResult = { kind: 'session'; userId: string; next?: string; facts?: SignInFacts } | { kind: 'second-factor'; next?: string };
 
 /** Where a session or a device was. No field is required. */
 export interface PlaceView {
@@ -131,10 +139,17 @@ export interface LinkPeek {
   target: { displayName: string; email: string | null } | null;
 }
 
+/** A method proof that links its identity to the session user. `input` is what the sign-in of the method takes. */
+export interface LinkProof {
+  method: string;
+  input: unknown;
+}
+
 /** What a confirm did. `switched`: this session now belongs to the other account. */
 export interface LinkResult {
   action: 'linked' | 'nothing' | 'merged' | 'switched' | 'handed-off' | string;
   userId: string;
+  continuation?: JoinContinuation;
 }
 
 /** One signed-in account of this browser. */
@@ -166,7 +181,7 @@ export interface ActivityView {
 export type HandoffTarget = 'web' | 'telegram' | 'pwa' | 'app';
 
 /** One poll of `GET /auth/handoff/wait`: still waiting, or the session of the confirmed user is set. */
-export type HandoffWait = { waiting: true } | { waiting: false; userId: string };
+export type HandoffWait = { waiting: true } | { waiting: false; userId: string; continuation?: JoinContinuation };
 
 /** The first touch of a visitor for `POST /auth/visitor`. Only the first touch counts. */
 export interface VisitorTouch {
@@ -189,6 +204,8 @@ export interface CurrentSession {
   banner: boolean;
   impersonatorId: string | null;
   expiresAt: string;
+  /** The facts of a redirect sign-in, for 5 minutes after it. */
+  facts?: SignInFacts;
 }
 
 /** A new TOTP secret. Show the URI as a QR code and the secret as text. */
@@ -234,9 +251,10 @@ export interface AuthClient {
   unlink(provider: string, secondFactor?: string): Promise<void>;
   startLink(method: string, input?: unknown): Promise<LinkStart>;
   peekLink(token: string): Promise<LinkPeek>;
-  confirmLink(token: string): Promise<LinkResult>;
-  startHandoff(target: HandoffTarget): Promise<{ url: string }>;
-  claimHandoff(token: string): Promise<{ userId: string }>;
+  /** Ends a link with a link token, or with the proof of a method, such as `{ email, code }` of `email-otp` after `startLink`. */
+  confirmLink(proof: string | LinkProof): Promise<LinkResult>;
+  startHandoff(target: HandoffTarget, continuation?: JoinContinuation): Promise<{ url: string }>;
+  claimHandoff(token: string): Promise<{ userId: string; continuation?: JoinContinuation }>;
   /** One poll of a visitor browser after a confirm in another app. */
   waitHandoff(): Promise<HandoffWait>;
   touchVisitor(touch?: VisitorTouch): Promise<{ visitorId: string; attached: boolean }>;
@@ -253,8 +271,8 @@ export interface AuthClient {
   /** `secondFactor` is the code of a step-up. */
   changePassword(password: string, secondFactor?: string): Promise<void>;
   disableTotp(secondFactor?: string): Promise<void>;
-  /** The popup flow of a method such as `telegram-oidc`: the ID token of the provider. */
-  signInWithIdToken(method: string, idToken: string): Promise<SignInResult>;
+  /** The popup flow of a method such as `telegram-oidc`: the ID token of the provider. `nonce` is the raw nonce of `apple`. */
+  signInWithIdToken(method: string, idToken: string, nonce?: string): Promise<SignInResult>;
   /** The user's own events with the user's time zone. */
   activity(): Promise<ActivityView>;
   requestPasswordReset(email: string): Promise<void>;
@@ -304,7 +322,8 @@ async function failure(res: Response, url: string): Promise<AuthUiError> {
 function outcome(body: Record<string, unknown>): SignInResult {
   const next = typeof body.next === 'string' ? { next: body.next } : {};
   if (body.secondFactor === 'totp') return { kind: 'second-factor', ...next };
-  return { kind: 'session', userId: String(body.userId), ...next };
+  const facts = typeof body.facts === 'object' && body.facts !== null ? { facts: body.facts as SignInFacts } : {};
+  return { kind: 'session', userId: String(body.userId), ...next, ...facts };
 }
 
 /**
@@ -365,12 +384,13 @@ export function createAuthClient(opts: AuthClientOptions = {}): AuthClient {
     unlink: async (provider, secondFactor) => void (await call('POST', `/identities/${encodeURIComponent(provider)}/unlink`, {}, stepUp(secondFactor))),
     startLink: (method, input) => json<LinkStart>('POST', `/link/${encodeURIComponent(method)}/start`, input ?? {}),
     peekLink: (token) => json<LinkPeek>('GET', `/link/peek?token=${encodeURIComponent(token)}`),
-    confirmLink: (token) => json<LinkResult>('POST', '/link/confirm', { token }),
-    startHandoff: (target) => json<{ url: string }>('POST', '/handoff', { target }),
-    claimHandoff: (token) => json<{ userId: string }>('POST', '/handoff/claim', { token }),
+    confirmLink: (proof) => json<LinkResult>('POST', '/link/confirm', typeof proof === 'string' ? { token: proof } : { method: proof.method, input: proof.input }),
+    startHandoff: (target, continuation) => json<{ url: string }>('POST', '/handoff', { target, ...(continuation !== undefined ? { continuation } : {}) }),
+    claimHandoff: (token) => json<{ userId: string; continuation?: JoinContinuation }>('POST', '/handoff/claim', { token }),
     waitHandoff: async () => {
-      const body = await json<{ waiting?: boolean; userId?: string }>('GET', '/handoff/wait');
-      return body.waiting === true ? { waiting: true } : { waiting: false, userId: String(body.userId) };
+      const body = await json<{ waiting?: boolean; userId?: string; continuation?: JoinContinuation }>('GET', '/handoff/wait');
+      if (body.waiting === true) return { waiting: true };
+      return { waiting: false, userId: String(body.userId), ...(body.continuation !== undefined ? { continuation: body.continuation } : {}) };
     },
     touchVisitor: (touch) => json<{ visitorId: string; attached: boolean }>('POST', '/visitor', touch ?? {}),
     claimVisitor: async (claim) => void (await call('POST', '/visitor/claim', { claim })),
@@ -381,7 +401,7 @@ export function createAuthClient(opts: AuthClientOptions = {}): AuthClient {
     signOut: async () => void (await call('POST', '/sign-out')),
     changePassword: async (password, secondFactor) => void (await call('POST', '/password/change', { password }, stepUp(secondFactor))),
     disableTotp: async (secondFactor) => void (await call('POST', '/totp/disable', {}, stepUp(secondFactor))),
-    signInWithIdToken: async (method, idToken) => outcome(await json('POST', `/oidc/${encodeURIComponent(method)}/id-token`, { idToken })),
+    signInWithIdToken: async (method, idToken, nonce) => outcome(await json('POST', `/oidc/${encodeURIComponent(method)}/id-token`, { idToken, ...(nonce !== undefined ? { nonce } : {}) })),
     activity: () => json<ActivityView>('GET', '/activity'),
     requestPasswordReset: async (email) => void (await call('POST', '/password/reset', { email })),
     confirmPasswordReset: async (token, password) => void (await call('POST', '/password/reset/confirm', { token, password })),

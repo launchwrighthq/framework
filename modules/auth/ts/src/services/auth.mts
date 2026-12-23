@@ -9,7 +9,7 @@ import type { RatePolicies } from '@launchwrighthq/http';
 import type { Actor, Clock } from '@launchwrighthq/kernel';
 import type { RbacService } from '@launchwrighthq/rbac';
 import type { AuthConfig } from '../config.mts';
-import type { MethodContext, StartResult } from '../drivers/method/contract.mts';
+import type { MethodContext, MethodFacts, StartResult } from '../drivers/method/contract.mts';
 import type { Place } from '../schema/index.mts';
 import type { AuthActivity } from './activity.mts';
 import { AuthAccount } from './auth-account.mts';
@@ -38,6 +38,8 @@ export interface SignInRequest {
   origin: string;
   /** The URL that consumes a magic link, with `{token}`. */
   linkUrl: string;
+  /** True: a message holds a code and no link, because this browser must end the step. */
+  codeOnly?: boolean;
   /** The `oidc.callback` URL of the method. */
   callbackUrl: string;
   place: Place;
@@ -67,6 +69,8 @@ export interface SignedIn {
   how: Resolution;
   /** The device of the session, when the client sent a device key. */
   device?: DeviceRow;
+  /** What the method learned beside the identity, such as the start parameter of a Mini App launch. No table stores it. */
+  facts?: MethodFacts;
 }
 
 /** A sign-in that needs the second factor. `challenge` goes into a short cookie. */

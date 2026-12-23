@@ -13,6 +13,10 @@ import { authError, invalidCredentials, parseInput, unsupported } from './errors
 /** The config keys of every OIDC method. */
 export const oidcBaseConfig = z.strictObject({
   clientId: z.string().min(1),
+  /** More client ids whose posted ID token passes, such as the one of a native app. The code flow takes `clientId` only. */
+  audiences: z.array(z.string().min(1)).optional(),
+  /** False: no redirect flow, only a posted ID token. Default true. */
+  redirect: z.boolean().optional(),
   clientSecret: z.string().min(1).optional(),
   /** The `iss` values that pass. */
   issuers: z.array(z.string().url()).min(1),
@@ -46,7 +50,7 @@ const callbackInput = z.object({
   state: z.string().min(1).max(256),
   carry: z.object({ state: z.string(), nonce: z.string(), verifier: z.string(), redirectUri: z.string() }),
 });
-const idTokenInput = z.object({ idToken: z.string().min(1).max(16_384) });
+const idTokenInput = z.object({ idToken: z.string().min(1).max(16_384), nonce: z.string().min(1).max(256).optional() });
 
 /** The S256 PKCE challenge of a verifier. */
 export function pkceChallenge(verifier: string): string {
@@ -70,7 +74,7 @@ export abstract class OidcMethod extends BaseDriver implements AuthMethod {
     deps: OidcDeps,
   ) {
     const caps: MethodCapability[] = ['id-token'];
-    if (config.authorizeUrl !== undefined && config.tokenUrl !== undefined) caps.push('start', 'redirect', 'single-use');
+    if (config.redirect !== false && config.authorizeUrl !== undefined && config.tokenUrl !== undefined) caps.push('start', 'redirect', 'single-use');
     super(name, METHOD_SPEC_VERSION, caps);
     this.fetchFn = deps.fetch ?? globalThis.fetch;
     this.log = deps.logger;
@@ -78,6 +82,11 @@ export abstract class OidcMethod extends BaseDriver implements AuthMethod {
 
   /** The identity of checked claims. Throws 401 when a needed claim is missing. */
   protected abstract identityOf(claims: JWTPayload): VerifiedIdentity;
+
+  /** The check of the nonce that came with a posted ID token. A token with a nonce passes without one in the input. */
+  protected checkPosted(claims: JWTPayload, nonce: string | undefined): void {
+    if (nonce !== undefined) matchNonce(claims, nonce);
+  }
 
   async start(_input: unknown, ctx: MethodContext): Promise<StartResult> {
     const { authorizeUrl } = this.config;
@@ -112,10 +121,13 @@ export abstract class OidcMethod extends BaseDriver implements AuthMethod {
 
   private async resolve(input: unknown, ctx: MethodContext): Promise<VerifiedIdentity> {
     if (typeof input === 'object' && input !== null && 'idToken' in input) {
-      const { idToken } = parseInput(idTokenInput, input);
-      const claims = await this.check(idToken, ctx, undefined);
-      // A popup token has no nonce of ours, so it may be used once only.
-      if (!(await ctx.once(`oidc:${this.name}:${sha256Hex(idToken)}`, this.config.maxTokenAgeSeconds * 1000))) {
+      const { idToken, nonce } = parseInput(idTokenInput, input);
+      const claims = await this.check(idToken, ctx, [this.config.clientId, ...(this.config.audiences ?? [])]);
+      this.checkPosted(claims, nonce);
+      // A posted token has no nonce that the server made, so it may be used once only. The key leaves
+      // out the signature: jose accepts many texts of one signature, and one text of the signed part.
+      const signed = idToken.slice(0, idToken.lastIndexOf('.'));
+      if (!(await ctx.once(`oidc:${this.name}:${sha256Hex(signed)}`, this.config.maxTokenAgeSeconds * 1000))) {
         throw invalidCredentials(new Error('ID token was used already'));
       }
       return this.identityOf(claims);
@@ -124,7 +136,9 @@ export abstract class OidcMethod extends BaseDriver implements AuthMethod {
     const { code, state, carry } = parseInput(callbackInput, input);
     if (!safeEqual(state, carry.state)) throw invalidCredentials(new Error('state does not match'));
     const idToken = await this.exchange(code, carry.verifier, carry.redirectUri);
-    return this.identityOf(await this.check(idToken, ctx, carry.nonce));
+    const claims = await this.check(idToken, ctx, [this.config.clientId]);
+    matchNonce(claims, carry.nonce);
+    return this.identityOf(claims);
   }
 
   private async exchange(code: string, verifier: string, redirectUri: string): Promise<string> {
@@ -148,22 +162,21 @@ export abstract class OidcMethod extends BaseDriver implements AuthMethod {
     return json.id_token;
   }
 
-  private async check(idToken: string, ctx: MethodContext, nonce: string | undefined): Promise<JWTPayload> {
+  private async check(idToken: string, ctx: MethodContext, audience: string[]): Promise<JWTPayload> {
     const now = ctx.now();
     const verifyWith = async (refresh: boolean): Promise<JWTPayload> => {
       const keys = await this.jwks(now.getTime(), refresh);
       const { payload } = await jwtVerify(idToken, keys, {
         issuer: this.config.issuers,
-        audience: this.config.clientId,
+        audience,
         algorithms: this.config.algorithms,
         maxTokenAge: this.config.maxTokenAgeSeconds,
         currentDate: now,
       });
       return payload;
     };
-    let claims: JWTPayload;
     try {
-      claims = await verifyWith(false).catch(async (err: unknown) => {
+      return await verifyWith(false).catch(async (err: unknown) => {
         // A new key at the provider: fetch the JWKS again, at most once per cooldown.
         if (err instanceof joseErrors.JWKSNoMatchingKey && now.getTime() - this.lastFetch >= this.config.jwksCooldownMs) return verifyWith(true);
         throw err;
@@ -172,10 +185,6 @@ export abstract class OidcMethod extends BaseDriver implements AuthMethod {
       if (err instanceof LaunchwrightError) throw err;
       throw invalidCredentials(err);
     }
-    if (nonce !== undefined && (typeof claims.nonce !== 'string' || !safeEqual(claims.nonce, nonce))) {
-      throw invalidCredentials(new Error('nonce does not match'));
-    }
-    return claims;
   }
 
   private async jwks(now: number, refresh: boolean): Promise<ReturnType<typeof createLocalJWKSet>> {
@@ -209,6 +218,11 @@ export abstract class OidcMethod extends BaseDriver implements AuthMethod {
       throw cause;
     }
   }
+}
+
+/** Throws 401 when the token does not hold `nonce`. */
+function matchNonce(claims: JWTPayload, nonce: string): void {
+  if (typeof claims.nonce !== 'string' || !safeEqual(claims.nonce, nonce)) throw invalidCredentials(new Error('nonce does not match'));
 }
 
 /** The status of a provider answer that `call` refused, or undefined for any other error. */

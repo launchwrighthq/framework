@@ -14,6 +14,12 @@ export const METHOD_SPEC_VERSION = '1';
  */
 export type MethodCapability = 'start' | 'redirect' | 'single-use' | 'id-token';
 
+/**
+ * What a method learned beside the identity, such as the start parameter of a launch. Flat values,
+ * and at most 2048 bytes as JSON. The person who signs in can read them, so they hold no secret.
+ */
+export type MethodFacts = Readonly<Record<string, string | number | boolean>>;
+
 /** What a method proves. `provider` and `subject` together find the identity row. */
 export interface VerifiedIdentity {
   /** `email`, `password`, `telegram`, `google`, or the name of a project method. */
@@ -33,12 +39,15 @@ export interface VerifiedIdentity {
    * only after the check passed.
    */
   secondFactor?: 'checked';
+  /** Facts for the answer of the sign-in (`SignedIn.facts`). No table stores them. */
+  facts?: MethodFacts;
 }
 
 /** A message that a method asks the service to send. The service renders and sends it through `mail`. */
 export type Delivery =
   | { kind: 'magic-link'; to: string; url: string; expiresAt: Date; locale: string }
-  | { kind: 'email-otp'; to: string; code: string; expiresAt: Date; locale: string };
+  /** `url`: a link that signs in too, in the same message. */
+  | { kind: 'email-otp'; to: string; code: string; url?: string; expiresAt: Date; locale: string };
 
 export type LinkUse = { ok: true; email: string } | { ok: false; reason: 'unknown' | 'used' | 'expired' };
 export type CodeUse = 'ok' | 'wrong' | 'locked' | 'expired' | 'none';
@@ -48,8 +57,12 @@ export interface ChallengeStore {
   saveLink(tenantId: string, email: string, tokenHash: string, expiresAt: Date): Promise<void>;
   /** Marks the link used in one statement, so two calls never both succeed. */
   useLink(tenantId: string, tokenHash: string, now: Date): Promise<LinkUse>;
-  /** Saves a new code and closes the older open codes of the email. */
-  saveCode(tenantId: string, email: string, codeHash: string, expiresAt: Date): Promise<void>;
+  /**
+   * Saves a new code and closes the older open codes of the email, with their links. `linkHash`
+   * saves a link of the same message: `useCode` and `useLink` then spend both, and one of two
+   * parallel calls passes. Wrong codes close the code only.
+   */
+  saveCode(tenantId: string, email: string, codeHash: string, expiresAt: Date, opts?: { linkHash?: string }): Promise<void>;
   /** Counts one attempt before the compare, so parallel guesses cannot pass `maxAttempts`. */
   useCode(tenantId: string, email: string, codeHash: string, now: Date, maxAttempts: number): Promise<CodeUse>;
 }
@@ -72,6 +85,8 @@ export interface MethodContext {
   origin: string;
   /** The URL of the route that consumes a magic link, with `{token}` where the token goes. */
   linkUrl: string;
+  /** True: this browser must enter the proof itself, as in a link of a signed-in user. A message then holds a code and no link. */
+  codeOnly?: boolean;
   /** The URL of the route that ends an OIDC flow for this method. */
   callbackUrl: string;
   now(): Date;
@@ -83,6 +98,11 @@ export interface MethodContext {
    * throws `HttpError(429, 'auth.rate.limited')` with `Retry-After`.
    */
   limit(bucket: string, rate: string, key: string): Promise<void>;
+  /**
+   * True when the tenant holds the identity row, so a method can limit new accounts and let a known
+   * person pass. It reads only. Absent: count each person as new.
+   */
+  knownIdentity?(provider: string, subject: string): Promise<boolean>;
   /** True the first time `key` is seen within `ttlMs`, false after. A cache outage gives true. */
   once(key: string, ttlMs: number): Promise<boolean>;
   /** HMAC-SHA256 hex under `auth.secret`. */
@@ -101,6 +121,11 @@ export interface StartResult {
 
 /** One sign-in method. Errors are `HttpError` with a 4xx status and an `auth.*` code. */
 export interface AuthMethod extends Driver {
+  /**
+   * The `provider` of every identity of this method. With it, a link start refuses a user who holds
+   * the provider. Absent: only the end of the link refuses.
+   */
+  readonly provider?: string;
   /** The first step. A method without the `start` capability throws `auth.method.unsupported`. */
   start(input: unknown, ctx: MethodContext): Promise<StartResult>;
   /**

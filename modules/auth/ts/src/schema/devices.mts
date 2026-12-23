@@ -36,6 +36,8 @@ export const visitors = table(
     pendingUserId: col.text().nullable(),
     /** The session audience of the confirm that set `pendingUserId`. NULL: `default`. Only a poll of that audience takes it. */
     pendingAudience: col.text().nullable(),
+    /** The continuation of the join that set `pendingUserId`. The poll that takes the user answers it. */
+    pendingContinuation: col.json<Record<string, unknown>>().nullable(),
     firstTouch: col.json<FirstTouch>().default({}),
     /** A held referral, first touch wins. The project reads it at sign-up. */
     referral: col.json<Record<string, unknown>>().nullable(),

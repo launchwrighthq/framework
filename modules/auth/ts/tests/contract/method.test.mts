@@ -2,6 +2,8 @@
 // over recorded answer shapes; no test calls a live service.
 import { runContract } from '@launchwrighthq/kernel/testing';
 import {
+  AppleMethod,
+  DeviceMethod,
   EmailOtpMethod,
   GoogleMethod,
   hashPassword,
@@ -59,6 +61,33 @@ runContract(methodContract, () => {
     startInput: { email: 'start@example.com' },
   });
 });
+
+runContract(methodContract, () => {
+  const method = new EmailOtpMethod({ link: true });
+  const ctx = testMethodContext();
+  const mailed = async (email: string): Promise<{ code: string; token: string }> => {
+    await method.start({ email }, ctx);
+    const d = ctx.deliveries.at(-1);
+    if (d?.kind !== 'email-otp' || d.url === undefined) throw new Error('no code and link');
+    return { code: d.code, token: d.url.split('/').at(-1) ?? '' };
+  };
+  return methodHarness(method, ctx, {
+    proof: async (n) => ({ token: (await mailed(people[n])).token }),
+    forged: async () => ({ token: 'A'.repeat(43) }),
+    startInput: { email: 'start@example.com' },
+    pair: async () => {
+      const { code, token } = await mailed(people[0]);
+      return [{ email: people[0], code }, { token }];
+    },
+  });
+});
+
+runContract(methodContract, () =>
+  methodHarness(new DeviceMethod(), testMethodContext(), {
+    proof: async (n) => ({ secret: `0123456789abcdefghijklmnopqrstuvwxyzABCDEF${n}` }),
+    forged: async () => ({ secret: 'a'.repeat(43) }),
+  }),
+);
 
 runContract(methodContract, async () => {
   const method = new PasswordMethod({ N: 1024 });
@@ -124,5 +153,23 @@ runContract(methodContract, async () => {
       const other = await emulateOidc({ ...TELEGRAM, alg: 'ES256' });
       return { idToken: await other.sign({ id: 1000 }) };
     },
+  });
+});
+
+const APPLE = {
+  issuer: 'https://appleid.apple.com',
+  clientId: 'com.example.app',
+  tokenUrl: 'https://appleid.apple.com/auth/token',
+  jwksUrl: 'https://appleid.apple.com/auth/keys',
+};
+
+runContract(methodContract, async () => {
+  const emu = await emulateOidc(APPLE);
+  // Each token is new, because a posted token works once.
+  let issued = 0;
+  const method = new AppleMethod({ clientId: APPLE.clientId }, { fetch: emu.fetch });
+  return methodHarness(method, testMethodContext(), {
+    proof: async (n) => ({ idToken: await emu.sign({ sub: `00000${n}.abcdef.0001`, email: people[n], email_verified: 'true', is_private_email: 'false', jti: String((issued += 1)) }) }),
+    forged: async () => ({ idToken: await (await emulateOidc(APPLE)).sign({ sub: '000000.abcdef.0001' }) }),
   });
 });

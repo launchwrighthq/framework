@@ -19,6 +19,8 @@ export interface FoldContext<Tx = unknown> {
   now: Date;
   /** The `auth_merges` row of this merge. */
   mergeId: string;
+  /** The data that the client gave at the start of the link. Check it before use. */
+  continuation?: Record<string, unknown>;
 }
 
 /** What `refuse` gets. It reads only. */

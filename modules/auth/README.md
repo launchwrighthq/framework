@@ -17,14 +17,14 @@ other modules.
 | Part | Exports |
 |---|---|
 | Service | token `AUTH`, `AuthService`: `start`, `signIn`, `openSession`, `completeSecondFactor`, `impersonate`, `stopImpersonation`, `setPassword`, `requestPasswordReset`, `confirmPasswordReset`, `invite`, `acceptInvite`, `confirmTotp`, `disableTotp`, `secondFactorMissing` |
-| Methods | token `AUTH_METHODS`, `AuthMethodManager`; `MagicLinkMethod`, `EmailOtpMethod`, `PasswordMethod`, `TelegramInitDataMethod`, `TelegramOidcMethod`, `GoogleMethod`, `FakeMethod`; contract `AuthMethod` |
+| Methods | token `AUTH_METHODS`, `AuthMethodManager`; `MagicLinkMethod`, `EmailOtpMethod`, `PasswordMethod`, `TelegramInitDataMethod`, `TelegramOidcMethod`, `GoogleMethod`, `AppleMethod`, `FakeMethod`; contract `AuthMethod` |
 | Sessions | token `SESSIONS`, `SessionService`: `create`, `verify`, `list`, `end`, `endAll`, `endWhere`, `revoke`, `revokeAll`, `actorOf` |
 | Users | token `USERS`, `UserRepository`: `find`, `canonical`, `findByEmail`, `create`, `setStatus`, `setTimezone`, `link`, `unlink`, `resolve` |
 | Mini App bots | token `INIT_DATA_BOTS`, `InitDataBotRegistry`, contract `InitDataBotResolver` (`name`, `allows(tenantId, botId)`): the bots other than the brand bot whose Mini App signs in through `telegram-initdata`. A second resolver of one name throws `auth.initdata_bots.duplicate`. |
 | New users | token `USER_CREATED_HOOKS`, `UserCreatedHookRegistry`, contract `UserCreatedHook`: a sign-in that creates a user runs each hook in the transaction of the user row, with the visitor of the request; a failed hook rolls the user back. `resolve` takes the same step as `opts.created`. |
 | Account state | binds `ACCOUNTS` of the kernel: `blocked` for a blocked user, `deleted` for a missing or merged one, else `active`. The `api` module reads it. |
 | Devices | token `DEVICES`, `DeviceService`: `seen`, `list`, `rename`, `forget`, `timezoneOf` |
-| Visitors | token `VISITORS`, `VisitorService`: `ensure`, `find`, `touch`, `attach`, `claimFor`, `redeemClaim`, `setPending`, `takePending`, `purge` |
+| Visitors | token `VISITORS`, `VisitorService`: `ensure`, `find`, `touch`, `attach`, `claimFor`, `redeemClaim`, `setPending`, `takePending`, `takeJoin` (the pending user with the continuation of the join), `purge` |
 | Link tokens | token `LINK_TOKENS`, `LinkTokenService`: `mint`, `peek`, `spend`, `list`, `revoke`, `purge` |
 | Console kinds | token `CONSOLE_KINDS`, `ConsoleKindRegistry` (`register`, `get`, `ofAudience`, `linkKind`, `principalOf`), `OPERATOR_KIND`; token `CONSOLE_LINKS`, `ConsoleLinkService` (`mint`, `spend`, `revokeOf`); token `CONSOLE_SESSIONS`, `ConsoleSessionService` (`enter`, `list`, `endAccess`); `consoleKindRoutes(app, kind)`. See [Console kinds](#console-kinds). |
 | Account ledger | token `ACCOUNT_LINKER`, `AccountLinker` (`plan`, `planUsers`, `claim`); token `ACCOUNT_MERGER`, `AccountMerger` (`decide`, `merge`, `resume`, `list`, `get`); token `AUTH_FOLD_HOOKS`, `FoldHookRegistry`, contract `AccountFoldHook`, `rbacFoldHook` |
@@ -57,12 +57,13 @@ Section `auth`:
 | `totp.requiredFor` | `[]` | Role slugs whose holders must have the second factor on. Such a user without it gets 403 `auth.totp.required` on every session route but `totp.enroll`, `totp.verify`, `session.current` and `sign-out`. |
 | `secondFactor.default`, `secondFactor.drivers` | `totp`, `{}` | The `SecondFactorDriver` of a sign-in and a step-up. A project adds one with `app.get(AUTH_SECOND_FACTORS).extend(name, factory)`. |
 | `secondFactor.stepUpMs` | 5 minutes | How long a passed step-up holds for the session. 0 asks each time. |
-| `identities.onePerProvider` | `true` | A user holds at most one identity of each provider. A second one gives 409 `auth.identity.provider`, and a link of two users that hold one provider gives `provider_conflict`. An identity never moves to another user: `UserRepository.link` of an identity that another user holds gives 409 `auth.identity.taken`. |
+| `identities.onePerProvider` | `true` | A user holds at most one identity of each provider. A second one gives 409 `auth.identity.provider`, and a link of two users that hold one provider gives `provider_conflict`. A link start of a provider that the user holds gives the 409 at once, before a code or a token goes out. An identity never moves to another user: `UserRepository.link` of an identity that another user holds gives 409 `auth.identity.taken`. |
+| `identities.many` | `[]` | The providers of which a user may hold several while `onePerProvider` is `true`, such as `device`. A link, a link start and a merge then pass, and a merge moves every identity of the provider. |
 | `devices.touchMs` | 1 day | A device report writes `last_seen_at` at most once in this time, unless a fact changes. |
 | `devices.appVersionMax` | 40 | The longest `appVersion` of a device report, in characters. A longer body value is refused with 400 `auth.input.invalid`; a longer `x-lw-client` version is ignored. |
 | `visitors.cookie`, `visitors.cookieMs`, `visitors.retentionDays`, `visitors.claimMs` | `__Host-lw_visitor`, 365 days, 30, 7 days | The visitor cookie, the life of a visitor row with no user, and the life of a PWA visitor claim. |
 | `linkTokens.ttl.<kind>` | `connect`, `web-login`, `visitor-sign-in`, `app-link` 10 minutes; `pwa-claim` 7 days; `password-reset` 1 hour; `invite` 7 days | The life of each link token kind. |
-| `handoff.web`, `handoff.pwa`, `handoff.telegram`, `handoff.app` | `<origin>/?lw_login={token}`, `<origin>/?lw_claim={token}`, none, none | The URL of each handoff target, with `{token}`. A target without a URL gives 400 `auth.handoff.target`. |
+| `handoff.web`, `handoff.pwa`, `handoff.telegram`, `handoff.app` | `<origin>/?lw_login={token}`, `<origin>/?lw_claim={token}`, none, none | The URL of each handoff target, with `{token}`, or a function `(ctx, target)` of the request that gives it, for example per brand. `handoff.start` and `link.start` share it. A function that gives nothing leaves the default. A target without a URL gives 400 `auth.handoff.target`, and mints no token. |
 | `accounts.maxPerDevice` | 1 | Signed-in accounts per browser. 1 turns multi-account off. |
 | `accounts.header` | none | The request header whose user id picks the acting account of one cookie request, for example `x-app-account`. None turns it off. See [Acting account per request](#acting-account-per-request). |
 | `accounts.headerValue` | `id` | What the `accounts.header` value names: `id`, the user id, or `email`, the email of the user. |
@@ -79,8 +80,9 @@ Section `auth`:
 | `linkCsrfSeconds` | `3600` | The life of the CSRF cookie of the magic-link confirm page. |
 | `redirects.afterSignIn`, `redirects.secondFactor` | `/`, `/?auth=totp` | The 303 targets of the link and OIDC routes. |
 | `mail.passwordResetTemplate`, `mail.inviteTemplate` | none | `mail` templates of the reset link (`url`, `minutes`) and the invite (`url`). Without one, a plain text message goes out. |
-| `mail.magicLinkTemplate`, `mail.emailOtpTemplate` | none | `mail` templates. The link template gets `url` and `minutes`, the code template `code` and `minutes`. Without one, a plain text message goes out. Auth ships `auth.magic-link` and `auth.email-otp` in `ts/mail/`, a module template folder of `mail`; a project file or an override row of the same id wins. |
+| `mail.magicLinkTemplate`, `mail.emailOtpTemplate`, `mail.emailCodeLinkTemplate` | none | `mail` templates. The link template gets `url` and `minutes`, the code template `code` and `minutes`, and the template of a message with both `code`, `url` and `minutes`. Without one, a plain text message goes out. Auth ships `auth.magic-link`, `auth.email-otp` and `auth.email-code-link` in `ts/mail/`, a module template folder of `mail`; a project file or an override row of the same id wins. |
 | `routes.prefix`, `routes.disable`, `routes.replace` | none | Spec 2.26.5: move the prefix, turn off route ids, replace handlers. |
+| `routes.options.<id>` | none | The `admission`, `rateLimit`, `bodyLimit` and `timeout` of one route. See [Routes](#routes). |
 
 A missing or bad key fails `app.boot()` with `BootError` that names it, for example
 `auth.secret` or `auth.methods.drivers.telegram-initdata.botToken`, and the env file.
@@ -123,12 +125,81 @@ goes only into the error cause.
 | Method | Config keys | Proof | Identity |
 |---|---|---|---|
 | `magic-link` | `ttlMs` (15 min), `perEmail` (`5/15m`), `perIp` (`20/15m`) | `{ token }` from the link. One use. A second use gives 410 `auth.link.used`, a late use 410 `auth.link.expired`. | `email` / address, verified |
-| `email-otp` | `ttlMs` (10 min), `attempts` (5), `perEmail`, `perIp` | `{ email, code }`, 6 digits. The fifth wrong code closes it: 429 `auth.code.locked`. A new code closes the old one. | `email` / address, verified |
+| `email-otp` | `ttlMs` (10 min), `attempts` (5), `perEmail`, `perIp`, `link` (`false`) | `{ email, code }`, 6 digits. The fifth wrong code closes it: 429 `auth.code.locked`. A new code closes the old one. With `link`, also `{ token }`: see [A code and a link in one email](#a-code-and-a-link-in-one-email). | `email` / address, verified |
 | `password` | `N` (16384), `r` (8), `p` (1), `keyLength` (64), `minLength` (10), `perEmail`, `perIp`, `nameDomain` (none) | `{ email, password }`. scrypt, constant-time compare. An unknown email costs the same time. With `nameDomain`, see [Sign-in by user name](#sign-in-by-user-name). | `password` / address, not verified |
 | `telegram-initdata` | `botToken`, `maxAgeSeconds` (86400), `futureSkewSeconds` (60), `perIp`, `signatureKey` (`production`) | `{ initData, bot? }`. Without `bot`, or with the id of the brand bot, HMAC-SHA256 under `HMAC("WebAppData", botToken)` through the kernel check. Another `bot` is the Mini App of a bot such as a leased one: it passes only when a resolver of `INIT_DATA_BOTS` allows the bot for the tenant, and then by Telegram's Ed25519 `signature` (`verifySignedInitData`, see [Mini App of another bot](#mini-app-of-another-bot)). Both forms call the one check of `@launchwrighthq/kernel/crypto`, which `telegram` calls too. | `telegram` / user id |
-| `telegram-oidc` | `clientId`, `jwksUrl`, `issuers`, optional `authorizeUrl`, `tokenUrl`, `clientSecret` | `{ idToken }` from the popup (once), or the code flow when both URLs are set. RS256 and ES256. | `telegram` / the `id` claim, never `sub` |
-| `google` | `clientId`, `clientSecret`, and Google's URLs by default | The code flow with PKCE S256, state and nonce. | `google` / `sub`, email verified only with `email_verified` |
+| `telegram-oidc` | `clientId`, `jwksUrl`, `issuers`, optional `audiences`, `redirect`, `authorizeUrl`, `tokenUrl`, `clientSecret` | `{ idToken }` from the popup (once), or the code flow when both URLs are set. RS256 and ES256. | `telegram` / the `id` claim, never `sub` |
+| `google` | `clientId`, `clientSecret` (not with `redirect: false`), optional `audiences`, and Google's URLs by default | The code flow with PKCE S256, state and nonce, or `{ idToken }` of a native app (once). | `google` / `sub`, email verified only with `email_verified` |
+| `apple` | `clientId` (the bundle id, or the Services ID), optional `audiences`, and Apple's issuer and key URL by default | `{ idToken, nonce? }` (once). No redirect flow. RS256. See [Posted ID tokens](#posted-id-tokens). | `apple` / `sub`, email verified only with `email_verified` |
+| `device` | `newPerIp` (`20/1h`) | `{ secret }`, 43 to 128 base64url characters. See [Device guests](#device-guests). | `device` / SHA-256 of the secret |
 | `fake` | `provider` | `{ token }` from `issue()` | as issued |
+
+### A code and a link in one email
+
+With `link: true`, `email-otp` mails a 6-digit code and a link in one message. Both live `ttlMs`.
+
+- Using one ends the other. The row of the code is the lock of the pair, so of two parallel
+  requests on two replicas one signs in.
+- A new message closes the code and the link of the older one.
+- Five wrong codes close the code only. The link stays valid, so a stranger who guesses codes
+  cannot stop the owner of the mailbox.
+- `link: true` needs `auth.baseUrl`, else boot fails with `kernel.config.invalid`. The link never takes its
+  origin from the `Host` header of the request.
+- `POST /auth/magic-link/:token` spends the link. When `magic-link` is on too, that method spends it.
+- `POST /auth/link/email-otp/start` mails a code without a link, because the signed-in browser
+  must enter the proof.
+
+`magic-link` without `auth.baseUrl` builds its link from the origin of the request. Set `auth.baseUrl`
+when the edge passes any `Host` header to the app.
+
+### Device guests
+
+`device` gives a native install an account with no sign-up. The app makes 32 random bytes once, keeps
+them as base64url in the key store of the system, and posts them to `POST /auth/device`. The first
+post makes a guest, and a later one signs in the same user. The method is off by default.
+
+- No table holds the secret. The identity subject is its SHA-256.
+- A value of another form gives 400 `auth.input.invalid`. A value with fewer than 10 different
+  characters gives 401 `auth.credentials.invalid`.
+- `newPerIp` counts new secrets per client address, and an IPv6 address by its /64. Requests without
+  an address share one count. A known install does not count.
+- Set `identities.many: ['device']` when a person can use several installs. Without it, a merge of two
+  users that each hold a `device` identity gives `provider_conflict`.
+- After a merge, each install secret signs in to the kept user. `devices.forget` and a sign-out end
+  sessions and do not remove the identity. For a lost phone, unlink `device`: the user's own unlink
+  removes every install, and the console removes one identity.
+
+### Posted ID tokens
+
+A native app or a popup posts the ID token to `POST /auth/oidc/:method/id-token`.
+
+- `audiences` lists more client ids whose posted token passes, such as the one of the iOS app. The
+  code flow takes `clientId` only.
+- `redirect: false` turns the redirect flow of an OIDC method off. `google` then needs no
+  `clientSecret`.
+- A posted token passes once. The replay check reads the signed part of the token, so the same token
+  with another form of its signature is refused too.
+- `nonce` is optional. A sent nonce must equal the `nonce` claim of the token, for `google` and
+  `telegram-oidc` too, else 401 `auth.credentials.invalid`.
+- For `apple`, the app makes a raw nonce, gives Apple its SHA-256 in hex, and posts the raw nonce.
+  A token with a `nonce` claim passes only with that raw nonce. A sent nonce that the token does not
+  hold fails when Apple says `nonce_supported`. A token without a nonce passes once.
+- The `apple` email can be a relay address. Apple puts no name in the token.
+
+### Facts of a sign-in
+
+A method can give `facts` beside the identity: flat strings, numbers and booleans, at most 2048
+bytes as JSON (else `auth.method.facts`). `AuthSignIn.signIn` gives them as `facts`, and no table
+stores them. The person who signs in can read them, so a method puts no secret there.
+
+| Method | Facts |
+|---|---|
+| `telegram-initdata` | `botId`, `isPremium`, and `startParam` and `username` when the launch has them |
+| `apple` | `isPrivateEmail` and `realUserStatus`, when the token has them |
+
+The JSON sign-in answers hold `facts`, also after a second factor. A redirect sign-in puts them in
+the signed cookie `__Host-lw_facts` for 5 minutes, and `GET /auth/session` answers them for the
+session that they came with. The redirect URL never holds them.
 
 Without the `ratelimit` module, the rates count in the `cache` module. A cache outage lets the
 attempt pass and `cache` logs a warning. With `auth.limits.failClosed: true`, a cache outage
@@ -225,7 +296,11 @@ the `deviceId` of the session, so notify drops the push rows of a device that th
   `Domain`. The token is 32 random bytes, base64url. The table holds its SHA-256 only.
 - Native apps and Mini Apps send `x-lw-transport: bearer` at sign-in. The answer then holds
   `sessionToken` and sets no cookie, and the client sends `Authorization: Session <token>`. A
-  bearer session never counts from the cookie, and a cookie session never from the header.
+  bearer session never counts from the cookie, and a cookie session never from the header. A
+  malformed token of the scheme `Session` gives no session, also beside a live cookie. Another
+  scheme is for the guard of its method, and the cookie still counts beside it.
+- The actor of a session has `surface`, the surface of its sign-in: `browser`, `pwa`, `miniapp`,
+  `ios`, `android` or `console`.
 - A session ends at `expires_at` or when it is not used for the idle TTL of its kind.
 - `place` holds the place at sign-in: address, device label (`Chrome on macOS`), user agent, and
   the country, city, region, time zone and Tor flag of `auth.edge`. `last_place` holds the place
@@ -359,8 +434,8 @@ The account machinery.
 | Visitors | `__Host-lw_visitor` (365 days). The table holds its SHA-256. `POST /auth/visitor` writes the row with the first touch. A sign-in with the cookie attaches the visitor: each `adoptVisitor` hook runs, the visitor's devices move to the user (the user's own row of a key wins), and `auth.visitor_attached` goes out. Rows with no user are purged after `visitors.retentionDays`. |
 | Link tokens | Hashed one-time tokens of the kinds `connect`, `web-login`, `pwa-claim`, `visitor-sign-in`, `app-link`, `password-reset` and `invite`. A spend is one UPDATE on hash, kind, unspent and unexpired. A peek gives one answer (404 `auth.link-token.invalid`) for unknown, expired and spent. Sign-out spends the user's `pwa-claim` and `web-login` tokens. |
 | Linker | `plan` reads only and gives `attach`, `nothing`, `fold` or `refuse`. `peek` and `confirm` share it, so a peek never promises what a confirm does not do. A refusal gives 409 `auth.join.refused` and spends nothing. |
-| Merger | `merge(from, into, origin, actor)` writes the `auth_merges` row, then runs each fold hook in `order`, each in its own transaction with its name added to `steps_done`. The last step `core` moves identities (the keeper wins per provider), devices (the keeper wins per key), live sessions with their tokens, trusted browsers, visitors and live link tokens, and makes `from` a tombstone (`merged`, `merged_into_id`). On a device that both users share, one session stays: the caller's (`sessionId`, kept in the plan for a resume), else the moved one. A failed step marks the row `failed` and throws `auth.merge.step`; `resume` runs the rest and never runs a done hook again. `canonical(id)` follows a tombstone. |
-| Keeper | `decide(a, b, tieKeeper)` refuses when a hook refuses or both users hold one provider with two subjects. Else the higher sum of `rank` weights keeps; a tie keeps the holder of the identity or the link. |
+| Merger | `merge(from, into, origin, actor)` writes the `auth_merges` row, then runs each fold hook in `order`, each in its own transaction with its name added to `steps_done`. The last step `core` moves identities (the keeper wins per provider, except a provider of `identities.many`, which moves every identity), devices (the keeper wins per key), live sessions with their tokens, trusted browsers, visitors and live link tokens, and makes `from` a tombstone (`merged`, `merged_into_id`). On a device that both users share, one session stays: the caller's (`sessionId`, kept in the plan for a resume), else the moved one. A failed step marks the row `failed` and throws `auth.merge.step`; `resume` runs the rest and never runs a done hook again. `canonical(id)` follows a tombstone. |
+| Keeper | `decide(a, b, tieKeeper)` refuses when a hook refuses or both users hold one provider with two subjects (a provider of `identities.many` never refuses). Else the higher sum of `rank` weights keeps; a tie keeps the holder of the identity or the link. |
 | Events | `auth_events` holds `sign-in`, `sign-in.failed`, `locked`, `session.ended`, `device.new`, `identity.linked`, `identity.unlinked`, `merged`, `totp.on`, `totp.off`, `recovery.used` and `password.changed`, each with the user, session, device and place, purged after `events.retentionDays`. The kernel events go through `AUTH_EVENT_SINK`: the `queue` outbox in the transaction of the change when the app has it, else the kernel event bus. The outbox takes one dot, so the names are `auth.user_created`, `auth.signed_in`, `auth.device_new`, `auth.session_ended`, `auth.identity_linked`, `auth.identity_unlinked`, `auth.account_merged` and `auth.visitor_attached`. A new user's first device sends no `auth.device_new`. |
 | Multi-account | With `accounts.maxPerDevice` above 1, a sign-in of another user keeps the earlier session in `__Host-lw_accounts`, and `accounts.use` switches the acting one. With `accounts.header` set, one request can act as another signed-in account. |
 
@@ -397,6 +472,17 @@ A tab pins its account with `createAuthClient({ account: { header: 'x-app-accoun
 tabUserId } })`. With `headerValue: 'email'`, `userId` gives the email. For the other calls of the
 app, pass the same header in the `headers` option of `createClientFetch` of `client`.
 
+### Continuation
+
+`handoff.start` and `link.start` take a `continuation`: a JSON object of at most 1024 bytes, such as
+the page to open next. The claim, the confirm and the poll answer it, and the fold hooks of a merge
+get it. A larger one gives 400 `auth.input.invalid`. So does one for a link that ends in the same
+browser, and one for the target `pwa` of a visitor. The token row and `auth_visitors.pending_continuation`
+hold it, and a finished merge keeps no copy.
+
+The server does not read it. The person who opens the link can be another one than its starter, so
+check the data before use, never redirect to it unchecked, and put no secret in it.
+
 ### Merge hooks
 
 A module registers one `AccountFoldHook` at boot: `app.get(AUTH_FOLD_HOOKS).register(hook)`.
@@ -406,7 +492,7 @@ A module registers one `AccountFoldHook` at boot: `app.get(AUTH_FOLD_HOOKS).regi
 | `module`, `order` | One hook per module (a second one throws `auth.fold.duplicate`). Lower `order` runs first: money and ledgers first. |
 | `refuse({ db, tenantId, from, into })` | A reason code, or null. It reads only. |
 | `rank({ db, tenantId, userId })` | A keeper weight, or null. It reads only. |
-| `fold({ tx, tenantId, from, into, origin, now, mergeId })` | Moves or merges the module's rows. Safe to run twice. |
+| `fold({ tx, tenantId, from, into, origin, now, mergeId, continuation? })` | Moves or merges the module's rows. Safe to run twice. `continuation` is the data of the link start ([Continuation](#continuation)); the types of `auth` hold it. |
 | `adoptVisitor({ tx, tenantId, visitorId, userId, now })` | Optional: re-keys the rows of a visitor at sign-in. |
 | `forgetDevice({ tx, tenantId, deviceId, userId, now })` | Optional: drops the rows bound to a forgotten device. |
 
@@ -447,6 +533,18 @@ reach the project tables with `tenant: true`.
 `restoreUser` undoes the soft delete within `db.softDelete.graceDays`. Job `auth.erasure_purge`
 (daily, 03:47) hard-deletes the rows and the erased users of every tenant past the grace period. The commands are
 `lw auth user export|erase|restore <user id>`. `auth.user.missing` names an unknown user.
+An account that was merged into the user belongs to the same person. The export gives its rows, the
+erasure wipes them and runs each hook for it too (with no emails), and the purge deletes it. A restore
+keeps it `merged`. An export hook gets the kept user only.
+The purge and a hard erasure also delete the `auth_visitors` rows of the user, so the next person on
+that browser gets no first touch and no referral of the erased user. A device of another user on that
+browser stays.
+`eraseUser(userId, { hard: true })` has no grace period. After the wipe and the hooks, the same
+transaction deletes the user's rows of each soft-delete table and the `auth_users` row, with the rows
+that cascade from it. A row counts as the user's with any foreign key to the user, so a hard erasure
+also deletes a row of another owner that names the user, for example as its assignee. The report then holds `deleted`, the row counts by physical table name. A
+product table with neither marker belongs to a hook of `AUTH_USER_DATA_HOOKS`, which deletes its rows
+in the given `tx`. A failed hook, or a row that still references the user, rolls everything back.
 
 Event `auth.device_new` carries the place of the sign-in (address, user agent, time zone) in its
 `queue_outbox` payload. Erasure does not change that row. The relay of `queue` delivers it within
@@ -547,11 +645,24 @@ stores both users. The route keeps the real session token in `__Host-lw_origin`.
 
 `authRoutes(app)` gives the table with config `auth.routes` applied.
 `authRoutes(app, { audience, prefix })` gives it for one session audience under its own prefix.
+
+`auth.routes.options` sets the limits of a route by id, for each mount of the table:
+
+```ts
+auth: { routes: { options: { 'session.current': { admission: 'critical' }, 'otp.request': { rateLimit: '30/min', bodyLimit: '4kb' } } } },
+```
+
+The keys are `admission`, `rateLimit` (a rate or a `ratelimit` policy), `bodyLimit` and `timeout`, as on
+a route of `http`. Another key, such as `auth`, fails boot, so the auth of a route stays. An unknown
+id throws `http.route.unknown`. The `perEmail` and `perIp` rates of the methods count beside the rate
+of the route. The class `critical` has no cap, and admission runs before the session check. Give a
+public route in that class a `rateLimit`.
+
 Prefix `/auth`:
 
 | Id | Route | Auth |
 |---|---|---|
-| `options` | `GET /options` | none: `{ default, methods, redirects }` for the sign-in screens, and `password: { names: true }` with `nameDomain` |
+| `options` | `GET /options` | none: `{ default, methods, redirects }` for the sign-in screens, `password: { names: true }` with `nameDomain`, and `idTokenOnly` with the methods that have no redirect to start |
 | `magic-link.request` | `POST /magic-link` `{ email }` | none, always 202 |
 | `magic-link.csrf` | `GET /link-csrf` | none: `{ csrf }` and the cookie of the confirm page |
 | `magic-link.consume` | `GET /magic-link/:token` | none, 200 confirm page |
@@ -560,7 +671,8 @@ Prefix `/auth`:
 | `password.sign-in` | `POST /password` | none |
 | `telegram.initdata` | `POST /telegram/initdata` `{ initData, bot? }` | none |
 | `oidc.start`, `oidc.callback` | `GET /oidc/:method/start`, `GET /oidc/:method/callback` | none, 302 and 303 |
-| `oidc.id-token` | `POST /oidc/:method/id-token` `{ idToken }` | none |
+| `oidc.id-token` | `POST /oidc/:method/id-token` `{ idToken, nonce? }` | none |
+| `device.sign-in` | `POST /device` `{ secret }` | none |
 | `totp.verify` | `POST /totp/verify` | the second-factor cookie, or a session |
 | `session.current`, `sessions.list` | `GET /session`, `GET /sessions` | session |
 | `sessions.revoke`, `sign-out` | `POST /sessions/:id/revoke`, `POST /sign-out` | session |
@@ -571,9 +683,9 @@ Prefix `/auth`:
 | `password.reset.request`, `password.reset.confirm` | `POST /password/reset` `{ email }`, `POST /password/reset/confirm` `{ token, password }` | none |
 | `devices.seen` | `POST /devices/seen` `{ deviceKey, surface, timezone?, locale?, appVersion?, tgPlatform? }` | none: the user's device with a session, else the visitor's; `{ deviceId, isNew }`. With no `appVersion` in the body, the version of a valid `x-lw-client` header (`ios/1.4.0/1842-a1b2c3d` gives `1.4.0`); a malformed header is ignored |
 | `link.peek` | `GET /link/peek?token=` | none or session: `{ action, reason?, target }` with a masked email |
-| `handoff.start` | `POST /handoff` `{ target }` (`web`, `telegram`, `pwa`, `app`) | session, or a visitor for `telegram` and `pwa`: `{ url }` |
-| `handoff.claim` | `POST /handoff/claim` `{ token }` | none: spends a `web-login` or `pwa-claim` token of the audience of the route and opens a session here |
-| `handoff.wait` | `GET /handoff/wait` | the visitor cookie: the session after a Telegram confirm of the audience of the route, else `{ waiting: true }` |
+| `handoff.start` | `POST /handoff` `{ target, continuation? }` (`web`, `telegram`, `pwa`, `app`) | session, or a visitor for `telegram` and `pwa`: `{ url }` |
+| `handoff.claim` | `POST /handoff/claim` `{ token }` | none: spends a `web-login` or `pwa-claim` token of the audience of the route and opens a session here; the answer holds the `continuation` |
+| `handoff.wait` | `GET /handoff/wait` | the visitor cookie: the session after a Telegram confirm of the audience of the route, else `{ waiting: true }`; the answer holds the `continuation` |
 | `visitor.touch`, `visitor.claim` | `POST /visitor` `{ surface?, channel?, utm?, referrer?, clickId?, landing?, initData?, bot? }` (the server reads the user agent and a same-origin `Referer` path; `initData` needs the `telegram-initdata` method, and `bot` names the bot of the launch as for the sign-in), `POST /visitor/claim` `{ claim }` | none |
 | `invites.peek` | `GET /invites/peek?token=` | none |
 | `sessions.end-all` | `POST /sessions/end-all` | session: ends every session, this one too |
@@ -581,8 +693,8 @@ Prefix `/auth`:
 | `devices.rename`, `devices.forget` | `POST /devices/:id/rename` `{ name }`, `POST /devices/:id/forget` | session |
 | `timezone.set` | `POST /timezone` `{ timezone }` | session; null clears it |
 | `identities.list`, `identities.unlink` | `GET /identities`, `POST /identities/:provider/unlink` | session; unlink asks for the step-up and never removes the last identity (409 `auth.identity.last`) |
-| `link.start` | `POST /link/:method/start` | session: `{ redirect }` for an OIDC method, `{ sent }` for a code method, `{ url }` for `telegram` and `app` |
-| `link.confirm` | `POST /link/confirm` `{ token }` or `{ method, input }` | session: `{ action }` of `linked`, `nothing`, `merged`, `switched` or `handed-off` |
+| `link.start` | `POST /link/:method/start` `{ continuation? }` | session: `{ redirect }` for an OIDC method, `{ sent }` for a code method, `{ url }` for `telegram` and `app`, which alone take a `continuation`; 409 `auth.identity.provider` for a provider that the user holds |
+| `link.confirm` | `POST /link/confirm` `{ token }` or `{ method, input }` | session: `{ action }` of `linked`, `nothing`, `merged`, `switched` or `handed-off`, and the `continuation` of the token |
 | `accounts.list`, `accounts.use`, `accounts.sign-out` | `GET /accounts`, `POST /accounts/:userId/use`, `POST /accounts/:userId/sign-out` | session; 404 `auth.accounts.off` while `maxPerDevice` is 1 |
 | `activity.list` | `GET /activity?limit&before` | session: the user's own `auth_events` and `timezone` |
 | `password.change` | `POST /password/change` `{ password }` | session and step-up |
@@ -648,7 +760,8 @@ the `--lw-*` tokens, and they import nothing from the kernel or the server.
 `AuthClient` also has `startHandoff(target)`, `claimHandoff(token)`, `waitHandoff()`,
 `touchVisitor(touch?)`, `claimVisitor(claim)`, `setTimezone(zone | null)`, `signOutAccount(userId)`,
 `signOut()`, `changePassword(password, code?)`, `disableTotp(code?)` and
-`signInWithIdToken(method, idToken)`. `sessions()` gives `{ sessions, timezone }` and `activity()` gives
+`signInWithIdToken(method, idToken)`. `confirmLink` takes a link token, or `{ method, input }` with the
+proof of a method, such as the code after `startLink('email-otp', { email })`. `sessions()` gives `{ sessions, timezone }` and `activity()` gives
 `{ events, timezone }`, so the screens show times in the user's zone. The `client` module sends `devices.seen` and
 `telegram.initdata`. Times show as
 `formatWhen(iso, timezone, locale)`: the date and time in the zone, then the zone name.
@@ -832,7 +945,7 @@ pnpm --filter @launchwrighthq/auth test
 pnpm lw-test auth
 ```
 
-- `ts/tests/contract/method.test.mts` runs the method contract on all seven methods. The OIDC
+- `ts/tests/contract/method.test.mts` runs the method contract on every method. The OIDC
   methods run against `ts/tests/support/oidc-emulator.mts`, which signs tokens with a key made per
   run and answers the token endpoint with the shape of `fixtures/oidc/google-token.json`.
 - `ts/tests/unit/` runs on PGlite through the real routes. `ts/tests/unit/ui/index.test.mts`

@@ -24,6 +24,7 @@ const verifyInput = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{20,128}$/
  * after `ttlMs` gives 410. The identity is `email` / the address, with `emailVerified` true.
  */
 export class MagicLinkMethod extends BaseDriver implements AuthMethod {
+  readonly provider = 'email';
   readonly config: MagicLinkConfig;
 
   constructor(cfg: Record<string, unknown> = {}) {
@@ -42,12 +43,17 @@ export class MagicLinkMethod extends BaseDriver implements AuthMethod {
     return { sent: true };
   }
 
-  async verify(input: unknown, ctx: MethodContext): Promise<VerifiedIdentity> {
-    const { token } = parseInput(verifyInput, input);
-    const use = await ctx.challenges.useLink(ctx.tenantId, sha256Hex(token), ctx.now());
-    if (use.ok) return { provider: 'email', subject: use.email, email: use.email, emailVerified: true };
-    if (use.reason === 'used') throw authError(410, 'auth.link.used', 'The sign-in link was used already');
-    if (use.reason === 'expired') throw authError(410, 'auth.link.expired', 'The sign-in link has expired');
-    throw authError(401, 'auth.link.invalid', 'The sign-in link is not valid');
+  verify(input: unknown, ctx: MethodContext): Promise<VerifiedIdentity> {
+    return verifyLinkToken(input, ctx);
   }
+}
+
+/** Uses the link of `{ token }` once and gives its email identity. A used or late link gives 410. */
+export async function verifyLinkToken(input: unknown, ctx: MethodContext): Promise<VerifiedIdentity> {
+  const { token } = parseInput(verifyInput, input);
+  const use = await ctx.challenges.useLink(ctx.tenantId, sha256Hex(token), ctx.now());
+  if (use.ok) return { provider: 'email', subject: use.email, email: use.email, emailVerified: true };
+  if (use.reason === 'used') throw authError(410, 'auth.link.used', 'The sign-in link was used already');
+  if (use.reason === 'expired') throw authError(410, 'auth.link.expired', 'The sign-in link has expired');
+  throw authError(401, 'auth.link.invalid', 'The sign-in link is not valid');
 }
