@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.40.0 (2026-12-22)
+
+### Features
+- take image inputs from the Dockerfile and share the layer cache (fcf5f7e)
+
+### Fixes
+- read npm workspaces and package-lock.json in the image hash (b6fbdf5)
+
 ## 0.38.1 (2026-12-19)
 
 ### Fixes

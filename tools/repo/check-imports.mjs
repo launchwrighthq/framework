@@ -16,8 +16,11 @@ import { fileURLToPath } from 'node:url';
 const CODE = /\.(m?[jt]s|[jt]sx|cjs|cts)$/;
 /** Folders that hold no code of the package: installs, builds, and templates for a new project. */
 const SKIP = new Set(['node_modules', 'dist', 'stubs', 'skeleton', 'docs']);
-/** Root folders of app templates: `lw add app --template` copies them into a project, which declares their imports. */
-const ROOT_SKIP = ['templates'];
+/**
+ * Root folders outside the check. `lw add app --template` copies `templates` into a project, which
+ * declares their imports. `private` is the notes repository of the owner, with no framework code.
+ */
+const ROOT_SKIP = ['templates', 'private'];
 
 /** The `packages:` globs of pnpm-workspace.yaml. */
 function workspaceGlobs(root) {
