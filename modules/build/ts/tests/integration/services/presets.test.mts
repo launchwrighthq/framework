@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { readdir } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { resolveConfig } from 'vite';
+import { optimizeDeps, resolveConfig } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { BROWSER_FLOOR, consolePreset, miniAppPreset, ssrPreset, webPreset } from '../../../src/index.mts';
 import { FIXTURES, listFiles, outDir, rejection, text, viteBuild } from '../../support/build.mts';
@@ -106,6 +106,19 @@ describe('consolePreset', () => {
     expect(await listFiles(dir)).toEqual([expect.stringMatching(/^assets\/index-[\w-]+\.js$/), 'index.html']);
     expect(await clientScript(dir)).toContain('createRoot');
     expect(BROWSER_FLOOR).toHaveLength(4);
+  });
+
+  it('bundles for dev an installed package whose .tsx file is an entry and an import', async () => {
+    const root = await outDir();
+    const kit = join(root, 'node_modules/kit');
+    await mkdir(kit, { recursive: true });
+    await writeFile(join(root, 'package.json'), '{ "name": "app" }');
+    await writeFile(join(kit, 'package.json'), JSON.stringify({ name: 'kit', type: 'module', exports: { '.': './index.mts', './chart': './chart.tsx' } }));
+    await writeFile(join(kit, 'index.mts'), "export const load = () => import('./chart.tsx');\n");
+    await writeFile(join(kit, 'chart.tsx'), 'export const chart: string = "chart";\n');
+    const config = consolePreset({ overrides: { root, optimizeDeps: { include: ['kit', 'kit/chart'] } } });
+    const { optimized } = await optimizeDeps(await resolveConfig({ ...config, configFile: false, logLevel: 'silent' }, 'serve'), true);
+    expect(Object.keys(optimized)).toEqual(expect.arrayContaining(['kit', 'kit/chart']));
   });
 });
 
