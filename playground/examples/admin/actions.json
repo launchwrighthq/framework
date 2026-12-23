@@ -1,7 +1,7 @@
 {
   "actions": [
     { "page": "/", "label": "Show icons only", "method": "PUT", "path": "/v1/console/preferences/:id", "id": "sidebar.rail", "body": { "value": true } },
-    { "page": "/payments", "label": "Refund", "method": "POST", "path": "/v1/console/payments/:id/refund", "row": { "list": "/v1/console/payments", "where": { "state": "succeeded" } }, "body": { "reason": "Asked by the buyer" } },
+    { "page": "/payments", "label": "Refund", "method": "POST", "path": "/v1/console/payments/:id/refund", "row": { "list": "/v1/console/payments", "where": { "state": "succeeded" } }, "body": { "requestId": "example-refund", "reason": "Asked by the buyer" } },
     { "page": "/users", "label": "Sign out everywhere", "method": "POST", "path": "/v1/console/users/:id/sign-out", "row": { "list": "/v1/console/users", "where": { "email": "victor.shaw@example.com" } } },
     { "page": "/referrals", "label": "Release", "method": "POST", "path": "/v1/console/referrals/claims/:id/release", "row": { "list": "/v1/console/referrals/claims", "where": { "state": "held" } } },
     { "page": "/referrals", "label": "Reject", "method": "POST", "path": "/v1/console/referrals/claims/:id/reject", "row": { "list": "/v1/console/referrals/claims", "where": { "state": "pending" } }, "body": { "reason": "The same device signed up twice." } },

@@ -26,8 +26,20 @@ interface Row {
 }
 
 describe('lw lab list', () => {
+  // The list reads commit dates. Devbox can send a checkout without its parent commits.
+  let scratch: string;
+  beforeAll(async () => {
+    scratch = await mkdtemp(join(tmpdir(), 'lw-lab-list-'));
+    const folders = await readdir(join(PLAYGROUND, 'lab'), { withFileTypes: true });
+    await copyLab(scratch, folders.filter((entry) => entry.isDirectory() && !entry.name.startsWith('.')).map((entry) => entry.name));
+  });
+  afterAll(async () => {
+    if (scratch) await rm(scratch, { recursive: true, force: true });
+  });
+  const list = (...args: string[]) => lab(['list', '--root', scratch, ...args]);
+
   it('lists the playground experiments with one of each type, open first', () => {
-    const run = lab(['list', '--json']);
+    const run = list('--json');
     expect(run.status, run.stderr).toBe(0);
     const rows = JSON.parse(run.stdout) as Row[];
     expect(new Set(rows.map((r) => r.type))).toEqual(new Set(TYPES));
@@ -38,7 +50,7 @@ describe('lw lab list', () => {
   });
 
   it('filters the list by type and status', () => {
-    const run = lab(['list', '--type', 'data', '--status', 'open', '--json']);
+    const run = list('--type', 'data', '--status', 'open', '--json');
     expect((JSON.parse(run.stdout) as Row[]).map((r) => r.slug).sort()).toEqual(['notes-ranking', 'notes-tags']);
   });
 
@@ -52,13 +64,13 @@ describe('lw lab list', () => {
   });
 
   it('marks the custom page and the extension with a badge', () => {
-    const run = lab(['list']);
+    const run = list();
     expect(run.stdout).toMatch(/notes-board .*\[custom\]/);
     expect(run.stdout).toMatch(/notes-summary-2 .*\[extended\]/);
   });
 
   it('keeps HTML only in an experiment that declares a custom page', async () => {
-    const rows = JSON.parse(lab(['list', '--json']).stdout) as Row[];
+    const rows = JSON.parse(list('--json').stdout) as Row[];
     for (const row of rows) {
       const files = await readdir(join(PLAYGROUND, 'lab', row.slug), { recursive: true });
       expect(files.some((f) => /\.html?$/.test(String(f))), row.slug).toBe(row.custom !== undefined);
