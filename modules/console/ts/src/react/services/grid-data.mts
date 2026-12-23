@@ -70,7 +70,8 @@ export function useGridData<R>(props: DataGridProps<R>, state: GridState, { wait
     if (count !== undefined && count > STATIC_ROWS_WARN) console.warn(`DataGrid ${props.id} holds ${count} rows on the client. Page them on the server.`);
   }, [count, props.id]);
   if (source === undefined) return staticData(props as DataGridRowsProps<R>, state);
-  const first = poll.data === undefined && poll.error === null && (poll.loading || wait);
+  // The render between the end of `wait` and the start of the read has no answer and no read yet.
+  const first = poll.data === undefined && poll.error === null;
   return {
     rows: poll.data?.rows ?? [],
     total: poll.data?.total ?? null,

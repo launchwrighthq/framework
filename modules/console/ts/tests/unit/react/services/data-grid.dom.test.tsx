@@ -58,6 +58,17 @@ function mount(path: string, opts: { paging?: 'offset' | 'cursor'; routes?: Rout
 const search = (history: ReturnType<typeof createMemoryHistory>): Record<string, string> => Object.fromEntries(new URLSearchParams(history.location().search));
 
 describe('DataGrid', () => {
+  it('never shows the empty state between the saved page size and the first read', async () => {
+    const seen: Array<string | null> = [];
+    const observer = new MutationObserver((records) => seen.push(...records.map((r) => r.oldValue)));
+    observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-state'], attributeOldValue: true });
+    restores.push(() => observer.disconnect());
+    mount('/people');
+    await screen.findByText('Name 0');
+    expect(seen).toContain('loading');
+    expect(seen).not.toContain('empty');
+  });
+
   it('reads its first query from the URL', async () => {
     const { queries } = mount('/people?page=2&size=25&sort=-name&state=open&q=ann');
     await screen.findByRole('table', { name: 'People' });
