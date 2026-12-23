@@ -6,9 +6,10 @@ import { fromTwin, type PartnerApiEntry } from './catalogue.mts';
 
 const write = 'links.write';
 const feature = 'bots';
+const operatorLeaf = 'partners.bots';
 
 export const BOT_ENTRIES: readonly PartnerApiEntry[] = [
-  fromTwin(requestBot, { group: 'bots', path: '/bots', tool: 'bots_create', leaf: write, feature }),
-  fromTwin(editBot, { group: 'bots', path: '/bots/:id', tool: 'bots_update', leaf: write, feature }),
-  fromTwin(deleteBot, { group: 'bots', path: '/bots/:id', tool: 'bots_delete', leaf: write, feature, confirm: true }),
+  fromTwin(requestBot, { group: 'bots', path: '/bots', tool: 'bots_create', leaf: write, feature, operatorLeaf }),
+  fromTwin(editBot, { group: 'bots', path: '/bots/:id', tool: 'bots_update', leaf: write, feature, operatorLeaf }),
+  fromTwin(deleteBot, { group: 'bots', path: '/bots/:id', tool: 'bots_delete', leaf: write, feature, operatorLeaf, confirm: true }),
 ];

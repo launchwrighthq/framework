@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
 // The Terms tab of one partner in jsdom: the fields of each payout model, the goal prices of CPA,
-// the save with a reason, the wallet under `partners.settlement`, the fact kinds, the campaigns
-// switch and the offers switch with its caps.
+// the save with a reason, the sums that cannot be read, the wallet card under
+// `partners.settlement`, the fact kinds, the campaigns switch and the offers switch with its caps.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { type Answers, mountOperator } from '../../../support/console.tsx';
-import { GOALS, makePartnerView } from '../../../support/console/partner-pages.mts';
+import { CONDITIONS, GOALS, makePartnerView } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => cleanup());
 
@@ -30,10 +30,26 @@ const ANSWERS: Answers = {
   'GET /partners/mila-reads': makePartnerView(),
   'GET /partners/mila-reads/terms': CARD,
   'GET /partners/mila-reads/goals': GOALS,
+  'GET /partners/mila-reads/goals/conditions': CONDITIONS,
   'PUT /partners/mila-reads/terms': CARD,
   'PUT /partners/mila-reads/wallet': CARD,
   'PUT /partners/mila-reads/fact-kinds': { ...CARD, factKinds: { kinds: KINDS, allowed: ['user.registered'] } },
 };
+
+const WRITER = ['partners.read', 'partners.write'];
+const openTab = (leaves: string[], answers: Answers = ANSWERS) => mountOperator('/partners/mila-reads/terms', leaves, answers);
+const cardNamed = (name: string) => screen.findByRole('region', { name });
+const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+const saveOf = (card: HTMLElement, name: string) => within(card).getByRole('button', { name }) as HTMLButtonElement;
+const errorOf = (input: HTMLElement) => document.getElementById(input.getAttribute('aria-describedby')?.split(' ').at(-1) ?? '')?.textContent;
+
+/** The Payouts card on the CPA model, with its price grid. */
+async function cpaCard(answers?: Answers) {
+  const calls = openTab(WRITER, answers);
+  const card = await cardNamed('Payouts');
+  fireEvent.click(within(card).getByRole('button', { name: 'CPA' }));
+  return { calls, card, prices: await within(card).findByRole('table', { name: 'Goal prices' }) };
+}
 
 describe('Terms tab', () => {
   it('shows the revenue share fields of a share partner', async () => {
@@ -51,7 +67,7 @@ describe('Terms tab', () => {
     const prices = await within(card).findByRole('table', { name: 'Goal prices' });
     fireEvent.change(within(prices).getByLabelText('Price of goal 2'), { target: { value: '6' } });
     fireEvent.change(within(card).getByLabelText('Reason for the change'), { target: { value: 'Moved to CPA' } });
-    fireEvent.click(within(card).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Save terms' }));
     await waitFor(() =>
       expect(calls.find((c) => c.method === 'PUT' && c.path === '/partners/mila-reads/terms')?.body).toEqual({
         model: 'cpa',
@@ -65,18 +81,85 @@ describe('Terms tab', () => {
     expect(calls.some((c) => c.path === '/partners/mila-reads/wallet')).toBe(false);
   });
 
-  it('writes a new wallet only with partners.settlement', async () => {
-    const calls = mountOperator('/partners/mila-reads/terms', ['partners.read', 'partners.write', 'partners.settlement'], ANSWERS);
-    const card = await screen.findByRole('region', { name: 'Payouts' });
-    fireEvent.change(within(card).getByLabelText('Address'), { target: { value: 'TNewAddress111111111111111111111111' } });
-    fireEvent.click(within(card).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(calls.find((c) => c.path === '/partners/mila-reads/wallet')?.body).toEqual({ rail: 'usdt-trc20', address: 'TNewAddress111111111111111111111111' }));
+  it.each(['$6,00.0', '1,000.00', '1,000', '6.005', '-6', 'six'])('refuses the goal price %s under its field and turns Save off', async (text) => {
+    const { calls, card, prices } = await cpaCard();
+    const field = within(prices).getByLabelText('Price of goal 2');
+    type(field, text);
+    expect([field.getAttribute('aria-invalid'), errorOf(field)]).toEqual(['true', 'Write the price as 6.00.']);
+    expect(card.textContent).toContain('Goal 2: write the price as 6.00. Nothing is saved.');
+    expect(saveOf(card, 'Save terms').disabled).toBe(true);
+    type(field, '6,50');
+    expect(field.getAttribute('aria-invalid')).toBeNull();
+    fireEvent.click(saveOf(card, 'Save terms'));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ goalPrices: { '1': 150, '2': 650 } }));
+  });
+
+  it('takes an empty goal price as no price', async () => {
+    const { calls, card, prices } = await cpaCard();
+    type(within(prices).getByLabelText('Price of goal 1'), '');
+    fireEvent.click(saveOf(card, 'Save terms'));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ goalPrices: {} }));
+  });
+
+  it('says for each goal whether the partner may change it', async () => {
+    const { prices } = await cpaCard({ ...ANSWERS, 'GET /partners/mila-reads/goals': { ...GOALS, rows: GOALS.rows.map((g) => ({ ...g, met: 0, locked: false })) } });
+    const may = () => within(prices).getAllByRole('row').slice(1).map((r) => r.querySelector('td:last-child')?.textContent);
+    expect(may()).toEqual(['No, it has a price', 'Yes']);
+    type(within(prices).getByLabelText('Price of goal 2'), '6');
+    expect(may()).toEqual(['No, it has a price', 'No, it has a price']);
+  });
+
+  it('keeps Save off while the goals of a CPA partner are not read', async () => {
+    openTab(WRITER, Object.fromEntries(Object.entries(ANSWERS).filter(([key]) => key !== 'GET /partners/mila-reads/goals')));
+    const card = await cardNamed('Payouts');
+    fireEvent.click(within(card).getByRole('button', { name: 'CPA' }));
+    expect(saveOf(card, 'Save terms').disabled).toBe(true);
+  });
+
+  it.each([
+    ['Revenue share, %', '', 'Write a share from 0 to 100, such as 25.'],
+    ['Revenue share, %', '120', 'Write a share from 0 to 100, such as 25.'],
+    ['Payout period, days', '3', 'Write a whole number of days from 7 to 365.'],
+    ['Minimum to request, USD', '$50', 'Write the sum as 6.00.'],
+  ])('refuses %s with the text "%s" and turns Save off', async (label, text, error) => {
+    const calls = openTab(WRITER);
+    const card = await cardNamed('Payouts');
+    const field = within(card).getByLabelText(label);
+    type(field, text);
+    expect(errorOf(field)).toBe(error);
+    fireEvent.click(saveOf(card, 'Save terms'));
+    expect([saveOf(card, 'Save terms').disabled, calls.some((c) => c.method === 'PUT')]).toEqual([true, false]);
+  });
+
+  it('saves the wallet alone for an operator with partners.settlement and without partners.write', async () => {
+    const calls = openTab(['partners.read', 'partners.settlement']);
+    const card = await cardNamed('Payout wallet');
+    type(within(card).getByLabelText('Address'), 'TNewAddress111111111111111111111111');
+    fireEvent.click(saveOf(card, 'Save wallet'));
+    await waitFor(() => expect(calls.filter((c) => c.method === 'PUT').map((c) => [c.path, c.body])).toEqual([['/partners/mila-reads/wallet', { rail: 'usdt-trc20', address: 'TNewAddress111111111111111111111111' }]]));
+    const payouts = await cardNamed('Payouts');
+    expect((within(payouts).getByLabelText('Revenue share, %') as HTMLInputElement).disabled).toBe(true);
+    expect(within(payouts).queryByRole('button', { name: 'Save terms' })).toBeNull();
+  });
+
+  it('clears the wallet with the network and refuses an address with no network', async () => {
+    const calls = openTab(['partners.read', 'partners.settlement']);
+    const card = await cardNamed('Payout wallet');
+    type(within(card).getByLabelText('Network'), '');
+    const address = within(card).getByLabelText('Address') as HTMLInputElement;
+    expect(address.value).toBe('');
+    type(address, 'TNewAddress111111111111111111111111');
+    expect(saveOf(card, 'Save wallet').disabled).toBe(true);
+    type(address, '');
+    fireEvent.click(saveOf(card, 'Save wallet'));
+    await waitFor(() => expect(calls.find((c) => c.path === '/partners/mila-reads/wallet')?.body).toEqual({ rail: null, address: null }));
   });
 
   it('locks the wallet for an operator without partners.settlement', async () => {
-    mountOperator('/partners/mila-reads/terms', ['partners.read', 'partners.write'], ANSWERS);
-    const card = await screen.findByRole('region', { name: 'Payouts' });
+    openTab(WRITER);
+    const card = await cardNamed('Payout wallet');
     expect((within(card).getByLabelText('Address') as HTMLInputElement).disabled).toBe(true);
+    expect(within(card).queryByRole('button', { name: 'Save wallet' })).toBeNull();
   });
 
   it('limits the fact kinds of the partner to the chosen kinds', async () => {

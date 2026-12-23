@@ -25,3 +25,11 @@ export function goalNumberOf(kind: string): number | null {
   const m = GOAL_KIND.exec(kind);
   return m?.[1] === undefined ? null : Number(m[1]);
 }
+
+/** The item of a content fact as `<kind>:<key>`, or null. The first start names it in the payload only: its subject is empty. */
+export function contentOf(fact: { kind: string; subject: string; payload: Record<string, unknown> }): string | null {
+  if (!fact.kind.startsWith('content.')) return null;
+  const target = fact.payload.target as { kind?: unknown; key?: unknown } | undefined;
+  if (typeof target?.kind === 'string' && typeof target.key === 'string') return `${target.kind}:${target.key}`;
+  return fact.subject === '' ? null : fact.subject;
+}

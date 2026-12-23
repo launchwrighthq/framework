@@ -20,7 +20,8 @@ export interface PartnerUserView {
   country: string | null;
   goals: number[];
   utm: Record<string, string>;
-  paidMinor: number;
+  /** Absent while the viewer may not see payments. */
+  paidMinor?: number;
   columns: Record<string, string | number>;
 }
 
@@ -47,7 +48,7 @@ function Facts({ user, currency, columns }: { user: PartnerUserView; currency: s
     ['Country', user.country ?? '-'],
     ['Goals met', user.goals.length === 0 ? 'None' : user.goals.join(', ')],
     ['UTM', utm.length === 0 ? '-' : utm.join(', ')],
-    ...(currency === undefined ? [] : [['Paid', money(user.paidMinor, currency)] as [string, ReactNode]]),
+    ...(currency === undefined || user.paidMinor === undefined ? [] : [['Paid', money(user.paidMinor, currency)] as [string, ReactNode]]),
     ...columns.map((c): [string, ReactNode] => [c.label, user.columns[c.name] ?? '-']),
   ];
   return (

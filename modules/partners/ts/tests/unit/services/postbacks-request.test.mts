@@ -27,8 +27,13 @@ describe('checkPostback', () => {
     ['https://{click_id}.example/pb', 'partners.postback.url'],
     ['https://track.example/pb?x={nope}', 'partners.postback.placeholder'],
     ['https://track.example/pb', 'partners.postback.no_user'],
+    ['https://track.example:8443/pb?cid={click_id}', 'partners.postback.port'],
   ])('refuses %s with %s', (url, code) => {
     expect(() => checkPostback({ url, params: [] })).toThrow(expect.objectContaining({ code }));
+  });
+
+  it('accepts the port of https in the address', () => {
+    expect(() => checkPostback({ url: 'https://track.example:443/pb?cid={click_id}', params: [] })).not.toThrow();
   });
 
   it('refuses a duplicate name, a bad name, a long value and too many rows', () => {

@@ -6,5 +6,5 @@
     "jsxImportSource": "solid-js",
     "types": ["node", "vite/client"]
   },
-  "include": ["src/**/*.mts", "src/**/*.tsx", "vite.config.ts"]
+  "include": ["src/**/*.mts", "src/**/*.tsx", "src/**/*.d.ts", "vite.config.ts"]
 }

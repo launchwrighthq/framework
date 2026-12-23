@@ -42,7 +42,7 @@ export interface RewardEarnedPayload {
 export const referralClaimed = defineEvent<ClaimedPayload>('referrals.claimed');
 /** A claim left `pending` for `confirmed`. */
 export const referralConfirmed = defineEvent<ClaimPayload>('referrals.confirmed');
-/** An operator rejected a claim. */
+/** An operator rejected a claim, or an account merge did: then the reason is `merged` and the actor `system`. */
 export const referralRejected = defineEvent<RejectedPayload>('referrals.rejected');
 /** An earner got a reward of one source and kind. */
 export const rewardEarned = defineEvent<RewardEarnedPayload>('referrals.reward_earned');

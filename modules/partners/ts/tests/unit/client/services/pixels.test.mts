@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { firePixels, pageTags, type TiktokInstance } from '../../../../src/client/services/pixels.mts';
-import type { PendingPixelsAnswer } from '../../../../src/client/services/queries.mts';
+import { browserIdsOf, firePixels, pageTags, postBrowserIds, type TiktokInstance } from '../../../../src/client/services/pixels.mts';
+import type { PartnersFetch, PendingPixelsAnswer } from '../../../../src/client/services/queries.mts';
 
 /** A tag that records each call as its argument list. */
 function recorder(): { calls: unknown[][]; tag: (...args: unknown[]) => void } {
@@ -66,5 +66,37 @@ describe('pageTags', () => {
   it('takes only the tags that the page holds', () => {
     const fbq = recorder().tag;
     expect(pageTags({ fbq, ttq: [], gtag: 'not a tag' })).toEqual({ fbq });
+  });
+});
+
+describe('browserIdsOf', () => {
+  it('reads the cookies of the vendor tags and the click ids of the address', () => {
+    const cookie = '_fbp=fb.1.1765.42; _ttp=tt-cookie; _ga=GA1.1.123456.1765000000; other=1';
+    expect(browserIdsOf({ cookie, search: '?gclid=g-1&ttclid=t-1&fbclid=click', now: 1_765_706_400_000 })).toEqual({
+      fbp: 'fb.1.1765.42',
+      fbc: 'fb.1.1765706400000.click',
+      ttp: 'tt-cookie',
+      ttclid: 't-1',
+      gclid: 'g-1',
+      ga_client_id: '123456.1765000000',
+    });
+  });
+
+  it('keeps the click cookie of Meta when the address has no click', () => {
+    expect(browserIdsOf({ cookie: '_fbc=fb.1.1.old', search: '', now: 1 })).toEqual({ fbc: 'fb.1.1.old' });
+  });
+});
+
+describe('postBrowserIds', () => {
+  it('posts the ids with the CSRF token and sends nothing without an id', async () => {
+    const sent: Array<[string, unknown]> = [];
+    const fetch: PartnersFetch = (url, init) => {
+      sent.push([url, init]);
+      return Promise.resolve(Response.json({ stored: true }));
+    };
+    const opts = { baseUrl: 'https://api.example', fetch, csrf: () => 'token-1' };
+    expect(await postBrowserIds({}, opts)).toBe(false);
+    expect(await postBrowserIds({ fbp: 'fb.1.1.1' }, opts)).toBe(true);
+    expect(sent).toEqual([['https://api.example/v1/partners/pixels/ids', expect.objectContaining({ method: 'POST', credentials: 'include', body: '{"fbp":"fb.1.1.1"}', headers: expect.objectContaining({ 'x-csrf-token': 'token-1' }) })]]);
   });
 });

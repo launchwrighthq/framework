@@ -15,6 +15,8 @@ export const magicLinks = table(
     /** SHA-256 hex of the link token. */
     tokenHash: col.text().unique(),
     email: col.text(),
+    /** The visitor that asked for the link. A sign-up in another browser keeps the referral of this visitor. */
+    visitorId: col.text().nullable(),
     createdAt: col.createdAt(),
     expiresAt: col.timestamp(),
     usedAt: col.timestamp().nullable(),
@@ -31,6 +33,8 @@ export const emailCodes = table(
     email: col.text(),
     /** HMAC-SHA256 hex of the code under `auth.secret`. Six digits are too few for a bare hash. */
     codeHash: col.text(),
+    /** The visitor that asked for the code. A sign-up in another browser keeps the referral of this visitor. */
+    visitorId: col.text().nullable(),
     attempts: col.integer().default(0),
     createdAt: col.createdAt(),
     expiresAt: col.timestamp(),

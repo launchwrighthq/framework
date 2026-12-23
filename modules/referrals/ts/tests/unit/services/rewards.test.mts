@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { claims, REFERRAL_REWARDS, rewardEarned, rewards, shareOf } from '../../../src/index.mts';
-import { insertChain } from '../../../src/testing/index.mts';
+import { claims, REFERRAL_CLAIMS, REFERRAL_REWARDS, referralConfirmed, rewardEarned, rewards, shareOf, sourceReversals } from '../../../src/index.mts';
+import { insertChain, insertClaim } from '../../../src/testing/index.mts';
 import { TENANT } from '../../support/app.mts';
 import { RATES, type RewardsApp, rewardsApp } from '../../support/rewards.mts';
 
@@ -67,6 +67,56 @@ describe('RewardService.accrue', () => {
     const ids = await insertChain(t.db, 3);
     await t.db.update(claims).set({ state: 'pending' });
     expect(await pay(ids[2] as string, 10_000)).toEqual([]);
+  });
+});
+
+describe('RewardService.accrue with a pending claim', () => {
+  const invite = async (o: Parameters<typeof insertClaim>[1] = {}) => {
+    const friend = await t.signUp(`friend-${randomUUID()}`);
+    return { friend, claim: await insertClaim(t.db, { inviteeId: friend, ...o }) };
+  };
+  const stateOf = async (claimId: string) => (await t.app.get(REFERRAL_CLAIMS).get(TENANT, claimId)).state;
+
+  it('confirms the claim of a payer that qualifies and pays the inviter', async () => {
+    const { friend, claim } = await invite();
+    expect((await pay(friend, 10_000)).map((r) => [r.earnerId, r.depth])).toEqual([[claim.inviterId, 1]]);
+    expect(await stateOf(claim.id)).toBe('confirmed');
+    expect(await t.events(referralConfirmed)).toEqual([expect.objectContaining({ claimId: claim.id })]);
+  });
+
+  it('confirms the pending claim of the inviter too, so the level above earns', async () => {
+    const { friend: inviter, claim: above } = await invite();
+    const { friend } = await invite({ inviterId: inviter });
+    expect((await pay(friend, 10_000)).map((r) => [r.earnerId, r.depth])).toEqual([
+      [inviter, 1],
+      [above.inviterId, 2],
+    ]);
+  });
+
+  it('confirms in the transaction of the payment, so a rollback keeps the claim pending', async () => {
+    const { friend, claim } = await invite();
+    const failed = t.db.transaction(async (tx) => {
+      const rows = await t.app.get(REFERRAL_REWARDS).accrue({ tenantId: TENANT, sourceKind: 'payment', sourceId: 'p1', sourceUserId: friend, bases: [{ kind: 'money', amount: 10_000 }] }, { tx });
+      throw new Error(`rolled back ${rows.length} reward`);
+    });
+    await expect(failed).rejects.toThrow('rolled back 1 reward');
+    expect(await stateOf(claim.id)).toBe('pending');
+  });
+
+  it.each([
+    { name: 'is held', o: { state: 'held' }, state: 'held' },
+    { name: 'came through a partner link', o: { partnerLinkId: randomUUID() }, state: 'pending' },
+    { name: 'is older than the claim window', o: { claimedAt: new Date('2020-01-01T00:00:00Z') }, state: 'pending' },
+  ])('leaves a claim that $name, and pays nobody', async ({ o, state }) => {
+    const { friend, claim } = await invite(o);
+    expect(await pay(friend, 10_000)).toEqual([]);
+    expect(await stateOf(claim.id)).toBe(state);
+  });
+
+  it('marks a payment that came before its payer qualified, so the recovery does not pay it later', async () => {
+    const { inviteeId } = await insertClaim(t.db);
+    await pay(inviteeId, 10_000, 'early');
+    expect((await t.db.select().from(sourceReversals)).map((r) => [r.sourceId, r.checkedAt !== null])).toEqual([['early', true]]);
   });
 });
 

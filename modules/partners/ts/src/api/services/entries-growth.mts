@@ -14,7 +14,6 @@ const LINK_EXAMPLE = {
   name: 'Spring',
   kind: 'direct',
   target: null,
-  opensTelegram: false,
   offer: null,
   goalPrompt: null,
   params: [{ name: 'utm_source', enabled: true, required: true }],

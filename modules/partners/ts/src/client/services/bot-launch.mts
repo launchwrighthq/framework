@@ -1,7 +1,8 @@
 // The Mini App launch through a partner bot, on the app side. A leased bot opens the Mini App at
-// `?bot=<id>&startapp=<payload>`. Call `partnerBotLaunch` before the `initData` sign-in, so referral
-// capture holds the reader's link when the user is made, and again after it, so the reader's
+// `?bot=<id>&startapp=<payload>`. Await `partnerBotLaunch` before the `initData` sign-in, so the
+// visitor holds the reader's link when the user is made, and call it again after it, so the reader's
 // `bot.started` fact gets its app user. No UI framework.
+import { type CapturedLink, parseCapture } from '@launchwrighthq/referrals/client';
 import { cookieCsrf, PartnersClientError, type PartnersFetch } from './queries.mts';
 
 /** The launch of the page: the bot id, the `startapp` value and the raw `initData`. */
@@ -11,15 +12,8 @@ export interface BotLaunchInput {
   startapp?: string;
 }
 
-/** `POST /v1/partners/bot-launch`: the start payload of the reader's link, on the first launch only. */
-export interface BotLaunchAnswer {
-  payload: string | null;
-}
-
-/** The capture of `@launchwrighthq/referrals/client`, in the shape that the launch calls. */
-export interface LaunchCapture {
-  capture(arrival: { kind: 'telegram'; startParam: string }): Promise<unknown>;
-}
+/** `POST /v1/partners/bot-launch`: what the server captured, and the target that the app opens. */
+export type BotLaunchAnswer = CapturedLink;
 
 export interface BotLaunchOptions {
   /** Default: `window.location`. */
@@ -33,8 +27,14 @@ export interface BotLaunchOptions {
   csrf?: () => string | undefined;
 }
 
-/** What a launch did: `none` (no partner bot launch), `launched` (no payload to capture) or `captured`. */
+/** What a launch did: `none` (no partner bot launch), `launched` (nothing new to capture) or `captured`. */
 export type BotLaunchOutcome = 'none' | 'launched' | 'captured';
+
+/** The outcome of a launch with the item that its link opens. Null: the app opens its main page. */
+export interface LaunchCapture {
+  outcome: BotLaunchOutcome;
+  target: CapturedLink['target'];
+}
 
 /** The launch of the page, or null when the page did not open through a bot or has no `initData`. */
 export function botLaunchOf(opts: Pick<BotLaunchOptions, 'location' | 'telegram'> = {}): BotLaunchInput | null {
@@ -48,9 +48,11 @@ export function botLaunchOf(opts: Pick<BotLaunchOptions, 'location' | 'telegram'
 }
 
 export function parseBotLaunch(v: unknown): BotLaunchAnswer {
-  const payload = typeof v === 'object' && v !== null ? (v as { payload?: unknown }).payload : undefined;
-  if (payload === null || typeof payload === 'string') return { payload };
-  throw new PartnersClientError(0, 'partners.client.answer', 'Answer field "payload" is not a string or null');
+  try {
+    return parseCapture(v);
+  } catch (cause) {
+    throw new PartnersClientError(0, 'partners.client.answer', 'The answer of the bot launch is not a capture', { cause });
+  }
 }
 
 /** Posts the launch to `POST /v1/partners/bot-launch`. */
@@ -70,14 +72,12 @@ export async function postBotLaunch(input: BotLaunchInput, opts: Pick<BotLaunchO
 }
 
 /**
- * Posts the launch of the page and gives its start payload to referral capture as a Telegram
- * arrival. A page that did not open through a bot sends nothing.
+ * Posts the launch of the page. The server captures the referral of the reader's link in this
+ * request. A page that did not open through a bot sends nothing.
  */
-export async function partnerBotLaunch(referrals: LaunchCapture, opts: BotLaunchOptions = {}): Promise<BotLaunchOutcome> {
+export async function partnerBotLaunch(opts: BotLaunchOptions = {}): Promise<LaunchCapture> {
   const launch = botLaunchOf(opts);
-  if (launch === null) return 'none';
-  const answer = await postBotLaunch(launch, opts);
-  if (answer.payload === null) return 'launched';
-  await referrals.capture({ kind: 'telegram', startParam: answer.payload });
-  return 'captured';
+  if (launch === null) return { outcome: 'none', target: null };
+  const { outcome, target } = await postBotLaunch(launch, opts);
+  return { outcome: outcome === 'captured' ? 'captured' : 'launched', target };
 }

@@ -12,11 +12,12 @@ The module is TS only.
 
 | Part | Exports |
 |---|---|
-| Service | token `PAYMENTS`, `PaymentService`: `checkout`, `subscribe`, `retry`, `confirmPurchase`, `handleWebhook`, `apply`, `refund`, `cancelSubscription`, `reconcile`, `retryEvents`, `getOrder`, `getPayment`, `paymentsOf`, `listOrders` |
+| Service | token `PAYMENTS`, `PaymentService`: `checkout`, `subscribe`, `retry`, `confirmPurchase`, `handleWebhook`, `apply`, `refund`, `cancelSubscription`, `reconcile`, `retryEvents`, `settledAfter`, `getOrder`, `getPayment`, `paymentsOf`, `listOrders` |
+| Fees | token `PAYMENT_FEE`, `PaymentFeeHook`. See "Fees". |
 | Entitlements | token `ENTITLEMENTS`, `EntitlementService`: `grant`, `revoke`, `has(subject, feature)`, `list(subject)` |
 | Drivers | token `PAYMENT_DRIVERS`, `PaymentManager`, `PaymentDriver`, `StripePaymentDriver`, `WhopPaymentDriver`, `RelayPaymentDriver`, `TelegramStarsPaymentDriver`, `AppStorePaymentDriver`, `GooglePlayPaymentDriver`, `FakePaymentDriver` |
 | Chain readers | token `CHAIN_READER`, `ChainReader`, `EvmRpcChainReader`, `FakeChainReader` |
-| Exchange rates | token `FX`, `FxService`: `rateOn`, `convert`, `refresh`, `backfill`, `backfillGaps`; token `FX_SOURCES`, `FxSourceManager`, `FxSource`, `FrankfurterFxSource`, `OpenErApiFxSource`, `CoingeckoFxSource`, `BinanceFxSource`, `FakeFxSource`; `FX_CURRENCIES`, `fxCurrency`, `findFxCurrency`, `FX_BASE`. See "Exchange rates". |
+| Exchange rates | token `FX`, `FxService`: `rateOn`, `convert`, `exchange`, `refresh`, `backfill`, `backfillGaps`; token `FX_SOURCES`, `FxSourceManager`, `FxSource`, `FrankfurterFxSource`, `OpenErApiFxSource`, `CoingeckoFxSource`, `BinanceFxSource`, `FakeFxSource`; `FX_CURRENCIES`, `fxCurrency`, `findFxCurrency`, `FX_BASE`. See "Exchange rates". |
 | State changes | `transition`, `canTransition`, `ORDER_TRANSITIONS`, `PAYMENT_TRANSITIONS` |
 | Money | `Money` (`{ currency, minor: bigint }`), `money`, `toMinor`, `toMajor`, `currencyDecimals`, `moneyJson` |
 | Routes | `paymentsRoutes` (default export of `routes.mts`), `webhookRoutes(bodyLimit)`, `receiveWebhook` |
@@ -58,6 +59,7 @@ Section `payments`:
 | `fx.refresh.enabled` | `true` | Schedules job `payments.fx.refresh` when `fx.sources` names a source. |
 | `fx.refresh.cron` | `0 * * * *` | The cron of the job, in UTC: once an hour. |
 | `fx.currencies` | every code of `FX_CURRENCIES` but USD | The codes that the refresh asks for. A code outside the list fails the config parse. |
+| `fx.fixed` | `{}` | USD for one unit of a currency without a market rate, as a decimal string, for example `{ XTR: '0.013' }`. A code of `FX_CURRENCIES` fails the config parse. |
 
 Boot builds the default driver and each configured driver. A missing or bad key fails boot with
 `BootError` that names the key, for example `payments.drivers.stripe.secretKey`, and the env file.
@@ -175,7 +177,14 @@ Driver notes:
   webhook and a poll that come together settle once (`already`).
 - **Outbox.** `payments.settled`, `payments.refunded` and `payments.subscription_updated` are
   written with `writeOutbox` in the transaction of the change. `payments.checkout_started` is
-  written in the transaction of a new order, once per order. Listen with `outbox.on(...)`.
+  written in the transaction of a new order, once per order. Listen with `outbox.on(...)`. The
+  settled, refunded and disputed events of one payment share the ordering key `payment:<payment
+  id>`, so they arrive in the order of the changes. An event that was written before an upgrade
+  can lack `fee`, `reversed`, `paymentAmount` and the `refundedTotal` of a dispute.
+- **Reversals.** `payments.refunded` names the refund (`refundRef`), its `amount`, the
+  `refundedTotal` so far and the `paymentAmount`. `payments.disputed` names the `state` (`open`,
+  `won`, `lost`), the same two totals and the `disputeRef`. A payment that settles after its whole
+  refund or its lost dispute has `reversed: true` in `payments.settled`.
 - **Proof.** For a driver with `verifySettlement`, the proof is read before the transaction. One
   fill pays one price. A settled payment records what it took from each part of its proof
   (`SettlementProof.parts`, else the whole proof) in `payments_credits`, and the service locks each
@@ -196,7 +205,8 @@ Driver notes:
 - **Disputes.** An event with `dispute` moves a paid payment to `disputed` (`open`), back to the
   state it had before the dispute (`won`: `succeeded`, or `partially_refunded` after a partial
   refund), or to `refunded` (`lost`: the order is `refunded` and its entitlements end).
-  Each step writes `payments.disputed`.
+  Each step writes `payments.disputed`. A refund during an open dispute counts too, and a whole
+  refund ends in `refunded`.
 - **Retry.** `retry(orderId, method, { customer, returnUrls, ui })` adds a payment attempt to a
   `pending` or `expired` order, for example with another chain or asset. An open payment of the same
   method younger than `quotes.reuseMs` comes back with `reused: true` and no provider call. Past
@@ -205,6 +215,30 @@ Driver notes:
   frame of a tenant, an order of another tenant throws `payments.not-found`.
 - **Webhook lookups.** A webhook names no tenant, so the lookup by `(driver, provider_ref)` reads
   across tenants. Each write after it is scoped to the payment's tenant.
+
+## Fees
+
+A payment keeps the `fee` of its provider in minor units of its own currency, and
+`payments.settled` carries it. The fee comes from `PaymentEvent.fee` of the driver, else from the
+hook that a project binds to `PAYMENT_FEE`:
+
+```ts
+app.instance(PAYMENT_FEE, ({ driver, amount }) => (driver === 'stripe' ? { currency: amount.currency, minor: (amount.minor * 29n) / 1000n + 30n } : null));
+```
+
+The hook runs in the transaction of the settlement (`tx`), so it makes no network call. Without a
+fee, `fee` is null and the payment counts by its price. A fee in another currency, below 0 or
+above the price is left out, and the service logs `payments.fee.refused`. A trial has no fee.
+Of the shipped drivers, only `fake` names a fee.
+
+## Reading settled payments again
+
+`settledAfter({ after, from, to, limit, where })` gives the settled payments of every tenant by
+their last change, with the payloads that their events carried:
+`{ payments: [{ tenantId, paymentId, settledAt, changedAt, settled, refunds, dispute }], next }`.
+`next` is the cursor of the next page, or null. `where` adds a condition on the tables `payments`
+and `orders`, such as `not exists` over a table of the caller. A payment that changes comes again,
+so a consumer writes on its own key. The method checks no actor: call it from a job only.
 
 ## Entitlements
 
@@ -326,12 +360,14 @@ payments: { fx: { sources: ['frankfurter', 'open-er-api', 'coingecko', 'binance'
 |---|---|
 | `rateOn(currency, day, { tx }?)` | The stored rate of `day`, else of the nearest earlier day that has one: `{ currency, day, value, quoted, usdPerUnit, source }`. `day` in the answer is the day of the rate used. USD gives the rate 1. |
 | `convert(amountMinor, currency, day, { tx }?)` | `{ usdMinor, rate }`: the amount in USD cents, rounded once, half away from zero, with exact decimals. `amountMinor` is a `number` or a `bigint` in the minor digits of `FX_CURRENCIES`. |
+| `exchange(amountMinor, from, to, day, { tx }?)` | `{ minor, rate, day, source }`: the amount in the minor units of `to`, rounded once. `rate` is units of `to` for one unit of `from`, as a decimal string. One currency on both sides needs no rate. |
 | `refresh()` | Stores the newest rate of each code from the sources. Job `payments.fx.refresh` calls it under leader lock `payments.fx.refresh`, so one replica calls the sources. |
 | `backfill(currencies, from, to)` | Stores each day from `from` to `to` from the sources with the `history` capability. Call it before a conversion of past days, for example a spend import. A second run replaces the same rows. |
 | `backfillGaps(currencies, from, to)` | `backfill` of the days from `from` to `to` that have no stored rate: only the codes with such a day, over the span of those days. It asks nothing when every day has a rate. The campaigns of `partners` call it before a conversion. |
 
 A currency without a stored rate on or before the day is refused with `payments.fx.no_rate`. The
-service never takes a missing rate as 1:1. Other errors: `payments.fx.currency` (a code outside
+service never takes a missing rate as 1:1. A currency of `fx.fixed` has its rate on every day, with
+the source `fixed`. Other errors: `payments.fx.currency` (a code outside
 `FX_CURRENCIES`), `payments.fx.day` (not a `YYYY-MM-DD` day), `payments.fx.amount` (not a safe
 integer). `refresh` and `backfill` log `payments.fx.source.failed` for a failed source and
 `payments.fx.missing` for the codes that no source priced. Both return `{ written, sources, missing }`.
@@ -360,7 +396,8 @@ A fiat source quotes units per USD (`quoted: 'per_usd'`), a coin source USD per 
 `payments_orders`, `payments_payments`, `payments_credits`, `payments_entitlements`,
 `payments_events` and `payments_reversals` (table keys `payments.orders`, `payments.payments`,
 `payments.credits`, `payments.entitlements`, `payments.events`, `payments.reversals`). Orders, payments and entitlements have `tenant_id`. A
-payment keeps `method` (the `PayMethod.id`) and `seller`. Settlement also writes `queue_inbound`
+payment keeps `method` (the `PayMethod.id`), `seller`, `fee`, `refund_log` (each refund with its
+amount and the total after it) and `dispute` (the newest one). Settlement also writes `queue_inbound`
 and `queue_outbox`.
 
 `payments_credits` holds one row per settled payment and proof part: the driver, the part ref, the

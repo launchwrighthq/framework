@@ -3,9 +3,11 @@
 import { CONSOLE_KINDS as AUTH_KINDS } from '@launchwrighthq/auth';
 import { CONSOLE_KINDS } from '@launchwrighthq/console';
 import type { App } from '@launchwrighthq/kernel';
+import { registeredSchedules } from '@launchwrighthq/queue';
 import { PERMISSIONS } from '@launchwrighthq/rbac';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LOGIN_AS_IDLE_MS, PARTNER_LEAF_NAMES, PARTNER_LEAVES, PartnerLeafRegistry } from '../../src/index.mts';
+import { RETENTION_TASK } from '../../src/jobs/retention.job.mts';
 import { bootApp, PARTNER_HOST } from '../support/app.mts';
 
 const MINUTE = 60_000;
@@ -46,6 +48,15 @@ describe('partnersProvider', () => {
   it('counts a product leaf among the leaves of the console kind', async () => {
     app = await bootApp({ register: (a) => a.instance(PARTNER_LEAVES, new PartnerLeafRegistry().register('reports.read')) });
     expect(app.get(CONSOLE_KINDS).get('partner').leaves()).toContain('reports.read');
+  });
+
+  it('takes its cron schedule back at shutdown', async () => {
+    const names = () => registeredSchedules().map((s) => s.name);
+    app = await bootApp();
+    expect(names()).toContain(RETENTION_TASK);
+    await app.shutdown();
+    app = undefined;
+    expect(names()).not.toContain(RETENTION_TASK);
   });
 
   it('registers the operator leaves in rbac', async () => {

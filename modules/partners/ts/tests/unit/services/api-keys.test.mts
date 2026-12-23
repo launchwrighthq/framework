@@ -1,5 +1,7 @@
 // The API keys of a partner: the cap, the rotation by the creator, and the revocation when the
 // creator loses the partner.
+import { users } from '@launchwrighthq/auth';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { API_KEYS_MAX, PARTNER_API_KEYS } from '../../../src/api/index.mts';
 import { PARTNER_MEMBERS, PARTNERS, type PartnerRow } from '../../../src/index.mts';
@@ -39,6 +41,13 @@ describe('PartnerApiKeyService', () => {
     await expect(service.rotate(partner, row.id, writer(owner))).rejects.toMatchObject({ status: 403, code: 'partners.api.key.not_yours' });
     const rotated = await service.rotate(partner, row.id, writer(member));
     expect([await service.verify(key), (await service.verify(rotated.key))?.id]).toEqual([undefined, row.id]);
+  });
+
+  it.each(['blocked', 'erased', 'merged'])('answers 403 to the key of a person whose account is %s', async (status) => {
+    const key = await t.key(partner, owner);
+    await t.db.update(users).set({ status }).where(eq(users.id, owner));
+    const res = await t.call('/v1/partner/links', { bearer: key });
+    expect([res.status, (await res.json()).error.code]).toEqual([403, 'api.key.suspended']);
   });
 
   it('revokes the keys of a member when the member is removed', async () => {

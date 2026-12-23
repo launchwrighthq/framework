@@ -20,6 +20,8 @@ export interface PixelIdentity {
   externalId: string;
   /** The hex SHA-256 of the trimmed lower case email. */
   emailHash?: string;
+  /** The hex SHA-256 of the email as Google writes it: `googleEmail` of the Data Manager driver. */
+  googleEmailHash?: string;
   /** Click ids and browser ids by vendor name: `fbclid`, `fbc`, `fbp`, `ttclid`, `ttp`, `gclid`, `gbraid`, `wbraid`, `ga_client_id`. */
   clickIds: Readonly<Record<string, string>>;
   userAgent?: string;

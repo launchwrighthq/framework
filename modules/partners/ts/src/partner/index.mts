@@ -27,6 +27,7 @@ import { mountTagTwins } from '../http/tags.mts';
 import { mountUserTwins } from '../http/users.mts';
 import { PARTNER_DOMAINS } from '../services/domains-tokens.mts';
 import { PARTNER_KIND } from '../services/partners.mts';
+import { PARTNER_REQUEST_KINDS } from '../services/payouts-setup.mts';
 import { addMember, listMembers, removeMember, updateMember } from './http/members.mts';
 import { getPreference, listSessions, partnerMeEndpoint, putPreference, signOutOthers, signOutSession } from './http/session.mts';
 import { PARTNER_PREFIX } from './services/kind.mts';
@@ -57,7 +58,8 @@ export {
  *   `/requests/:id/withdraw`, `/integrations`, `/deliveries`, `/tags`, `/domains` when
  *   `partners.domains` is set, and with `partnerApiProvider`
  *   `/api-access`, `/api-keys`, `/apps` and `/api-docs`. An operator reads the money pages and
- *   never requests or withdraws.
+ *   never requests or withdraws. An operator who adds or changes a member needs
+ *   `partners.login_as` too, because the member link signs in to the partner.
  * - Partner session only: `GET /me`, `GET /sessions`, `POST /sessions/:id/sign-out`,
  *   `POST /sessions/sign-out-others`, `GET` and `PUT /preferences/:key` under `/v1/partner-console`.
  * - The enter, session and sign-out routes of `auth` under `/auth/console/partner`.
@@ -65,8 +67,8 @@ export {
 export function partnerConsoleRoutes(app: App): ModuleRouteTable[] {
   const twin = twinRoutes(app, { kind: PARTNER_KIND, module: 'partners' }, (t) => {
     t.mountTwin('/members', listMembers, { leaf: 'members.read', operator: 'partners.read' });
-    t.mountTwin('/members', addMember, { leaf: 'members.write', operator: 'partners.write' });
-    t.mountTwin('/members/:id', updateMember, { leaf: 'members.write', operator: 'partners.write' });
+    t.mountTwin('/members', addMember, { leaf: 'members.write', operator: ['partners.write', 'partners.login_as'] });
+    t.mountTwin('/members/:id', updateMember, { leaf: 'members.write', operator: ['partners.write', 'partners.login_as'] });
     t.mountTwin('/members/:id', removeMember, { leaf: 'members.write', operator: 'partners.write' });
     mountOverviewTwins(t);
     mountRealtimeTwins(t);
@@ -84,7 +86,7 @@ export function partnerConsoleRoutes(app: App): ModuleRouteTable[] {
     t.mountTwin('/settlements', getSettlements, { leaf: 'settlements.read', operator: 'partners.read' });
     t.mountTwin('/settlements/quote', quoteSettlement, { leaf: 'settlements.write', operator: 'partners.read' });
     t.mountTwin('/settlements', requestSettlement, { leaf: 'settlements.write', operator: 'partners.read' });
-    t.mountTwin('/requests/:id/withdraw', withdrawPartnerRequest, { leaf: ['settlements.write', 'links.write', 'broadcasts.write'], operator: 'partners.read' });
+    t.mountTwin('/requests/:id/withdraw', withdrawPartnerRequest, { leaf: app.get(PARTNER_REQUEST_KINDS).partnerLeaves(), operator: 'partners.read' });
     mountIntegrationTwins(t);
     mountDeliveryTwins(t);
     mountTagTwins(t);

@@ -31,12 +31,28 @@ describe('Idempotency-Key', () => {
     expect(((await other.json()) as { error: { code: string } }).error.code).toBe('api.idempotency.mismatch');
   });
 
-  it('frees the key after a failure, so a retry runs', async () => {
+  it('frees the key after a refusal, so a retry runs', async () => {
     const bad = await api.hono.request('/v1/notes', json({ name: 'S' }, bearer(key, { 'idempotency-key': 'k-3' })));
     expect(bad.status).toBe(400);
     const good = await api.hono.request('/v1/notes', json({ name: 'S' }, bearer(key, { 'idempotency-key': 'k-3' })));
     expect(good.status).toBe(400);
     expect(await api.app.get(DB).select().from(apiIdempotency)).toEqual([]);
+  });
+
+  it('keeps the key after a server fault, so a repeat runs nothing and gets a 500', async () => {
+    const publish = () => api.hono.request('/v1/notes/late/publish', json({}, bearer(key, { 'idempotency-key': 'k-4' })));
+    expect((await publish()).status).toBe(500);
+    store.rows.set('late', { id: 'late', name: 'Late', status: 'draft' });
+    const again = await publish();
+    expect(again.status).toBe(500);
+    expect(store.rows.get('late')?.status).toBe('draft');
+  });
+
+  it('stores neither the key nor the response as readable text', async () => {
+    await api.hono.request('/v1/notes', json({ name: 'Sage of the hill' }, bearer(key, { 'idempotency-key': 'k-secret-5' })));
+    const rows = await api.app.get(DB).select().from(apiIdempotency);
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toMatch(/Sage of the hill|k-secret-5/);
   });
 
   it('keeps the keys of two callers apart', async () => {
@@ -66,7 +82,7 @@ describe('IdempotencyStore', () => {
     const begun = await s.begin(start);
     expect(begun.kind).toBe('new');
     await expect(s.begin(start)).rejects.toMatchObject({ status: 409, code: 'api.idempotency.running' });
-    if (begun.kind === 'new') await s.complete(T1, begun.id, 200, { ok: 1 });
+    if (begun.kind === 'new') await s.complete(start, begun.id, 200, { ok: 1 });
     expect(await s.begin(start)).toEqual({ kind: 'replay', status: 200, value: { ok: 1 } });
     now = new Date(now.getTime() + 24 * 3_600_000 + 1);
     expect((await s.begin({ ...start, requestHash: 'h2' })).kind).toBe('new');

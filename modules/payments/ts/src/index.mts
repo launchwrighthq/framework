@@ -50,7 +50,7 @@ export {
   type Subject,
 } from './services/entitlements.mts';
 export { BOTH_SUBSCRIBED, LIVE_SUBSCRIPTION_STATES, paymentsFoldHook, SETTLED_PAYMENT_STATES } from './services/fold.mts';
-export { type FxConversion, type FxDeps, type FxFillSummary, type FxRate, FxService, type FxServiceConfig } from './services/fx.mts';
+export { FX_FIXED_SOURCE, type FxConversion, type FxDeps, type FxExchange, type FxFillSummary, type FxRate, FxService, type FxServiceConfig } from './services/fx.mts';
 export { FX_BASE, FX_CRYPTO_CODES, FX_CURRENCIES, FX_FIAT_CODES, type FxCurrency, type FxCurrencyKind, findFxCurrency, fxCurrency } from './services/fx-currencies.mts';
 export { FxSourceManager, type FxSourcesConfig } from './services/fx-sources.mts';
 export { PaymentManager } from './services/managers.mts';
@@ -68,6 +68,8 @@ export {
   type Paged,
   PaymentService,
   type PaymentDeps,
+  type PaymentFeeHook,
+  type PaymentFeeInput,
   type PaymentFilter,
   type PaymentServiceConfig,
   PROOF_LOCK,
@@ -76,6 +78,7 @@ export {
   type RetryStarted,
   type SubscribeRequest,
 } from './services/payments.mts';
+export { SETTLED_PAGE, SETTLED_PAGE_MAX, type SettledPage, type SettledPayment, type SettledQuery } from './services/settled-payments.mts';
 export { eventFromJson, eventJson } from './services/stored-events.mts';
 export { type DriverDeps, type FetchFn, formEncode, requestJson } from './services/provider-http.mts';
 export {
@@ -96,6 +99,7 @@ export { paymentsRoutes, webhookRoutes } from './routes.mts';
 export {
   type CreditRow,
   credits,
+  type DisputeEntry,
   entitlements,
   type EntitlementRow,
   type FeatureGrant,
@@ -108,7 +112,8 @@ export {
   paymentsTables,
   type ProviderEventRow,
   providerEvents,
+  type RefundEntry,
   reversals,
   type StoredCheckout,
 } from './schema.mts';
-export { CHAIN_READER, ENTITLEMENTS, FX, FX_SOURCES, PAYMENT_DRIVERS, PAYMENTS } from './tokens.mts';
+export { CHAIN_READER, ENTITLEMENTS, FX, FX_SOURCES, PAYMENT_DRIVERS, PAYMENT_FEE, PAYMENTS } from './tokens.mts';

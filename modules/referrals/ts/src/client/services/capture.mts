@@ -1,8 +1,10 @@
 // `captureReferral()`: reads the referral of the page that the visitor arrived on and posts it once,
 // as the auth client posts a first touch. The server keeps the first touch of the visitor cookie,
 // so a second post changes nothing.
-import type { ArrivalInput, ReferralsClient } from './queries.mts';
-import type { CaptureResult } from './types.mts';
+import type { LinkTarget } from '../../services/link-params.mts';
+import type { CapturedLink } from './parse.mts';
+import type { ArrivalInput } from './queries.mts';
+import type { CaptureAnswer } from './types.mts';
 
 /** The parts of `window.location` that the capture reads. */
 export interface CaptureLocation {
@@ -36,9 +38,19 @@ export function arrivalOf(opts: CaptureOptions = {}): ArrivalInput | null {
   return startParam === '' ? null : { kind: 'telegram', startParam };
 }
 
-/** Posts the arrival of the page to `POST /v1/referrals/capture`. Gives `none` without a call when the page carries no referral. */
-export async function captureReferral(client: Pick<ReferralsClient, 'capture'>, opts: CaptureOptions = {}): Promise<CaptureResult> {
+/** The capture call of `createReferralsClient`. */
+export interface CaptureCall {
+  capture(arrival: ArrivalInput): Promise<CaptureAnswer & { target?: LinkTarget | null }>;
+}
+
+/**
+ * Posts the arrival of the page to `POST /v1/referrals/capture`. Open `target` when it is not null:
+ * it is the item that the link of the page names. Gives `none` without a call when the page carries
+ * no referral.
+ */
+export async function captureReferral(client: CaptureCall, opts: CaptureOptions = {}): Promise<CapturedLink> {
   const arrival = arrivalOf(opts);
-  if (arrival === null) return 'none';
-  return (await client.capture(arrival)).outcome;
+  if (arrival === null) return { outcome: 'none', target: null };
+  const { outcome, target } = await client.capture(arrival);
+  return { outcome, target: target ?? null };
 }

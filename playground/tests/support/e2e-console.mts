@@ -45,6 +45,11 @@ export function programPartner(page: Page, opts: { payout?: boolean; integration
   return seededPartner(page, { for: 'owner', leaves: '', seed, ...(opts.payout === true ? { payout: '1' } : {}) });
 }
 
+/** The partner program seed, and the link of a new member who holds `leaves`. */
+export function programMember(page: Page, leaves: readonly string[]): Promise<{ slug: string; link: string }> {
+  return seededPartner(page, { for: 'member', leaves: leaves.join(','), seed: 'program' });
+}
+
 /** A partner whose link `offerToken` gives the welcome credits, and the link of its owner. */
 export function offerPartner(page: Page): Promise<{ slug: string; link: string; offerToken: string | null }> {
   return seededPartner(page, { for: 'owner', leaves: '', seed: 'offer' });

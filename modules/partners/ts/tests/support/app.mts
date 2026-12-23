@@ -82,9 +82,9 @@ export function appConfig(partners: Record<string, unknown> = {}): Record<string
     mail: { default: 'fake', from: 'App <noreply@example.com>' },
     cache: { default: 'memory' },
     auth: { secret: 'a-test-secret-that-is-long-enough-1234', methods: { default: 'fake', drivers: { fake: {} } } },
-    referrals: { sweepCron: null, rewards: { foldEveryMs: null } },
+    referrals: { sweepCron: null, rewards: { foldEveryMs: null, recoverEveryMs: null } },
     console: { routes: { auth: 'session' } },
-    partners: { host: PARTNER_HOST, ...partners },
+    partners: { host: PARTNER_HOST, money: { ledgerEveryMs: null }, ...partners },
   };
 }
 

@@ -9,8 +9,8 @@ const write = 'campaigns.write';
 const feature = 'campaigns';
 
 export const CAMPAIGN_ENTRIES: readonly PartnerApiEntry[] = [
-  fromTwin(listCampaigns, { group: 'campaigns', path: '/campaigns', tool: 'campaigns_list', leaf: read, feature }),
-  fromTwin(getCampaign, { group: 'campaigns', path: '/campaigns/:id', tool: 'campaigns_get', leaf: read, feature, cost: 'heavy' }),
+  fromTwin(listCampaigns, { group: 'campaigns', path: '/campaigns', tool: 'campaigns_list', leaf: read, feature, operatorLeaf: read }),
+  fromTwin(getCampaign, { group: 'campaigns', path: '/campaigns/:id', tool: 'campaigns_get', leaf: read, feature, operatorLeaf: read, cost: 'heavy' }),
   fromTwin(createCampaign, { group: 'campaigns', path: '/campaigns', tool: 'campaigns_create', leaf: write, feature }),
   fromTwin(previewSpend, { group: 'campaigns', path: '/campaigns/preview', tool: 'campaigns_spend_preview', leaf: write, feature }),
   fromTwin(updateCampaign, { group: 'campaigns', path: '/campaigns/:id', tool: 'campaigns_update', leaf: write, feature }),

@@ -6,8 +6,7 @@ import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { deliveries, goals, integrationGoals, integrationLinks, integrations, type IntegrationRow, type IntegrationType, type PostbackParam, type PostbackRow, postbacks } from '../schema.mts';
 import { type DeliveryOutcome, outcomeOf } from './deliveries-state.mts';
 import { goalKind } from './facts-kinds.mts';
-import { pixelKinds } from './integrations-rules.mts';
-import { isPixelType, storedRows } from './pixels.mts';
+import { isPixelType, pixelKinds, storedRows } from './pixels.mts';
 import type { TagRef, TagService } from './tags.mts';
 
 export interface PostbackView {
@@ -100,7 +99,7 @@ export async function integrationViews(db: Db, rows: readonly IntegrationRow[], 
     const numbers = goalMap.get(r.id) ?? [];
     const all = [...every, ...numbers.map(goalKind)];
     const last = lastRows.find((l) => l.integrationId === r.id);
-    const sends = isPixelType(r.type) ? pixelKinds(storedRows(r.settings)) : r.type === 'test' ? all : [...new Set(own.flatMap((p) => postbackSends(p, all)))];
+    const sends = isPixelType(r.type) ? pixelKinds(r.type, storedRows(r.settings)) : r.type === 'test' ? all : [...new Set(own.flatMap((p) => postbackSends(p, all)))];
     return {
       id: r.id,
       type: r.type as IntegrationType,

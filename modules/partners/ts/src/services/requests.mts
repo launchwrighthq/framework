@@ -96,6 +96,11 @@ export class RequestKindRegistry extends NamedRegistry<RequestKindEntry> {
     queue.register(kind);
   }
 
+  /** The partner leaves of the kinds, each once. The withdraw route admits a holder of any one, then checks the leaf of the request. */
+  partnerLeaves(): string[] {
+    return [...new Set(this.list().map((k) => k.partnerLeaf))];
+  }
+
   /** The kinds whose operator leaf `holds` admits. */
   reviewable(holds: (leaf: string) => boolean): string[] {
     return this.list()

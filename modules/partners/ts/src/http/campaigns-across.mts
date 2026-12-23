@@ -6,7 +6,7 @@ import { DB } from '@launchwrighthq/db';
 import { z } from '@launchwrighthq/kernel';
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import { campaigns, partners } from '../schema.mts';
-import { figuresOf, NO_LEADS, plus } from '../services/campaign-figures.mts';
+import { type CampaignFigures, figuresOf, NO_LEADS, plus } from '../services/campaign-figures.mts';
 import { totalsOf } from '../services/campaign-figures-views.mts';
 import { rangeField } from '../services/facts-range.mts';
 import { campaignRows, viewsOf } from './campaigns.mts';
@@ -22,12 +22,12 @@ export const campaignsAcrossSchema = z.object({
 });
 
 /** The sums of the partner rows, from their counts and spend. */
-function programOf(rows: ReadonlyArray<z.output<typeof partnerTotals>>, pick: 'range' | 'figures') {
+function programOf(rows: ReadonlyArray<Record<'range' | 'figures', CampaignFigures>>, pick: 'range' | 'figures') {
   let c = NO_LEADS;
   let spend = 0;
   for (const r of rows) {
     const f = r[pick];
-    c = plus(c, { leads: f.leads, paying: f.paying, earnedMinor: f.returnMinor, netMinor: f.our?.netMinor ?? 0 });
+    c = plus(c, { leads: f.leads, paying: f.paying, earnedMinor: f.returnMinor, netMinor: f.our.netMinor });
     spend += f.spendMinor;
   }
   return figuresOf(c, spend);

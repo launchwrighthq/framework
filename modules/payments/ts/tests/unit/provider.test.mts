@@ -19,6 +19,7 @@ import {
   FX_REFRESH_LOCK,
   FX_SOURCES,
   PAYMENT_DRIVERS,
+  PAYMENT_FEE,
   PAYMENTS,
   payments,
   paymentsConfig,
@@ -213,6 +214,19 @@ describe('payments.reconcile job', () => {
   });
 });
 
+describe('PAYMENT_FEE', () => {
+  it('gives the fee of a payment that the fake driver settles without one', async () => {
+    const fees = provider({ name: 'fees', register: (app) => void app.instance(PAYMENT_FEE, ({ amount }) => ({ currency: amount.currency, minor: 59n })) });
+    const app = await boot({}, [fees]);
+    const { payment } = await app.get(PAYMENTS).checkout({ subject: { tenantId: TENANT, type: 'user', id: 'u1' }, price: { currency: 'USD', minor: 999 }, title: 'Pro', features: [{ feature: 'pro' }] });
+    const fake = app.get(PAYMENT_DRIVERS).driver('fake') as FakePaymentDriver;
+    const signed = fake.sign({ id: 'evt_fee', type: 'payment.updated', providerRef: payment.providerRef as string, status: 'succeeded', amount: { currency: 'USD', minor: '999' } });
+    expect(await app.get(PAYMENTS).handleWebhook('fake', signed.raw, signed.headers)).toBe('settled');
+    const [row] = await app.get(DB).select().from(payments).where(eq(payments.id, payment.id));
+    expect(row?.fee).toBe(59n);
+  });
+});
+
 describe('payments.fx config', () => {
   it('binds FX and schedules no rate refresh when fx.sources is empty', async () => {
     const app = await boot();
@@ -238,6 +252,15 @@ describe('payments.fx config', () => {
     const app = createApp({ providers: base, config: { db: { driver: 'pglite' }, payments: { fx: { sources: ['fake', 'coingecko'], drivers: { coingecko: { key: 'x' } } } } }, logger: quiet });
     open.push(app);
     expect(await failure(app.boot())).toMatchObject({ context: { key: 'payments.fx.drivers.coingecko.key' } });
+  });
+
+  it('gives FX the rates of fx.fixed', async () => {
+    const app = await boot({ fx: { fixed: { XTR: '0.013' } } });
+    expect(await app.get(FX).rateOn('XTR', '2026-12-14')).toMatchObject({ value: '0.013', source: 'fixed' });
+  });
+
+  it.each([{ EUR: '1.1' }, { USD: '1' }, { xtr: '0.013' }, { XTR: '0' }, { XTR: 'free' }])('refuses the fixed rate %j', (fixed) => {
+    expect(paymentsConfig.safeParse({ fx: { fixed } }).success).toBe(false);
   });
 
   it('refuses a currency outside the fx list in fx.currencies', () => {

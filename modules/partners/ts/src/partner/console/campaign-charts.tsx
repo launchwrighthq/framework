@@ -4,9 +4,11 @@
 import { type ChartRow, StackedBars, TimeSeries } from '@launchwrighthq/console/react/charts';
 import type { ReactNode } from 'react';
 import { campaignDay, usd } from './campaign-money.mts';
+import { shows } from './figures.tsx';
 
 export interface SpendEarnedProps {
-  days: ReadonlyArray<{ day: string; spendMinor: number; earnedMinor: number }>;
+  /** `earnedMinor` is absent while the viewer may not see what the partner earns. The chart then shows spend alone. */
+  days: ReadonlyArray<{ day: string; spendMinor: number; earnedMinor?: number | undefined }>;
   paybackDay: string | null;
   height?: number;
 }
@@ -22,19 +24,17 @@ const day = (at: string | number): string => campaignDay(String(at));
 
 /** Spend and earned to date per day, and a dashed rule on the day that earned passes spend. */
 export function SpendEarnedChart({ days, paybackDay, height = 220 }: SpendEarnedProps): ReactNode {
-  const rows: ChartRow[] = days.map((d) => ({ at: d.day, spend: d.spendMinor, earned: d.earnedMinor }));
+  const earns = shows(days, 'earnedMinor');
+  const rows: ChartRow[] = days.map((d) => ({ at: d.day, spend: d.spendMinor, earned: d.earnedMinor ?? null }));
   return (
     <TimeSeries
-      label="Spend and earned"
+      label={earns ? 'Spend and earned' : 'Spend'}
       rows={rows}
-      series={[
-        { key: 'spend', label: 'Spend' },
-        { key: 'earned', label: 'Return' },
-      ]}
+      series={[{ key: 'spend', label: 'Spend' }, ...(earns ? [{ key: 'earned', label: 'Return' }] : [])]}
       formatValue={usd}
       formatTime={day}
       height={height}
-      {...(paybackDay === null ? {} : { mark: { at: paybackDay, label: 'Payback' } })}
+      {...(!earns || paybackDay === null ? {} : { mark: { at: paybackDay, label: 'Payback' } })}
     />
   );
 }

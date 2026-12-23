@@ -2,6 +2,7 @@
 // and its offer, and the parser of the page JSON.
 import { describe, expect, it } from 'vitest';
 import { createPartnersClient, LandingAnswerError, PartnersClientError, parseLandingPage } from '../../../../src/client/index.mts';
+import { doorWithHold } from '../../../../src/client/services/landing-page.mts';
 
 const PAGE = {
   slug: 'ab12cd34',
@@ -20,7 +21,7 @@ const PAGE = {
   cta: 'https://app.example.com/?ref=Ab3dE',
   secondary: { door: 'telegram', url: 'https://t.me/app_bot?startapp=Ab3dE' },
   forward: ['click_id'],
-  offer: { kind: 'free_month', label: 'Free month', fields: { days: 30 }, delayS: 8, hours: 24, hold: { id: 'h1', endsAt: '2026-03-03T10:00:00.000Z', claimed: false } },
+  offer: { kind: 'free_month', label: 'Free month', fields: { days: 30 }, delayS: 8, hours: 24, hold: { id: 'h1', endsAt: '2026-03-03T10:00:00.000Z', claimed: false, door: '0193a5f4-7c1e-7b2a-8d3e-5f6a7b8c9d41' } },
   capture: { kind: 'landing', token: 'Ab3dE', landingId: '0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d40', variant: 'a', language: 'en', clickId: 'ad-77' },
   preview: false,
 };
@@ -48,6 +49,21 @@ describe('parseLandingPage', () => {
   });
 });
 
+describe('doorWithHold', () => {
+  const door = '0193a5f4-7c1e-7b2a-8d3e-5f6a7b8c9d41';
+  const hold = { id: 'h1', endsAt: null, claimed: true, door };
+
+  it('adds the hold to a web address and keeps its other keys', () => {
+    expect(doorWithHold('https://app.example.com/?ref=Ab3dE&c=ad-7', hold)).toBe(`https://app.example.com/?ref=Ab3dE&c=ad-7&hold=${door}`);
+  });
+
+  it('adds the hold to a Telegram address once and keeps its other groups', () => {
+    const once = doorWithHold('https://t.me/app_bot/app?startapp=c7__Ab3dE__ce_ad-7', hold);
+    expect(once).toBe(`https://t.me/app_bot/app?startapp=c7__Ab3dE__ce_ad-7__h_${door.replaceAll('-', '')}`);
+    expect(doorWithHold(once, hold)).toBe(once);
+  });
+});
+
 describe('createPartnersClient landing queries', () => {
   it('reads the page of a slug with the click and the locale', async () => {
     const { c, sent } = client(Response.json(PAGE));
@@ -63,7 +79,7 @@ describe('createPartnersClient landing queries', () => {
   });
 
   it('holds and claims the offer of a page', async () => {
-    const hold = { id: 'h1', endsAt: null, claimed: true };
+    const hold = { id: 'h1', endsAt: null, claimed: true, door: '0193a5f4-7c1e-7b2a-8d3e-5f6a7b8c9d41' };
     const claimed = client(Response.json({ hold }));
     expect(await claimed.c.claimLandingOffer('h1')).toEqual({ hold });
     expect([claimed.sent[0]?.url, claimed.sent[0]?.init.body]).toEqual(['https://api.example.com/v1/landing/offer/claim', JSON.stringify({ hold: 'h1' })]);

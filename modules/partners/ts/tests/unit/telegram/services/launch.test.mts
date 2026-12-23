@@ -1,8 +1,9 @@
-// The Mini App launch through a partner bot: Telegram's Ed25519 signature for that bot id, the start
-// payload of the reader's link once, and the app user of the reader's `bot.started` fact.
+// The Mini App launch through a partner bot: Telegram's Ed25519 signature for that bot id, the
+// capture of the reader's link on the visitor of the cookie, the target of that link, and the app user of the reader's `bot.started` fact.
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { identities } from '@launchwrighthq/auth';
+import { identities, visitors } from '@launchwrighthq/auth';
 import { buildHonoApp } from '@launchwrighthq/http';
+import { LINK_DETAILS } from '@launchwrighthq/referrals';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { facts, links, type PartnerRow, partnerBots } from '../../../../src/schema.mts';
@@ -57,15 +58,34 @@ afterEach(async () => {
 });
 
 describe('POST /v1/partners/bot-launch', () => {
-  it('gives the start payload of the default link of the bot on the first launch only', async () => {
-    const id = await liveBot();
-    const [link] = await t.db
-      .select({ token: links.token })
-      .from(links)
-      .innerJoin(partnerBots, eq(partnerBots.linkId, links.id))
-      .where(eq(partnerBots.id, id));
-    expect(await (await post({ bot: String(BOT.id), initData: initData(BOT.id) })).json()).toEqual({ payload: link?.token });
-    expect(await (await post({ bot: String(BOT.id), initData: initData(BOT.id) })).json()).toEqual({ payload: null });
+  /** The token of the default link of the bot. */
+  const defaultToken = async (botId: string): Promise<string | undefined> => {
+    const [link] = await t.db.select({ token: links.token }).from(links).innerJoin(partnerBots, eq(partnerBots.linkId, links.id)).where(eq(partnerBots.id, botId));
+    return link?.token;
+  };
+  const launch = () => post({ bot: String(BOT.id), initData: initData(BOT.id) });
+
+  it('holds the link of the reader on a new visitor and sets its cookie', async () => {
+    const token = await defaultToken(await liveBot());
+    const res = await launch();
+    const rows = await t.db.select({ referral: visitors.referral }).from(visitors);
+    expect(rows.map((r) => r.referral).filter((r) => r !== null)).toEqual([expect.objectContaining({ token, via: 'telegram' })]);
+    expect([(await res.json()).outcome, (res.headers.get('set-cookie') ?? '') !== '']).toEqual(['captured', true]);
+  });
+
+  it('answers the target of the link of the reader', async () => {
+    const target = { kind: 'episode', key: 'ep-7', position: 90 };
+    t.app.instance(LINK_DETAILS, { params: async () => [], target: async () => target });
+    await liveBot();
+    expect(await (await launch()).json()).toEqual({ outcome: 'captured', target });
+  });
+
+  it('captures nothing for a launch after the first one of an app user', async () => {
+    await liveBot();
+    const reader = (await t.signUp('reader')).userId;
+    await t.db.insert(identities).values({ tenantId: TENANT, userId: reader, provider: 'telegram', subject: String(READER) });
+    await launch();
+    expect(await (await launch()).json()).toEqual({ outcome: 'none', target: null });
   });
 
   it('gives the bot.started fact of the reader its app user once the reader signed in', async () => {

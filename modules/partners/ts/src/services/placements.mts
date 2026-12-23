@@ -5,10 +5,10 @@
 // of the landing access of the partner.
 import { createHash, randomBytes } from 'node:crypto';
 import type { AuditLog } from '@launchwrighthq/audit';
-import type { Db } from '@launchwrighthq/db';
-import { type Actor, type Clock, systemClock } from '@launchwrighthq/kernel';
+import type { Db, WriteOptions } from '@launchwrighthq/db';
+import { type Actor, type Clock, systemClock, z } from '@launchwrighthq/kernel';
 import { and, asc, count, eq, inArray } from 'drizzle-orm';
-import { type LandingDoor, type LandingPlacementRow, type LandingRow, landingPlacements, landingPlacementVariants, landings, type LinkRow, type PartnerRow } from '../schema.mts';
+import { LANDING_DOORS, type LandingDoor, type LandingPlacementRow, type LandingRow, landingPlacements, landingPlacementVariants, landings, type LinkRow, type PartnerRow } from '../schema.mts';
 import { partnerError } from './errors.mts';
 import { landingAccessOf, refuseDoor } from './landing-access.mts';
 import type { LandingService } from './landings.mts';
@@ -26,16 +26,21 @@ export interface VariantInput {
   weight: number;
 }
 
-export interface PlacementInput {
-  door?: LandingDoor;
-  secondaryDoor?: LandingDoor | null;
-  opensIn?: 'same' | 'new';
-  offerDelayS?: number;
-  offerHours?: number | null;
-  language?: string | null;
-  status?: 'live' | 'paused';
-  variants?: VariantInput[];
-}
+/** The fields of a placement write. A field that the write leaves out keeps its value. */
+export const placementInputSchema = z.object({
+  door: z.enum(LANDING_DOORS).optional(),
+  secondaryDoor: z.enum(LANDING_DOORS).nullable().optional(),
+  opensIn: z.enum(['same', 'new']).optional(),
+  offerDelayS: z.number().int().optional(),
+  offerHours: z.number().int().nullable().optional(),
+  language: z.string().max(10).nullable().optional(),
+  status: z.enum(['live', 'paused']).optional(),
+  variants: z
+    .array(z.object({ landingId: z.uuid(), variant: z.string().regex(/^[a-z]$/), weight: z.number().int() }))
+    .max(8)
+    .optional(),
+});
+export type PlacementInput = z.output<typeof placementInputSchema>;
 
 /** A variant that a placement serves: its live landing and the weight. */
 export interface ServedVariant {
@@ -158,36 +163,48 @@ export class PlacementService {
    * Writes the placement of a landing link: a new one with a new slug, or the changed fields of the
    * one it has. A new placement needs its variants; a write of variants replaces them all.
    */
-  async save(partner: PartnerRow, link: LinkRow, input: PlacementInput, actor: Actor): Promise<LandingPlacementRow> {
+  async save(partner: PartnerRow, link: LinkRow, input: PlacementInput, actor: Actor, opts: WriteOptions = {}): Promise<LandingPlacementRow> {
+    if (opts.tx === undefined) return this.db.transaction((tx) => this.save(partner, link, input, actor, { tx }));
+    const tx = opts.tx;
     if (link.kind !== 'landing' || link.partnerId !== partner.id) refuse('link_kind', 'Only a landing link of this partner has a landing.');
     const fields = checkFields(input);
-    const variants = input.variants === undefined ? undefined : await this.checkVariants(partner, input.variants);
+    const variants = input.variants === undefined ? undefined : await this.checkVariants(partner, input.variants, tx);
+    const found = await this.ofLink(link.id, tx);
+    const before = found?.placement;
+    if (before === undefined && variants === undefined) refuse('variants', 'A landing link needs one variant at least.');
+    const subject = variants?.subject ?? before?.subject;
+    const door = fields.door ?? before?.door ?? 'web';
+    const second = fields.secondaryDoor === undefined ? (before?.secondaryDoor ?? null) : fields.secondaryDoor;
+    if (second === door) refuse('same_door', 'The second button opens another door.');
+    const access = await landingAccessOf(tx, partner.id);
+    if (before === undefined || fields.door !== undefined) refuseDoor(access, door as LandingDoor);
+    if (fields.secondaryDoor !== undefined) refuseDoor(access, second as LandingDoor | null);
+    const set = { ...fields, door, secondaryDoor: second, ...(subject !== undefined ? { subject } : {}), updatedAt: this.now() };
+    const row =
+      before === undefined
+        ? await this.insert(tx, partner, link, { ...set, subject: subject as NonNullable<typeof subject> }, actor)
+        : ((await tx.update(landingPlacements).set(set).where(eq(landingPlacements.id, before.id)).returning())[0] as LandingPlacementRow);
+    if (variants !== undefined) {
+      await tx.delete(landingPlacementVariants).where(eq(landingPlacementVariants.placementId, row.id));
+      await tx.insert(landingPlacementVariants).values(variants.rows.map((v) => ({ tenantId: partner.tenantId, placementId: row.id, ...v })));
+    }
+    await this.deps.audit().record(
+      { actor, action: 'partners.placement.save', entity: 'partners.landing_placement', entityId: row.id, before: before ?? null, after: { ...row, variants: variants?.rows ?? found?.variants }, tenantId: partner.tenantId },
+      { tx },
+    );
+    await this.deps.stamp?.(partner.id);
+    return row;
+  }
+
+  /**
+   * Runs the write of a landing link and saves its placement in one transaction. A refused
+   * placement takes the link write back too, so no landing link stays without its page.
+   */
+  async withLink(partner: PartnerRow, write: (tx: Db) => Promise<LinkRow>, input: PlacementInput, actor: Actor): Promise<LinkRow> {
     return this.db.transaction(async (tx) => {
-      const found = await this.ofLink(link.id, tx);
-      const before = found?.placement;
-      if (before === undefined && variants === undefined) refuse('variants', 'A landing link needs one variant at least.');
-      const subject = variants?.subject ?? before?.subject;
-      const door = fields.door ?? before?.door ?? 'web';
-      const second = fields.secondaryDoor === undefined ? (before?.secondaryDoor ?? null) : fields.secondaryDoor;
-      if (second === door) refuse('same_door', 'The second button opens another door.');
-      const access = await landingAccessOf(tx, partner.id);
-      if (before === undefined || fields.door !== undefined) refuseDoor(access, door as LandingDoor);
-      if (fields.secondaryDoor !== undefined) refuseDoor(access, second as LandingDoor | null);
-      const set = { ...fields, door, secondaryDoor: second, ...(subject !== undefined ? { subject } : {}), updatedAt: this.now() };
-      const row =
-        before === undefined
-          ? await this.insert(tx, partner, link, { ...set, subject: subject as NonNullable<typeof subject> }, actor)
-          : ((await tx.update(landingPlacements).set(set).where(eq(landingPlacements.id, before.id)).returning())[0] as LandingPlacementRow);
-      if (variants !== undefined) {
-        await tx.delete(landingPlacementVariants).where(eq(landingPlacementVariants.placementId, row.id));
-        await tx.insert(landingPlacementVariants).values(variants.rows.map((v) => ({ tenantId: partner.tenantId, placementId: row.id, ...v })));
-      }
-      await this.deps.audit().record(
-        { actor, action: 'partners.placement.save', entity: 'partners.landing_placement', entityId: row.id, before: before ?? null, after: { ...row, variants: variants?.rows ?? found?.variants }, tenantId: partner.tenantId },
-        { tx },
-      );
-      await this.deps.stamp?.(partner.id);
-      return row;
+      const link = await write(tx);
+      await this.save(partner, link, input, actor, { tx });
+      return link;
     });
   }
 
@@ -208,14 +225,14 @@ export class PlacementService {
    * The variants of a write: 1 to 4 distinct pairs whose weights add up to 100, each a live variant
    * of a landing that the partner may pick, all of one content item.
    */
-  async checkVariants(partner: PartnerRow, input: readonly VariantInput[]): Promise<{ rows: VariantInput[]; subject: LandingRow['subject'] }> {
+  async checkVariants(partner: PartnerRow, input: readonly VariantInput[], tx: Db = this.db): Promise<{ rows: VariantInput[]; subject: LandingRow['subject'] }> {
     if (input.length === 0 || input.length > PLACEMENT_VARIANTS_MAX) refuse('variants', `A landing link shows 1 to ${PLACEMENT_VARIANTS_MAX} variants.`);
     const sum = input.reduce((n, v) => n + v.weight, 0);
     if (input.some((v) => !Number.isInteger(v.weight) || v.weight < 1) || sum !== 100) refuse('weights', `The weights add up to ${sum}%, not 100%.`, { sum });
     if (new Set(input.map((v) => `${v.landingId}:${v.variant}`)).size !== input.length) refuse('variant_twice', 'A variant is named twice.');
     const seen = new Map<string, LandingRow>();
     for (const v of input) {
-      const row = seen.get(v.landingId) ?? (await this.deps.landings.ofPartner(partner.tenantId, partner.id, v.landingId));
+      const row = seen.get(v.landingId) ?? (await this.deps.landings.ofPartner(partner.tenantId, partner.id, v.landingId, tx));
       seen.set(row.id, row);
       if (!liveVariants(this.deps.landings, row).includes(v.variant)) refuse('variant', `The landing has no live variant ${v.variant}.`, { landing: v.landingId, variant: v.variant });
     }

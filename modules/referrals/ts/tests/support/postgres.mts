@@ -8,6 +8,7 @@ import type { EventBus } from '@launchwrighthq/kernel';
 import { afterAll } from 'vitest';
 import { botAdapter, CaptureService, ClaimService, LinkService, NamedRegistry, type Qualifier, referralsTables, signedInQualifier, telegramAdapter, webAdapter } from '../../src/index.mts';
 import type { CaptureAdapter, FraudSignal } from '../../src/index.mts';
+import { rewardServices } from './rewards-pg.mts';
 
 export const TENANT = DEFAULT_TENANT_ID;
 
@@ -50,6 +51,7 @@ export function services(db: Db, opts: { qualifier?: Qualifier; events?: EventBu
     qualifiers: new NamedRegistry<Qualifier>('qualifier').register(qualifier),
     qualifier: qualifier.name,
     claimWindow: 30,
+    rewards: rewardServices(db).rewards,
     ...(opts.events !== undefined ? { events: opts.events } : {}),
   });
   return { links, capture: new CaptureService(db, { adapters, links }), claims, users: new UserRepository(db) };
