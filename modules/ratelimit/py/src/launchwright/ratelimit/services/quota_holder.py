@@ -11,7 +11,12 @@ from typing import Any, Protocol
 
 from launchwright.kernel import EventBus, EventDef
 from launchwright.ratelimit.services import quota
-from launchwright.ratelimit.services.events import QUOTA_COMMITTED, QUOTA_RELEASED, QUOTA_RESERVED
+from launchwright.ratelimit.services.events import (
+    QUOTA_COMMITTED,
+    QUOTA_REFUNDED,
+    QUOTA_RELEASED,
+    QUOTA_RESERVED,
+)
 from launchwright.ratelimit.services.quota import QuotaAnswer, QuotaHeld
 from launchwright.ratelimit.services.quota_plan import QuotaInput, QuotaItem, Quotas
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -70,6 +75,16 @@ class QuotaHolder:
             moved = await quota.release(conn, self.quotas, id)
         if moved:
             await self._emit(QUOTA_RELEASED, {"reservationId": id}, id)
+
+    async def refund(self, id: str, *, cost: int | None = None) -> bool:
+        """Gives a committed reservation back, as ``quota.refund``, in its own transaction. Two
+        calls with a ``cost`` are two refunds: use ``quota.refund`` to join the transaction that
+        records the reason."""
+        async with self.engine.begin() as conn:
+            back = await quota.refund_cost(conn, self.quotas, id, cost=cost)
+        if back > 0:
+            await self._emit(QUOTA_REFUNDED, {"reservationId": id, "cost": back}, id)
+        return back > 0
 
     async def _emit(
         self, event: EventDef[dict[str, Any]], payload: dict[str, Any], reservation: str

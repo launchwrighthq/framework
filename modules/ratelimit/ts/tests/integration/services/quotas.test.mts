@@ -54,4 +54,23 @@ describe('Quotas on Postgres', () => {
     expect(all.filter((r) => 'id' in r)).toHaveLength(60);
     expect(await q.usage('sends.x', 'r0')).toMatchObject({ held: 6 });
   });
+
+  it('gives a committed cost back once from parallel refunds', async () => {
+    const q = await quotas();
+    const commit = async (owner: string, cost: number): Promise<string> => {
+      const r = await q.reserve([{ policy: 'sends.x', subject: 's1', cost }], owner);
+      if (!('id' in r)) throw new Error('expected a reservation');
+      await q.commit(r.id);
+      return r.id;
+    };
+    const whole = await commit('o1', 4);
+    const parts = await commit('o2', 5);
+    await commit('o3', 1);
+    const wholes = await Promise.all(Array.from({ length: 6 }, () => q.refund(whole)));
+    expect(wholes.filter(Boolean)).toHaveLength(1);
+    expect((await q.usage('sends.x', 's1')).used).toBe(6);
+    const partial = await Promise.all(Array.from({ length: 8 }, () => q.refund(parts, { cost: 2 })));
+    expect(partial.filter(Boolean)).toHaveLength(3);
+    expect((await q.usage('sends.x', 's1')).used).toBe(1);
+  });
 });

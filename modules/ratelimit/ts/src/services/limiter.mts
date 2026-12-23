@@ -14,10 +14,12 @@ export interface PolicyTake extends RateTake {
   /** True when the subject lacked a `by` field and the policy says `onMissing: 'skip'`. Nothing was counted. */
   skipped?: true;
   /**
-   * The bucket of a passed take that a store counted: its key, the start of its window and the
-   * cost. `limitKey` is the dynamic config key of the limit when a function of the subject gave it.
+   * The bucket that `refund` gives back into: its key, the start of its window and the cost. A
+   * passed take has one when a store counted it. An answer of `peek` has one whenever the store
+   * answered. `limitKey` is the dynamic config key of the limit when a function of the subject gave
+   * it, and `limit` is the limit of the call.
    */
-  bucket?: { readonly key: string; readonly start: number; readonly cost: number; readonly limitKey?: string };
+  bucket?: { readonly key: string; readonly start: number; readonly cost: number; readonly limitKey?: string; readonly limit?: number };
 }
 
 /** The options that pick the bucket of a subject. */
@@ -29,6 +31,12 @@ export interface BucketOptions {
 /** The options of `take`. With `tx`, the take commits or rolls back with that transaction. */
 export interface TakeOptions extends BucketOptions {
   cost?: number;
+  /**
+   * The limit of this call, 0 or more, for example the limit of a customer's plan. It replaces the
+   * limit of the policy and of dynamic config, without a clamp. The bucket stays the same. 0
+   * refuses, and a policy that dynamic config closed with 0 stays closed.
+   */
+  limit?: number;
   tx?: Db;
 }
 
@@ -37,6 +45,8 @@ export interface ReserveItem extends BucketOptions {
   policy: string;
   subject: RateSubject;
   cost?: number;
+  /** The limit of this take, as in `TakeOptions`. */
+  limit?: number;
 }
 
 /**
@@ -165,8 +175,13 @@ export class RateLimiter implements RatePolicies {
     return this.resolve(p, limitKeyOf(p, subject));
   }
 
-  /** `effective` with the limit read from the config key `limitKey`. */
-  private resolve(p: Policy, limitKey: string | undefined): Policy {
+  /** `effective` with the limit read from the config key `limitKey`, then replaced by the limit `call` of one call. */
+  private resolve(p: Policy, limitKey: string | undefined, call?: number): Policy {
+    const { limit, windowMs } = this.dynamicOf(p, limitKey);
+    return sized(p, call === undefined || limit === 0 ? limit : call, windowMs);
+  }
+
+  private dynamicOf(p: Policy, limitKey: string | undefined): Pick<Policy, 'limit' | 'windowMs'> {
     const d = p.dynamic;
     if (d === undefined || this.settings === undefined) return p;
     const read = (key: string | undefined): unknown => (key === undefined ? undefined : this.settings?.(key));
@@ -182,28 +197,26 @@ export class RateLimiter implements RatePolicies {
         this.opts.log.warn('ratelimit.dynamic.invalid', { policy: p.name, key: d.windowKey });
       }
     }
-    if (limit === p.limit && windowMs === p.windowMs) return p;
-    const burstSet = p.algorithm === 'token-bucket' && p.capacity !== p.limit;
-    return { ...p, limit, windowMs, capacity: burstSet ? p.capacity : limit };
+    return { limit, windowMs };
   }
 
   /**
    * Charges the bucket of `subject` under policy `name`. With `tx`, the take runs in that
    * transaction and rolls back with it; a store without the `transaction` capability throws
    * `ratelimit.store.capability`, and a store failure throws instead of the `onStoreError` answer.
+   * A limit of 0 refuses before the store, so a store outage cannot open a closed policy.
    */
   async take(name: string, subject: RateSubject, opts: TakeOptions = {}): Promise<PolicyTake> {
     const policy = this.policy(name);
     const limitKey = limitKeyOf(policy, subject);
-    const p = this.resolve(policy, limitKey);
-    const cost = opts.cost ?? 1;
-    if (!Number.isSafeInteger(cost) || cost < 1) throw new LaunchwrightError('ratelimit.cost', `A take costs a positive integer, not ${String(cost)}.`);
+    const cost = costOf(opts);
+    const p = this.resolve(policy, limitKey, callLimitOf(opts));
     const s = stepOf(p, cost);
     const now = this.now();
+    if (p.limit === 0) return refusal(p, 0, now);
     if (subjectPart(p, subject) === undefined && p.onMissing === 'skip') return this.skip(p, subject, now);
     const key = this.keyOf(p, subject, opts.tenant);
     const store = this.storeOf(p, opts.tx);
-    const keyed = typeof policy.dynamic?.limitKey === 'function' && limitKey !== undefined ? { limitKey } : {};
     try {
       const result = await store.take(key, s, now);
       return {
@@ -211,7 +224,7 @@ export class RateLimiter implements RatePolicies {
         policy: p.name,
         limit: p.capacity,
         ...outcome(s, result, now),
-        ...(result.ok ? { bucket: { key, start: result.state.start, cost, ...keyed } } : {}),
+        ...(result.ok ? { bucket: { key, start: result.state.start, cost, ...limitSource(policy, limitKey, opts) } } : {}),
       };
     } catch (err) {
       return this.storeFailed(p, store, err, now, opts.tx);
@@ -224,11 +237,16 @@ export class RateLimiter implements RatePolicies {
    * a later window. Gives true when the store gave it back. A refused or skipped take, or one
    * answered by `onStoreError`, has no bucket and gives false. A store failure throws
    * `ratelimit.refund.failed`. With `tx`, the refund runs in that transaction, as `take` does.
+   * A later request that no longer has the take refunds the answer of `peek` with the cost of the
+   * take. The limiter keeps no record of takes, so the caller makes sure that it refunds once.
    */
   async refund(take: PolicyTake, opts: { tx?: Db } = {}): Promise<boolean> {
     if (take.bucket === undefined) return false;
     const policy = this.policy(take.policy);
-    const p = this.resolve(policy, take.bucket.limitKey ?? limitKeyOf(policy, undefined));
+    const { limit } = take.bucket;
+    const current = this.resolve(policy, take.bucket.limitKey ?? limitKeyOf(policy, undefined), limit);
+    // A policy that closed after the take has no capacity to give back into, so the refund sizes the bucket as before.
+    const p = current.limit > 0 ? current : sized(policy, limit ?? policy.limit, current.windowMs);
     const store = this.storeOf(p, opts.tx);
     if (!store.supports('refund') || store.refund === undefined) {
       throw new LaunchwrightError('ratelimit.store.capability', `Store "${p.store}" cannot give a take back.`, { context: { store: p.store, policy: p.name } });
@@ -269,11 +287,19 @@ export class RateLimiter implements RatePolicies {
     return back;
   }
 
-  /** The answer that a take of cost 1 would give, without a charge. With `tx`, it reads in that transaction. */
-  async peek(name: string, subject: RateSubject, opts: BucketOptions & { tx?: Db } = {}): Promise<PolicyTake> {
-    const p = this.effective(this.policy(name), subject);
-    const s = stepOf(p, 1);
+  /**
+   * The answer that a take with these options would give, without a charge. With `tx`, it reads in
+   * that transaction. The answer has a `bucket`, also when it refuses, so `refund` can give back a
+   * take of an earlier request.
+   */
+  async peek(name: string, subject: RateSubject, opts: TakeOptions = {}): Promise<PolicyTake> {
+    const policy = this.policy(name);
+    const limitKey = limitKeyOf(policy, subject);
+    const cost = costOf(opts);
+    const p = this.resolve(policy, limitKey, callLimitOf(opts));
+    const s = stepOf(p, cost);
     const now = this.now();
+    if (p.limit === 0) return refusal(p, 0, now);
     if (subjectPart(p, subject) === undefined && p.onMissing === 'skip') return this.skip(p, subject, now);
     const key = this.keyOf(p, subject, opts.tenant);
     const store = this.storeOf(p, opts.tx);
@@ -281,7 +307,13 @@ export class RateLimiter implements RatePolicies {
       const state = await store.peek(key, s, now);
       const current = step({ ...s, cost: 0 }, state, now);
       const would = step(s, current.state, now);
-      return { ok: would.ok, policy: p.name, limit: p.capacity, ...outcome(s, { ok: would.ok, state: current.state }, now) };
+      return {
+        ok: would.ok,
+        policy: p.name,
+        limit: p.capacity,
+        ...outcome(s, { ok: would.ok, state: current.state }, now),
+        bucket: { key, start: current.state.start, cost, ...limitSource(policy, limitKey, opts) },
+      };
     } catch (err) {
       return this.storeFailed(p, store, err, now, opts.tx);
     }
@@ -456,9 +488,41 @@ export class RateLimiter implements RatePolicies {
       seen.skipped += 1;
     }
     if (p.onStoreError === 'allow') return { ok: true, policy: p.name, limit: p.capacity, remaining: p.capacity, resetAt: now + p.windowMs, retryAfterMs: 0 };
-    const wait = Math.min(p.windowMs, 60_000);
-    return { ok: false, policy: p.name, limit: p.capacity, remaining: 0, resetAt: now + wait, retryAfterMs: wait };
+    return refusal(p, p.capacity, now);
   }
+}
+
+/** The answer of a policy that lets nothing pass: the caller waits one window, at most a minute. */
+function refusal(p: Policy, limit: number, now: number): RateTake {
+  const wait = Math.min(p.windowMs, 60_000);
+  return { ok: false, policy: p.name, limit, remaining: 0, resetAt: now + wait, retryAfterMs: wait };
+}
+
+/** `p` with another limit and window. A configured burst stays the capacity; else the limit is. */
+function sized(p: Policy, limit: number, windowMs: number): Policy {
+  if (limit === p.limit && windowMs === p.windowMs) return p;
+  const burstSet = p.algorithm === 'token-bucket' && p.capacity !== p.limit;
+  return { ...p, limit, windowMs, capacity: burstSet ? p.capacity : limit };
+}
+
+function costOf(opts: TakeOptions): number {
+  const cost = opts.cost ?? 1;
+  if (!Number.isSafeInteger(cost) || cost < 1) throw new LaunchwrightError('ratelimit.cost', `A take costs a positive integer, not ${String(cost)}.`);
+  return cost;
+}
+
+function callLimitOf(opts: TakeOptions): number | undefined {
+  const { limit } = opts;
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) throw new LaunchwrightError('ratelimit.limit', `The limit of a take is an integer of 0 or more, not ${String(limit)}.`);
+  return limit;
+}
+
+/** What `refund` needs to find the limit of a take again: the limit of the call, and the config key that a function of the subject gave. */
+function limitSource(policy: Policy, limitKey: string | undefined, opts: TakeOptions): { limitKey?: string; limit?: number } {
+  return {
+    ...(typeof policy.dynamic?.limitKey === 'function' && limitKey !== undefined ? { limitKey } : {}),
+    ...(opts.limit !== undefined ? { limit: opts.limit } : {}),
+  };
 }
 
 /** The step of one take of `p`. */

@@ -1,7 +1,7 @@
 """The public API of launchwright-ratelimit: named policies, ``take`` and the quotas.
 
 ``quota`` holds the quota writers: ``build_reserve``, ``reserve_sync``, ``reserve`` and the same
-for ``commit``, ``release`` and ``usage``. ``sweep`` is the work of the
+for ``commit``, ``release``, ``refund`` and ``usage``. ``sweep`` is the work of the
 ``ratelimit.sweep`` job, and ``launchwright.ratelimit.jobs.sweep_job`` holds the job itself.
 """
 
@@ -28,7 +28,12 @@ from launchwright.ratelimit.provider import (
 )
 from launchwright.ratelimit.services import quota
 from launchwright.ratelimit.services.algorithm import BucketState, Outcome, Step, StepResult
-from launchwright.ratelimit.services.events import QUOTA_COMMITTED, QUOTA_RELEASED, QUOTA_RESERVED
+from launchwright.ratelimit.services.events import (
+    QUOTA_COMMITTED,
+    QUOTA_REFUNDED,
+    QUOTA_RELEASED,
+    QUOTA_RESERVED,
+)
 from launchwright.ratelimit.services.limiter import (
     Policy,
     RateLimiter,
@@ -67,6 +72,7 @@ from launchwright.ratelimit.settings import (
 
 __all__ = [
     "QUOTA_COMMITTED",
+    "QUOTA_REFUNDED",
     "QUOTA_RELEASED",
     "QUOTA_RESERVED",
     "RATE_STORE_SPEC_VERSION",

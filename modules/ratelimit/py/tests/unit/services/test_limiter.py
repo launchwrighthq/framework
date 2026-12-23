@@ -14,6 +14,7 @@ from launchwright.ratelimit import (
     RateStoreManager,
     Step,
     StepResult,
+    Take,
     default_on_store_error,
     hash_part,
     subject_part,
@@ -193,3 +194,28 @@ def test_refuses_an_anchored_window() -> None:
         RatelimitSettings.model_validate(
             {"policies": {"p": {"limit": 1, "window": "1m", "anchor": "first-hit"}}}
         )
+
+
+async def test_takes_and_peeks_with_the_limit_of_the_call_on_one_bucket() -> None:
+    rl, _, _ = make({"api": {"limit": 1, "window": "1m", "by": ["user"]}})
+    user = {"user": "u1"}
+    first = await rl.take("api", user, limit=3)
+    assert (first.ok, first.limit, first.remaining) == (True, 3, 2)
+    assert (await rl.take("api", user, limit=3)).ok
+    raised = await rl.peek("api", user, limit=3)
+    assert (raised.ok, raised.limit, raised.remaining) == (True, 3, 1)
+    assert not (await rl.peek("api", user, limit=3, cost=2)).ok
+    assert not (await rl.peek("api", user)).ok
+    with pytest.raises(LaunchwrightError) as info:
+        await rl.take("api", user, limit=-1)
+    assert info.value.code == "ratelimit.limit"
+
+
+@pytest.mark.parametrize("algorithm", ["fixed-window", "sliding-window", "token-bucket"])
+async def test_refuses_a_limit_of_zero_before_the_store(algorithm: str) -> None:
+    policy = {"limit": 5, "window": "1m", "algorithm": algorithm, "onStoreError": "allow"}
+    rl, _, fake = make({"p": policy})
+    fake.down = True
+    closed = Take(False, "p", 0, 0, T0 + 60_000, 60_000)
+    assert await rl.take("p", {"ip": "a"}, limit=0) == closed
+    assert await rl.peek("p", {"ip": "a"}, limit=0) == closed

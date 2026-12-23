@@ -14,3 +14,5 @@ QUOTA_COMMITTED: EventDef[dict[str, Any]] = define_event("ratelimit.quota_commit
 """Payload ``{reservationId}``."""
 QUOTA_RELEASED: EventDef[dict[str, Any]] = define_event("ratelimit.quota_released")
 """Payload ``{reservationId}``."""
+QUOTA_REFUNDED: EventDef[dict[str, Any]] = define_event("ratelimit.quota_refunded")
+"""Payload ``{reservationId, cost}``; ``cost`` is the most that went back to one window."""

@@ -48,6 +48,19 @@ def test_builds_one_settle_statement_for_commit_and_release() -> None:
     assert "r.state IN ('held')" in release.text
 
 
+def test_builds_one_refund_statement_for_a_whole_or_a_part_of_a_cost() -> None:
+    rid = str(uuid.uuid4())
+    (whole,) = quota.build_refund(rid, at=AT, tables=TABLES)
+    (part,) = quota.build_refund(rid, cost=2, at=AT, tables=TABLES)
+    assert isinstance(whole, TextClause)
+    assert isinstance(part, TextClause)
+    assert whole.compile().params["cost"] is None
+    assert part.compile().params["cost"] == 2
+    with pytest.raises(LaunchwrightError) as info:
+        quota.build_refund(rid, cost=0, at=AT, tables=TABLES)
+    assert info.value.code == "ratelimit.cost"
+
+
 def test_refuses_a_reservation_id_that_is_no_uuid() -> None:
     with pytest.raises(LaunchwrightError) as info:
         quota.build_commit("42", at=AT, tables=TABLES)

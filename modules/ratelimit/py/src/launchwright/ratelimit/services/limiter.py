@@ -8,7 +8,7 @@ import logging
 import re
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 from urllib.parse import quote
 
@@ -48,6 +48,13 @@ class Policy:
 
     def step(self, cost: int = 1) -> Step:
         return Step(self.algorithm, self.limit, self.window_ms, self.capacity, cost)
+
+    def with_limit(self, limit: int | None) -> Policy:
+        """The policy with the limit of one call. A configured burst stays the capacity."""
+        if limit is None or limit == self.limit:
+            return self
+        burst_set = self.algorithm == "token-bucket" and self.capacity != self.limit
+        return replace(self, limit=limit, capacity=self.capacity if burst_set else limit)
 
 
 @dataclass(frozen=True)
@@ -182,23 +189,42 @@ class RateLimiter:
         )
         return Take(True, p.name, p.capacity, p.capacity, now + p.window_ms, 0, skipped=True)
 
+    def _call(self, name: str, cost: int, limit: int | None) -> Policy:
+        """The policy ``name`` for one call, after the checks of its cost and its limit."""
+        if cost < 1:
+            raise LaunchwrightError(
+                "ratelimit.cost", f"A take costs a positive integer, not {cost}."
+            )
+        if limit is not None and limit < 0:
+            raise LaunchwrightError(
+                "ratelimit.limit", f"The limit of a take is an integer of 0 or more, not {limit}."
+            )
+        return self.policy(name).with_limit(limit)
+
     async def take(
-        self, name: str, subject: Subject, *, cost: int = 1, conn: AsyncConnection | None = None
+        self,
+        name: str,
+        subject: Subject,
+        *,
+        cost: int = 1,
+        limit: int | None = None,
+        conn: AsyncConnection | None = None,
     ) -> Take:
         """Charge the bucket of ``subject`` under policy ``name``.
+
+        ``limit`` replaces the limit of the policy for this call, on the same bucket. A limit of 0
+        refuses before the store, so a store outage cannot open it.
 
         With ``conn``, the take runs on that connection and commits or rolls back with the
         transaction of the caller. A store without the ``transaction`` capability raises
         ``ratelimit.store.capability``, and a store failure raises instead of the
         ``on_store_error`` answer.
         """
-        p = self.policy(name)
-        if cost < 1:
-            raise LaunchwrightError(
-                "ratelimit.cost", f"A take costs a positive integer, not {cost}."
-            )
+        p = self._call(name, cost, limit)
         s = p.step(cost)
         now = self._now()
+        if p.limit == 0:
+            return _refusal(p, 0, now)
         if self._skips(p, subject):
             return self._skip(p, subject, now)
         key = self.key_of(p, subject)
@@ -210,12 +236,20 @@ class RateLimiter:
         return self._answer(p, s, result, now)
 
     async def peek(
-        self, name: str, subject: Subject, *, conn: AsyncConnection | None = None
+        self,
+        name: str,
+        subject: Subject,
+        *,
+        cost: int = 1,
+        limit: int | None = None,
+        conn: AsyncConnection | None = None,
     ) -> Take:
-        """The answer that a take of cost 1 would give. With ``conn``, it reads on it."""
-        p = self.policy(name)
-        s = p.step(1)
+        """The answer that a take with these options would give. With ``conn``, it reads on it."""
+        p = self._call(name, cost, limit)
+        s = p.step(cost)
         now = self._now()
+        if p.limit == 0:
+            return _refusal(p, 0, now)
         if self._skips(p, subject):
             return self._skip(p, subject, now)
         key = self.key_of(p, subject)
@@ -287,5 +321,10 @@ class RateLimiter:
             self._warned[store.name] = (at, skipped + 1)
         if p.on_store_error == "allow":
             return Take(True, p.name, p.capacity, p.capacity, now + p.window_ms, 0)
-        wait = min(p.window_ms, 60_000)
-        return Take(False, p.name, p.capacity, 0, now + wait, wait)
+        return _refusal(p, p.capacity, now)
+
+
+def _refusal(p: Policy, limit: int, now: int) -> Take:
+    """The answer of a policy that lets nothing pass: one window to wait, at most a minute."""
+    wait = min(p.window_ms, 60_000)
+    return Take(False, p.name, limit, 0, now + wait, wait)

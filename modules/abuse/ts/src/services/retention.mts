@@ -13,6 +13,9 @@ export interface RetentionDb {
 
 const DAY = 86_400_000;
 
+/** The days of a policy. `abuse.retention.days.<name>` of config replaces both forms. */
+export type PolicyDays = number | (() => number);
+
 /** A policy on a table: delete the rows whose `column` is older than `days`. */
 export interface TablePolicySpec {
   /** The policy name. Default: the physical table name. */
@@ -20,7 +23,8 @@ export interface TablePolicySpec {
   table: Table;
   /** The timestamp column, as its TS key (`createdAt`) or the column object. */
   column: string | AnyColumn;
-  days: number;
+  /** The age in days, or a function that each run and `policies()` read, for example from dynamic config. */
+  days: PolicyDays;
   /** A filter that a row must also match, for example `eq(t.status, 'done')`. */
   where?: SQL;
 }
@@ -28,7 +32,8 @@ export interface TablePolicySpec {
 /** A policy with its own delete, for example `AUDIT.prune`. */
 export interface PrunePolicySpec {
   name: string;
-  days: number;
+  /** The age in days, or a function that each run and `policies()` read, for example from dynamic config. */
+  days: PolicyDays;
   /** Deletes the rows older than `cutoff` and gives the count. */
   prune(cutoff: Date): Promise<number>;
 }
@@ -65,15 +70,20 @@ export interface RetentionConfig {
 /** The leader lock name of a retention run. */
 export const RETENTION_LOCK = 'abuse.retention';
 
-interface Registered extends RetentionPolicy {
+interface Registered extends Omit<RetentionPolicy, 'days'> {
+  /** The days now. Throws `abuse.retention.days` for a bad value. */
+  days(): number;
   run(cutoff: Date, signal: AbortSignal | undefined): Promise<number>;
 }
 
-function checkDays(name: string, days: number): void {
+function checked(name: string, days: number): number {
   if (!Number.isInteger(days) || days < 1) {
     throw new LaunchwrightError('abuse.retention.days', `Retention policy "${name}" needs days as an integer of 1 or more.`, { context: { policy: name, days } });
   }
+  return days;
 }
+
+const viewOf = (p: Registered): RetentionPolicy => ({ name: p.name, days: p.days(), kind: p.kind });
 
 /**
  * The retention policies of the app. `policy(spec)` registers one. `run()` applies every policy
@@ -90,7 +100,8 @@ export class RetentionService {
 
   /**
    * Registers a policy. Throws `abuse.retention.duplicate` for a name that exists,
-   * `abuse.retention.column` for an unknown column, and `abuse.retention.days` for bad days.
+   * `abuse.retention.column` for an unknown column, and `abuse.retention.days` for bad days. It calls
+   * a function `days` once for that check.
    */
   policy(spec: RetentionPolicySpec): RetentionPolicy {
     const reg = 'prune' in spec ? this.prunePolicy(spec) : this.tablePolicy(spec);
@@ -100,7 +111,7 @@ export class RetentionService {
       });
     }
     this.registry.set(reg.name, reg);
-    return { name: reg.name, days: reg.days, kind: reg.kind };
+    return viewOf(reg);
   }
 
   /** Removes a policy. */
@@ -112,19 +123,23 @@ export class RetentionService {
     return this.registry.has(name);
   }
 
+  /** Every policy with its days now. Throws `abuse.retention.days` when a function gives bad days. */
   policies(): RetentionPolicy[] {
-    return [...this.registry.values()].map(({ name, days, kind }) => ({ name, days, kind }));
+    return [...this.registry.values()].map(viewOf);
   }
 
-  /** Applies every policy once, in registration order. A failed policy throws after the others ran. */
+  /**
+   * Applies every policy once, in registration order. A failed policy throws after the others ran.
+   * A policy whose function gives bad days fails and deletes nothing.
+   */
   async run(opts: { signal?: AbortSignal } = {}): Promise<RetentionReport> {
     const now = (this.deps.clock ?? systemClock).now();
     const out: RetentionRun[] = [];
     const failed: Array<{ name: string; cause: unknown }> = [];
     for (const p of this.registry.values()) {
       if (opts.signal?.aborted) break;
-      const cutoff = new Date(now - p.days * DAY);
       try {
+        const cutoff = new Date(now - p.days() * DAY);
         const deleted = await p.run(cutoff, opts.signal);
         out.push({ name: p.name, cutoff, deleted });
         this.deps.log?.info('abuse.retention.pruned', { policy: p.name, cutoff: cutoff.toISOString(), deleted });
@@ -159,22 +174,23 @@ export class RetentionService {
     }
   }
 
-  private daysOf(name: string, days: number): number {
-    const d = Object.hasOwn(this.config.days, name) ? (this.config.days[name] as number) : days;
-    checkDays(name, d);
-    return d;
+  /** The days of a policy, read on each call: config first, then the spec. Checks both once at registration. */
+  private daysOf(name: string, days: PolicyDays): () => number {
+    const spec = (): number => checked(name, typeof days === 'function' ? days() : days);
+    spec();
+    const read = Object.hasOwn(this.config.days, name) ? () => checked(name, this.config.days[name] as number) : spec;
+    read();
+    return read;
   }
 
   private prunePolicy(spec: PrunePolicySpec): Registered {
     if (typeof spec.name !== 'string' || spec.name === '') throw new LaunchwrightError('abuse.retention.name', 'A prune retention policy needs a name.');
-    checkDays(spec.name, spec.days);
     return { name: spec.name, days: this.daysOf(spec.name, spec.days), kind: 'prune', run: (cutoff) => spec.prune(cutoff) };
   }
 
   private tablePolicy(spec: TablePolicySpec): Registered {
     const tableName = getTableName(spec.table);
     const name = spec.name ?? tableName;
-    checkDays(name, spec.days);
     const column = typeof spec.column === 'string' ? getTableColumns(spec.table)[spec.column] : spec.column;
     if (column === undefined || (typeof spec.column !== 'string' && getTableName(spec.column.table) !== tableName)) {
       throw new LaunchwrightError('abuse.retention.column', `Retention policy "${name}": table ${tableName} has no column ${typeof spec.column === 'string' ? spec.column : spec.column.name}.`, {
