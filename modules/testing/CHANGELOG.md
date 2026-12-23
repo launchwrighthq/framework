@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.41.0 (2026-12-23)
+
+### Features
+- write DEVBOX_GIT_OBJECTS from targets.devbox.gitObjects (5ff147b)
+- select tests through devbox on every target and write the steps file (7606124)
+
+### Fixes
+- wait for page imports before a DOM test counts fake time (2ed6c57)
+- select on preset, CLI build and steps file changes, and refuse words that run nothing (b25bef5)
+
 ## 0.40.0 (2026-12-22)
 
 ### Fixes

@@ -4,6 +4,17 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Fixes
+- read each recorded answer before the page navigates away (49083c9)
+- start the console dev server on installed framework packages (2e98827)
+- wait for the busy regions of a page before the recorder leaves it (b686784)
+- read each answer before the example recorder leaves a page (439e2f1)
+- ask again for a read whose answer the browser dropped (ec0c66f)
+- keep the example recording when a repeated answer loses its body (ae62739)
+- wait for the answers of a route before the next visit (dc5e90f)
+
 ## 0.37.0 (2026-12-18)
 
 ### Features

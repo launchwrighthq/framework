@@ -4,6 +4,19 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Features
+- give every visual console part a story in the Kit Lab (18b7cb6)
+- add grid filters, custom date ranges and the dashboard board (55a92b3)
+- mark answer fields and drop them for a caller without the right (789039f)
+
+### Fixes
+- keep a grid loading until its first answer (e9b86c4)
+- read a grid again on a new query and align forms, chart marks and time cells (66c6b0e)
+- align the text of a number cell with its header (53b7f25)
+- say when the recent changes widget has no entry (2ee6b2c)
+
 ## 0.40.0 (2026-12-22)
 
 ### Features

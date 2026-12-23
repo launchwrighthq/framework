@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Breaking changes
+- unique role slugs and assignments, and updateRole (440f6e0)
+
 ## 0.24.0 (2026-12-11)
 
 ### Breaking changes

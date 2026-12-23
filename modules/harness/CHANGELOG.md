@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Features
+- add the verify skill, the gate files and the shorter prompt flags (66a9313)
+
 ## 0.35.0 (2026-12-16)
 
 ### Features

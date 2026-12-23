@@ -4,6 +4,12 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Fixes
+- let tmpDir run in a hook after another test (d6d90fb)
+- treat the Vite stub of an absent optional peer as not installed (b37b4c2)
+
 ## 0.40.0 (2026-12-22)
 
 ### Features

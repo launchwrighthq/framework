@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Features
+- route limits by route id, a public URL check and uploads under the origin check (783e678)
+
 ## 0.40.0 (2026-12-22)
 
 ### Features

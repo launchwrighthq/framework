@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Features
+- a limit per call, a closed policy and refunds of committed quotas (8a911a6)
+
 ## 0.39.0 (2026-12-20)
 
 ### Features

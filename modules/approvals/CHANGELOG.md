@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Features
+- reject an approved open request, and show its detail and input (5a8d2ee)
+
 ## 0.32.0 (2026-12-15)
 
 ### Features

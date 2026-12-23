@@ -4,6 +4,15 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Features
+- add the client kit, the host platform and the HTML binding (7539eb3)
+
+### Fixes
+- give a project's CSS modules their class names (0a0e554)
+- leave the sample controls of a story out of its code and props table (e05c991)
+
 ## 0.40.0 (2026-12-22)
 
 ### Features

@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Breaking changes
+- uploads, rate lists, MCP prompts, unnumbered versions and plain decimals (942b4a8)
+
+### Features
+- share one key service that refuses the key of a closed account (9978368)
+
 ## 0.40.0 (2026-12-22)
 
 ### Breaking changes

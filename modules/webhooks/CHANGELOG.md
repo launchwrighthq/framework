@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Features
+- send with no signer and accept a customer key (498afe1)
+
+### Fixes
+- keep an answer with a NUL byte out of the attempt record (9ed9b34)
+
 ## 0.39.0 (2026-12-20)
 
 ### Features

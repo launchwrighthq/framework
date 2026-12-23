@@ -4,6 +4,11 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Features
+- add media, skipped deliveries, channel switches, push receipts and install secrets (c2cdd5f)
+
 ## 0.31.0 (2026-12-14)
 
 ### Features

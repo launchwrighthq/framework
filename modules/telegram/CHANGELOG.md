@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Features
+- add view options, wizard context, reader language and user facts (3a9495a)
+
+### Fixes
+- start lw env with the Node flags of this process (31c1e7b)
+
 ## 0.40.0 (2026-12-22)
 
 ### Features

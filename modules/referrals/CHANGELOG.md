@@ -4,6 +4,14 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Features
+- carry link parameters and targets to the claim and correct the reward rules (626494f)
+
+### Fixes
+- move claims in an account merge and take rewards back in every event order (da80ee0)
+
 ## 0.32.0 (2026-12-15)
 
 ### Features

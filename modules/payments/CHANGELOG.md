@@ -4,6 +4,18 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Features
+- add selectable storefront drivers and merchant relay (ffb4a99)
+- carry the fee and each reversal of a payment, and list settled payments for recovery (583e32f)
+
+### Fixes
+- order migrations after messages and regenerate the reference (294e3a1)
+- reconcile refund callbacks and release rejected reservations (459ec3e)
+- isolate merchant recovery and deduplicate storefront writes (b8d9ff3)
+- accept a proven late deposit after a failed charge (c5ba963)
+
 ## 0.40.0 (2026-12-22)
 
 ### Breaking changes

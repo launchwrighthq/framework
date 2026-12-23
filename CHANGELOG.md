@@ -4,6 +4,47 @@ This file lists the releases of the framework. Each module keeps its own changel
 `modules/<module>/CHANGELOG.md`. The upgrade notes of a release with a breaking change are in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Features
+- tools: run playground QA rows on devbox and bring the evidence back (b400635)
+- playground: add the message and bot user columns (11640e9)
+
+### Fixes
+- repo: give the changed time only to the files of the package itself (7e67699)
+- repo: compare the sources of a package type check by content (9053433)
+- repo: give the changed time only to the files of the package itself (adf16df)
+- repo: compare the sources of a package type check by content (605b29e)
+- playground: identify refund attempts and isolate lab history for Devbox (7a3dca1)
+- playground: keep the world of a QA rows run out of the playground root (46f0686)
+- tools: run QA rows on the built client and fail a row that never ran (6117456)
+
+| Module | Version | Changelog |
+|---|---|---|
+| `api` | 0.41.0 | [CHANGELOG.md](modules/api/CHANGELOG.md) |
+| `approvals` | 0.41.0 | [CHANGELOG.md](modules/approvals/CHANGELOG.md) |
+| `auth` | 0.41.0 | [CHANGELOG.md](modules/auth/CHANGELOG.md) |
+| `broadcasts` | 0.41.0 | [CHANGELOG.md](modules/broadcasts/CHANGELOG.md) |
+| `build` | 0.41.0 | [CHANGELOG.md](modules/build/CHANGELOG.md) |
+| `console` | 0.41.0 | [CHANGELOG.md](modules/console/CHANGELOG.md) |
+| `gpu` | 0.41.0 | [CHANGELOG.md](modules/gpu/CHANGELOG.md) |
+| `harness` | 0.41.0 | [CHANGELOG.md](modules/harness/CHANGELOG.md) |
+| `http` | 0.41.0 | [CHANGELOG.md](modules/http/CHANGELOG.md) |
+| `kernel` | 0.41.0 | [CHANGELOG.md](modules/kernel/CHANGELOG.md) |
+| `lab` | 0.41.0 | [CHANGELOG.md](modules/lab/CHANGELOG.md) |
+| `mail` | 0.41.0 | [CHANGELOG.md](modules/mail/CHANGELOG.md) |
+| `notify` | 0.41.0 | [CHANGELOG.md](modules/notify/CHANGELOG.md) |
+| `partners` | 0.41.0 | [CHANGELOG.md](modules/partners/CHANGELOG.md) |
+| `payment-relay` | 0.41.0 | [CHANGELOG.md](modules/payment-relay/CHANGELOG.md) |
+| `payments` | 0.41.0 | [CHANGELOG.md](modules/payments/CHANGELOG.md) |
+| `ratelimit` | 0.41.0 | [CHANGELOG.md](modules/ratelimit/CHANGELOG.md) |
+| `rbac` | 0.41.0 | [CHANGELOG.md](modules/rbac/CHANGELOG.md) |
+| `referrals` | 0.41.0 | [CHANGELOG.md](modules/referrals/CHANGELOG.md) |
+| `telegram` | 0.41.0 | [CHANGELOG.md](modules/telegram/CHANGELOG.md) |
+| `testing` | 0.41.0 | [CHANGELOG.md](modules/testing/CHANGELOG.md) |
+| `ui` | 0.41.0 | [CHANGELOG.md](modules/ui/CHANGELOG.md) |
+| `webhooks` | 0.41.0 | [CHANGELOG.md](modules/webhooks/CHANGELOG.md) |
+
 ## 0.40.0 (2026-12-22)
 
 ### Breaking changes

@@ -4,6 +4,18 @@ Each version has one section, newest first. An entry names a change that a proje
 A breaking change names its codemod in `codemods/<version>/` and its notes in
 `docs/upgrading/<version>.md`.
 
+## 0.41.0 (2026-12-23)
+
+### Breaking changes
+- correct the money, the payment visibility and the access of partners (d1dabf4)
+
+### Features
+- repair link addresses, landing offers, deliveries and pixel identity (77d4e66)
+
+### Fixes
+- keep the link and delivery queries inside their tenant (7362752)
+- keep the hidden earnings out of the shared time chart (fb91260)
+
 ## 0.37.0 (2026-12-18)
 
 ### Features
