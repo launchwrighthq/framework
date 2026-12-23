@@ -2,10 +2,12 @@
 // scope of the signed-in member; the operator route (`/v1/console/partners/:slug/<path>`) acts in
 // the scope of the organisation of the path, where the operator holds every leaf of the kind.
 import { randomUUID } from 'node:crypto';
-import { type AuditOptions, endpoint, rbacActor, sha256Hex, stableJson } from '@launchwrighthq/api';
+import { actorScopes, apiSettings, type AuditOptions, endpoint, rbacActor, scopesAllow, sha256Hex, stableJson } from '@launchwrighthq/api';
 import { type ApiBuilder, HttpError, type Method, moduleRoutes, type ModuleRouteTable, type RequestContext } from '@launchwrighthq/http';
 import { CLOCK, type Container, LaunchwrightError, z } from '@launchwrighthq/kernel';
+import { canInRequest } from '@launchwrighthq/rbac';
 import { CONSOLE_KINDS } from '../tokens.mts';
+import { dropMarked, marksOf } from './answer-marks.mts';
 import type { ConsoleKindDef, TwinCache, TwinOrg, TwinScope } from './console-kinds.mts';
 import { consoleSettings } from './info.mts';
 
@@ -30,31 +32,41 @@ export interface TwinEndpoint<Org extends TwinOrg = TwinOrg> {
   readonly id: string;
   readonly method: Method;
   readonly def: TwinEndpointDef<AnyObject, z.ZodType, Org>;
+  readonly sees?: TwinSees<Org>;
+}
+
+/** Whether a scope sees the figure class of a mark (`markedField`, `markedRow`). */
+export type TwinSees<Org extends TwinOrg = TwinOrg> = (scope: TwinScope<Org>, mark: string) => boolean;
+
+export interface TwinEndpointOptions<Org extends TwinOrg = TwinOrg> {
+  /** Needed when an output holds a mark: an answer leaves out each marked value that the scope does not see. */
+  sees?: TwinSees<Org>;
 }
 
 /** Declares a twin handler. `mountTwin` mounts it on both routes. `twinEndpoints<Org>()` types the organisation. */
 export function twinEndpoint<I extends AnyObject = z.ZodObject<Record<string, never>>, O extends z.ZodType = z.ZodUnknown, Org extends TwinOrg = TwinOrg>(
   def: TwinEndpointDef<I, O, Org>,
+  opts: TwinEndpointOptions<Org> = {},
 ): TwinEndpoint<Org> {
   if (!/^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$/.test(def.id)) {
     throw new LaunchwrightError('console.twin.id', `Twin route id "${def.id}" is not dotted lower-case words such as links.list.`);
   }
-  return Object.freeze({ id: def.id, method: def.method ?? 'GET', def: def as unknown as TwinEndpointDef<AnyObject, z.ZodType, Org> });
+  return Object.freeze({ id: def.id, method: def.method ?? 'GET', def: def as unknown as TwinEndpointDef<AnyObject, z.ZodType, Org>, ...opts });
 }
 
 /** `twinEndpoint` for the organisation type of one kind: `const twin = twinEndpoints<Partner>()`. */
-export function twinEndpoints<Org extends TwinOrg>(): <I extends AnyObject = z.ZodObject<Record<string, never>>, O extends z.ZodType = z.ZodUnknown>(
+export function twinEndpoints<Org extends TwinOrg>(opts: TwinEndpointOptions<Org> = {}): <I extends AnyObject = z.ZodObject<Record<string, never>>, O extends z.ZodType = z.ZodUnknown>(
   def: TwinEndpointDef<I, O, Org>,
 ) => TwinEndpoint<Org> {
-  return (def) => twinEndpoint(def);
+  return (def) => twinEndpoint(def, opts);
 }
 
 /** The gates of one twin route. */
 export interface TwinLeaves {
   /** The leaf of the kind route, or a list of which any one admits. */
   leaf: string | readonly string[];
-  /** The RBAC leaf of the operator route. */
-  operator: string;
+  /** The RBAC leaf of the operator route, or a list of which the operator needs each one. */
+  operator: string | readonly [string, ...string[]];
   /** A feature switch of the organisation. Off: the kind route answers 404; the operator route still answers. */
   feature?: string;
 }
@@ -92,30 +104,42 @@ export async function stampTwinScope(cache: TwinCache, kind: string, orgId: stri
 const holds = (permissions: ReadonlySet<string>, leaf: string | readonly string[]): boolean =>
   typeof leaf === 'string' ? permissions.has(leaf) : leaf.some((l) => permissions.has(l));
 
-/** The cache key of one answer: the route, the organisation stamp, who asks, the leaves and the query. */
-async function answerKey(cache: TwinCache, scope: TwinScope, routeId: string, input: unknown): Promise<string> {
+/** The marks of the output of `handler` that `scope` sees, sorted. */
+const seenMarks = (handler: TwinEndpoint, scope: TwinScope): string[] =>
+  handler.def.output === undefined ? [] : [...marksOf(handler.def.output)].filter((mark) => handler.sees?.(scope, mark) === true).sort();
+
+/** The answer without the marked values that the scope does not see. An answer that is hidden as a whole gives 404. */
+function visible(handler: TwinEndpoint, scope: TwinScope, out: unknown): unknown {
+  if (handler.def.output === undefined || out === undefined || out instanceof Response) return out;
+  const kept = dropMarked(handler.def.output, out, (mark) => handler.sees?.(scope, mark) === true);
+  if (kept === undefined) throw new HttpError(404, 'http.not_found', 'Not found');
+  return kept;
+}
+
+/** The cache key of one answer: the route, the organisation stamp, who asks, the leaves, the marks it sees and the query. */
+async function answerKey(cache: TwinCache, scope: TwinScope, routeId: string, marks: readonly string[], input: unknown): Promise<string> {
   const stamp = (await cache.get<string>(stampKey(scope.kind, scope.org.id))) ?? '0';
   const leaves = sha256Hex([...scope.permissions].sort().join(',')).slice(0, 16);
   const who = `${scope.operatorView ? 'operator' : 'member'}:${scope.actorId}:${scope.accountId}`;
-  return `console.twin:${scope.kind}:${scope.org.id}:${stamp}:${routeId}:${who}:${leaves}:${sha256Hex(stableJson(input ?? null))}`;
+  return `console.twin:${scope.kind}:${scope.org.id}:${stamp}:${routeId}:${who}:${leaves}:${marks.join('+')}:${sha256Hex(stableJson(input ?? null))}`;
 }
 
-/** Runs the handler through the answer cache of the kind. */
+/** Runs the handler through the answer cache of the kind. The marks of the output drop on each request, after the cache. */
 async function answer(def: ConsoleKindDef, handler: TwinEndpoint, ctx: RequestContext, scope: TwinScope, input: unknown): Promise<unknown> {
   const call = (): Promise<unknown> => Promise.resolve(handler.def.handle({ input: input as z.output<AnyObject>, ctx, scope }));
   const cache = def.cache;
-  if (cache === undefined) return call();
+  if (cache === undefined) return visible(handler, scope, await call());
   if (handler.method !== 'GET') {
     const out = await call();
     await stampTwinScope(cache, scope.kind, scope.org.id, ctx.get(CLOCK).now());
-    return out;
+    return visible(handler, scope, out);
   }
-  const key = await answerKey(cache, scope, handler.id, input);
+  const key = await answerKey(cache, scope, handler.id, seenMarks(handler, scope), input);
   const hit = await cache.get(key);
-  if (hit !== undefined) return hit;
+  if (hit !== undefined) return visible(handler, scope, hit);
   const out = await call();
   if (out !== undefined && !(out instanceof Response)) await cache.set(key, out, def.cacheTtlMs ?? TWIN_CACHE_TTL_MS);
-  return out;
+  return visible(handler, scope, out);
 }
 
 const scopeOf = (ctx: RequestContext): TwinScope => {
@@ -135,9 +159,21 @@ function kindGate(def: ConsoleKindDef, leaves: TwinLeaves) {
   };
 }
 
-/** The gate of the operator route: the organisation of the path (404). The operator holds every leaf of the kind. */
-function operatorGate(def: ConsoleKindDef, param: string) {
+/** 403 for an operator, or a key or token of one, that lacks a leaf: the rule of `endpoint()` for its `permission`. A `gate` uses it for a second leaf. */
+export async function needsEach(ctx: RequestContext, leaves: readonly string[]): Promise<void> {
+  const cfg = apiSettings(ctx.container);
+  const scopes = actorScopes(ctx);
+  for (const leaf of leaves) {
+    const inScope = scopes === undefined || scopesAllow(scopes, leaf, cfg.scopes.aliases);
+    const scopeOnly = scopes !== undefined && cfg.authorize === 'scopes';
+    if (!inScope || (!scopeOnly && !(await canInRequest(ctx, rbacActor(ctx), leaf)))) throw new HttpError(403, 'api.permission.denied', `This call needs the permission ${leaf}`);
+  }
+}
+
+/** The gate of the operator route: the leaves after the first (403), then the organisation of the path (404). The operator holds every leaf of the kind. */
+function operatorGate(def: ConsoleKindDef, param: string, leaves: readonly string[]) {
   return async (ctx: RequestContext): Promise<void> => {
+    await needsEach(ctx, leaves);
     const org = await def.org(ctx, ctx.params[param] ?? '');
     if (org === null) throw new HttpError(404, 'http.not_found', 'Not found');
     const operator = rbacActor(ctx).userId;
@@ -178,16 +214,18 @@ function mountKind(a: ApiBuilder, def: ConsoleKindDef, m: Mount): void {
 
 function mountOperator(a: ApiBuilder, def: ConsoleKindDef, param: string, m: Mount): void {
   const ep = m.handler.def;
+  const { operator } = m.leaves;
+  const [first, ...rest] = typeof operator === 'string' ? ([operator] as const) : operator;
   const made = endpoint({
     summary: ep.summary,
     ...(ep.description !== undefined ? { description: ep.description } : {}),
     tags: [`console.${def.kind}`],
     input: operatorInput(ep.input, param),
     ...(ep.output !== undefined ? { output: ep.output } : {}),
-    permission: m.leaves.operator,
+    permission: first,
     ...(ep.audit !== undefined ? { audit: ep.audit as AuditOptions<unknown, unknown> } : {}),
-    meta: { twin: { kind: def.kind, operator: m.leaves.operator } },
-    gate: operatorGate(def, param),
+    meta: { twin: { kind: def.kind, operator } },
+    gate: operatorGate(def, param, rest),
     handle: ({ input, ctx }) => {
       const own: Record<string, unknown> = { ...(input as Record<string, unknown>) };
       delete own[param];
@@ -215,6 +253,9 @@ export function twinRoutes(app: Container, opts: TwinRoutesOptions, build: (t: T
     mountTwin(path, handler, leaves) {
       if (leaves.feature !== undefined && def.feature === undefined) {
         throw new LaunchwrightError('console.twin.feature', `Twin route ${handler.id} names the feature ${leaves.feature}, and the console kind ${def.kind} has no feature().`);
+      }
+      if (handler.sees === undefined && handler.def.output !== undefined && marksOf(handler.def.output).size > 0) {
+        throw new LaunchwrightError('console.twin.mark', `The output of twin route ${handler.id} holds marks, and its handler has no sees rule. Declare it with twinEndpoints({ sees }).`);
       }
       mounts.push({ path, handler, leaves });
     },

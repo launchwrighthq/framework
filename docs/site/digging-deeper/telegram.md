@@ -56,7 +56,7 @@ sources:
   - modules/telegram/ts/src/testing/fake-link.mts
   - modules/telegram/stubs/apps/api/src/telegram/start.feature.mts
 synced:
-  commit: 2f1370342
+  commit: dde8dea94
   hash: sha256:c83acf9149f890101abe17a0194baed0ff4004c3dd2b01dabd367a0fbfa4b6dc
 ---
 
@@ -729,6 +729,10 @@ which the `auth` module calls too. Each failure has a code: `telegram.initdata.m
 and `startappButton(text, opts)` makes a URL button to it. A `startapp` link opens the Mini App in
 every chat type, and Telegram Desktop fires it. `referralPayload({ source, code })` builds a
 `source_code` payload, and `parseReferral` reads one back.
+
+A `/start <token>` in the chat reaches no Mini App. For the referral links of your own bot, add
+`referralStartFeature` of the `referrals` module. It answers with a button that opens the Mini App
+with the same payload. [The Start of Your Bot](../payments-growth/referrals.md#bot-start) shows it.
 
 The Mini App itself is a build of the web client. With `miniApp` on its app entry, the serving
 node app renders each Mini App document under the mount, default `/tg/`. Set the Mini App URL of

@@ -2,18 +2,19 @@
 // grid with its filters and the pause of the queue, the drawer of one delivery with each attempt,
 // the deliveries of a page of facts, and Send again.
 import type { TwinBuilder } from '@launchwrighthq/console';
-import { twinEndpoints } from '@launchwrighthq/console';
 import { DB, pageInput } from '@launchwrighthq/db';
+import { HttpError } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
-import { granterOf, type PartnerOrg, partnerRow } from '../partner/services/kind.mts';
+import { granterOf, partnerRow } from '../partner/services/kind.mts';
 import { type AttemptView, deliveriesOfFacts, deliveryDetail, deliveryPage, type DeliveryView, pauseOf } from '../services/deliveries-read.mts';
 import { DELIVERY_OUTCOMES } from '../services/deliveries-state.mts';
 import { rangeField, rangeWindow } from '../services/facts-range.mts';
+import { figureTwin, hiddenKinds, paymentRows, visibleKinds } from '../services/figure-marks.mts';
 import { PARTNER_DELIVERIES } from '../services/integrations-tokens.mts';
 
-const twin = twinEndpoints<PartnerOrg>();
+const twin = figureTwin;
 
-export const deliverySchema = z.object({
+const deliveryShape = z.object({
   id: z.string(),
   factId: z.string(),
   event: z.string(),
@@ -33,6 +34,9 @@ export const deliverySchema = z.object({
   test: z.boolean(),
   createdAt: z.string(),
 });
+
+/** One delivery. The delivery of a payment kind is a payments figure as a whole. */
+export const deliverySchema = paymentRows(deliveryShape, 'event');
 
 export const attemptSchema = z.object({
   n: z.number().int(),
@@ -66,10 +70,10 @@ export const listDeliveries = twin({
   output: z.object({ rows: z.array(deliverySchema), total: z.number().int(), pausedUntil: z.string().nullable(), pauseReason: z.string().nullable() }),
   async handle({ ctx, scope, input }) {
     const now = ctx.get(CLOCK).date();
-    const kinds = (input.kinds ?? '').split(',').map((k) => k.trim()).filter((k) => k !== '');
+    const kinds = await visibleKinds(ctx, scope, (input.kinds ?? '').split(',').map((k) => k.trim()).filter((k) => k !== ''));
     const query = {
       window: rangeWindow(input.range, now),
-      kinds,
+      ...(kinds !== undefined ? { kinds } : {}),
       page: input.page,
       pageSize: input.pageSize,
       ...(input.outcome !== undefined ? { outcome: input.outcome } : {}),
@@ -78,7 +82,8 @@ export const listDeliveries = twin({
       ...(input.userId !== undefined ? { userId: input.userId } : {}),
       ...(input.clickId !== undefined ? { clickId: input.clickId } : {}),
     };
-    const [out, pause] = await Promise.all([deliveryPage(ctx.get(DB), scope.org.id, query), pauseOf(ctx.get(DB), scope.org.id, now)]);
+    const none = kinds?.length === 0;
+    const [out, pause] = await Promise.all([none ? Promise.resolve({ rows: [], total: 0 }) : deliveryPage(ctx.get(DB), scope.org.id, query), pauseOf(ctx.get(DB), scope.org.id, now)]);
     return { rows: out.rows.map(deliveryOut), total: out.total, pausedUntil: pause?.until.toISOString() ?? null, pauseReason: pause?.reason ?? null };
   },
 });
@@ -89,7 +94,10 @@ export const getDelivery = twin({
   input: z.object({ id: z.uuid() }),
   output: z.object({ delivery: deliverySchema, attempts: z.array(attemptSchema) }),
   async handle({ ctx, scope, input }) {
+    // The attempts hold the address and the body of each request, so `events.read` alone is not enough.
+    if (!scope.permissions.has('integrations.read')) throw new HttpError(403, 'api.permission.denied', 'This call needs the permission integrations.read');
     const out = await deliveryDetail(ctx.get(DB), scope.org.id, input.id);
+    if ((await hiddenKinds(ctx, scope)).has(out.delivery.event)) throw new HttpError(404, 'http.not_found', 'Not found');
     return { delivery: deliveryOut(out.delivery), attempts: out.attempts.map(attemptOut) };
   },
 });
@@ -102,8 +110,8 @@ export const deliveriesOfEvents = twin({
   output: z.object({ rows: z.record(z.string(), z.array(deliverySchema)) }),
   async handle({ ctx, scope, input }) {
     const ids = input.factIds.split(',').map((id) => id.trim()).filter((id) => z.uuid().safeParse(id).success).slice(0, 100);
-    const found = await deliveriesOfFacts(ctx.get(DB), scope.org.id, ids);
-    return { rows: Object.fromEntries([...found].map(([factId, rows]) => [factId, rows.map(deliveryOut)])) };
+    const [found, hidden] = await Promise.all([deliveriesOfFacts(ctx.get(DB), scope.org.id, ids), hiddenKinds(ctx, scope)]);
+    return { rows: Object.fromEntries([...found].map(([factId, rows]) => [factId, rows.filter((d) => !hidden.has(d.event)).map(deliveryOut)])) };
   },
 });
 
@@ -118,11 +126,11 @@ export const resendDelivery = twin({
   },
 });
 
-/** Mounts the delivery routes: a read needs `integrations.read` or `events.read`, Send again `integrations.write`. */
+/** Mounts the delivery routes: the log and one delivery need `integrations.read`, the chips of the Events page `integrations.read` or `events.read`, Send again `integrations.write`. */
 export function mountDeliveryTwins(t: TwinBuilder): void {
-  const read = { leaf: ['integrations.read', 'events.read'], operator: 'partners.read' };
+  const read = { leaf: 'integrations.read', operator: 'partners.read' };
   t.mountTwin('/deliveries', listDeliveries, read);
-  t.mountTwin('/deliveries/of-events', deliveriesOfEvents, read);
+  t.mountTwin('/deliveries/of-events', deliveriesOfEvents, { ...read, leaf: ['integrations.read', 'events.read'] });
   t.mountTwin('/deliveries/:id', getDelivery, read);
   t.mountTwin('/deliveries/:id/resend', resendDelivery, { leaf: 'integrations.write', operator: 'partners.write' });
 }

@@ -5,12 +5,16 @@ import { AUDIT } from '@launchwrighthq/audit';
 import { CACHE } from '@launchwrighthq/cache';
 import { stampTwinScope } from '@launchwrighthq/console';
 import { DB } from '@launchwrighthq/db';
-import { type App, CLOCK, type Container, token, z } from '@launchwrighthq/kernel';
+import { type App, CLOCK, type Container, EVENTS, LOGGER, optionalPeer, type Token, token, z } from '@launchwrighthq/kernel';
+import { factEventHook } from './facts.mts';
 import { claimAttribution, LedgerService, type PartnerAttribution } from './ledger.mts';
+import type { LedgerRates } from './ledger-base.mts';
+import { paymentFeed, type PaymentTables, type SettledReader } from './ledger-feed.mts';
 import { LEDGER_EVERY_MS, LEDGER_LOOKBACK_MS, LEDGER_TASK, type PaymentFeed, runLedger } from './ledger-job.mts';
 import { PARTNER_KIND } from './partners.mts';
 import { payoutKind, PayoutService } from './payouts.mts';
 import { frameworkRails, type RailRegistry } from './rails.mts';
+import { FACT_HOOKS } from './registries-tokens.mts';
 import { RequestKindRegistry, type RequestQueue } from './requests.mts';
 import { TermsService } from './terms.mts';
 
@@ -43,8 +47,10 @@ export const PARTNER_REQUEST_KINDS = token<RequestKindRegistry>('partners.reques
 export const PARTNER_REQUEST_QUEUE = token<RequestQueue>('partners.request-queue');
 /** The partner of a user. Bind another one before `partnersProvider` for partner links that name another inviter. */
 export const PARTNER_ATTRIBUTION = token<PartnerAttribution>('partners.attribution');
-/** The payments that the ledger job reads. The app binds it from the tables of `payments`; without it no job runs. */
+/** The payments that miss a line or a fact. With `payments` in the app, the default feed reads its tables; an app can bind another one before the boot. */
 export const PARTNER_PAYMENT_FEED = token<PaymentFeed>('partners.payment-feed');
+/** The dated rates that convert a payment to the currency of its partner: `FX` of `payments`, unless a provider binds another one. */
+export const PARTNER_LEDGER_RATES = token<LedgerRates>('partners.ledger-rates');
 /** The money config. */
 export const PARTNER_MONEY_CONFIG = token<MoneyConfig>('partners.money-config');
 
@@ -59,9 +65,27 @@ export interface MoneyParts {
   config?: Partial<MoneyConfig>;
 }
 
+const PAYMENTS_PEER = '@launchwrighthq/payments';
+
+/** The members of `@launchwrighthq/payments` that the ledger reads. */
+interface PaymentsPeer extends PaymentTables {
+  readonly PAYMENTS: Token<SettledReader>;
+  readonly FX: Token<LedgerRates>;
+}
+
+/** Binds the payment feed and the rates to `payments` when the app runs it and no provider bound them. Logs once when no feed is bound. */
+async function bindPayments(app: App): Promise<void> {
+  if (!app.has(PARTNER_PAYMENT_FEED) || !app.has(PARTNER_LEDGER_RATES)) {
+    const peer = await optionalPeer<PaymentsPeer>(PAYMENTS_PEER, () => import(/* @vite-ignore */ PAYMENTS_PEER));
+    if (peer !== undefined && !app.has(PARTNER_LEDGER_RATES) && app.has(peer.FX)) app.singleton(PARTNER_LEDGER_RATES, (c) => c.get(peer.FX));
+    if (peer !== undefined && !app.has(PARTNER_PAYMENT_FEED) && app.has(peer.PAYMENTS)) app.instance(PARTNER_PAYMENT_FEED, paymentFeed(peer, () => app.get(peer.PAYMENTS)));
+  }
+  if (!app.has(PARTNER_PAYMENT_FEED)) app.get(LOGGER).warn('partners.payments.no_feed', { effect: 'a lost payment event is not repaired', fix: 'enable the payments module or bind PARTNER_PAYMENT_FEED' });
+}
+
 const stamper = (c: Container) => (partnerId: string) => stampTwinScope(c.get(CACHE), PARTNER_KIND, partnerId, c.get(CLOCK).now());
 
-/** Binds the money services, registers the payout kind in the queue and adds the ledger job. Call it in `register()`. */
+/** Binds the money services, registers the payout kind in the queue and adds the fact event hook and the ledger job. Call it in `register()`, after `registerGrowth`. */
 export function registerMoney(app: App, parts: MoneyParts): void {
   const cfg = moneyConfig.parse(parts.config ?? {});
   app.instance(PARTNER_MONEY_CONFIG, cfg);
@@ -69,7 +93,19 @@ export function registerMoney(app: App, parts: MoneyParts): void {
   if (!app.has(PARTNER_ATTRIBUTION)) app.instance(PARTNER_ATTRIBUTION, claimAttribution);
   app.singleton(PARTNER_REQUEST_QUEUE, () => parts.queue());
   app.singleton(PARTNER_TERMS, (c) => new TermsService(c.get(DB), { rails: c.get(PARTNER_RAILS), audit: () => c.get(AUDIT), clock: c.get(CLOCK), stamp: stamper(c) }));
-  app.singleton(PARTNER_LEDGER, (c) => new LedgerService(c.get(DB), { terms: c.get(PARTNER_TERMS), attribution: c.get(PARTNER_ATTRIBUTION), stamp: stamper(c) }));
+  app.singleton(
+    PARTNER_LEDGER,
+    (c) =>
+      new LedgerService(c.get(DB), {
+        terms: c.get(PARTNER_TERMS),
+        attribution: c.get(PARTNER_ATTRIBUTION),
+        rates: () => c.getOr(PARTNER_LEDGER_RATES, undefined),
+        recorded: async (tenantId, paymentId) => (c.has(PARTNER_PAYMENT_FEED) ? c.get(PARTNER_PAYMENT_FEED).payment(tenantId, paymentId) : null),
+        events: () => c.get(EVENTS),
+        log: c.get(LOGGER),
+        stamp: stamper(c),
+      }),
+  );
   app.singleton(
     PARTNER_PAYOUTS,
     (c) =>
@@ -78,6 +114,7 @@ export function registerMoney(app: App, parts: MoneyParts): void {
         rails: c.get(PARTNER_RAILS),
         queue: () => c.get(PARTNER_REQUEST_QUEUE),
         audit: () => c.get(AUDIT),
+        events: () => c.get(EVENTS),
         minRequestMinor: cfg.minRequestMinor,
         clock: c.get(CLOCK),
       }),
@@ -85,11 +122,13 @@ export function registerMoney(app: App, parts: MoneyParts): void {
   const kinds = new RequestKindRegistry();
   app.instance(PARTNER_REQUEST_KINDS, kinds);
   kinds.add(parts.queue(), payoutKind(() => app.get(PARTNER_PAYOUTS)), 'Payout');
+  app.get(FACT_HOOKS).register(factEventHook(() => app.get(EVENTS)));
+  // A boot rule runs after every register(), so a feed or a rate of a later provider stands first.
+  app.bootRule('partners.payment-feed', bindPayments);
   if (cfg.ledgerEveryMs !== null && parts.intervals !== undefined) {
     const every = cfg.ledgerEveryMs;
     parts.intervals().every(LEDGER_TASK, every, async () => {
-      if (!app.has(PARTNER_PAYMENT_FEED)) return;
-      await runLedger(app.get(DB), app.get(PARTNER_LEDGER), app.get(PARTNER_PAYMENT_FEED), { clock: app.get(CLOCK), lookbackMs: cfg.ledgerLookbackMs });
+      await runLedger(app.get(DB), app.get(PARTNER_LEDGER), app.getOr(PARTNER_PAYMENT_FEED, null), { clock: app.get(CLOCK), lookbackMs: cfg.ledgerLookbackMs });
     });
   }
 }

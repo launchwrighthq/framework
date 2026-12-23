@@ -2,10 +2,10 @@
 // The React view of a landing page of the template `generic`, from the answer of
 // `GET /v1/landing/:slug`: the gate, hero, offer, proof, questions and closing blocks, the sticky bar
 // and the offer sheet. It draws the blocks only; the app gives the frame and the theme. A button
-// goes to the address of its door unless the app takes it with `onOpen`. A block of another kind
+// goes to the address of its door, with the hold of the offer, unless the app takes it with `onOpen`. A block of another kind
 // draws through `blocks`, else nothing.
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import type { LandingBlock, LandingDoor, LandingHold, LandingPageAnswer, LandingStepKind } from './landing-page.mts';
+import { doorWithHold, type LandingBlock, type LandingDoor, type LandingHold, type LandingPageAnswer, type LandingStepKind } from './landing-page.mts';
 
 /** The words of the view. The app passes its own for another language. */
 export interface LandingText {
@@ -284,7 +284,8 @@ function usePageState(props: LandingViewProps) {
   }, [gated, delay]);
   const open = (button: 'primary' | 'secondary'): void => {
     const door = button === 'primary' ? page.door : (page.secondary?.door ?? page.door);
-    const url = button === 'primary' ? page.cta : (page.secondary?.url ?? null);
+    const address = button === 'primary' ? page.cta : (page.secondary?.url ?? null);
+    const url = address === null || hold === null ? address : doorWithHold(address, hold);
     step('cta');
     const extra = DOOR_STEP[door];
     if (extra !== undefined) step(extra);

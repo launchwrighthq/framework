@@ -5,6 +5,7 @@
 import { useConsole, usePoll, useWrite } from '@launchwrighthq/console/react';
 import { Button, Card, Input, Toggle } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
+import { readCap } from './terms-draft.mts';
 
 interface BotTerms {
   enabled: boolean;
@@ -28,15 +29,14 @@ export function BotsTermsCard({ slug }: { slug: string }): ReactNode {
   if (t === undefined) return null;
   const writer = can('partners.write');
   const text = cap ?? (t.maxBots === null ? '' : String(t.maxBots));
-  const parsed = text.trim() === '' ? null : Number(text);
-  const bad = parsed !== null && !(Number.isInteger(parsed) && parsed >= 0 && parsed <= 100);
+  const most = readCap(text, { min: 0, max: 100 });
   return (
     <Card title="Bots" description="Custom bots of the partner: each is a Telegram bot of the manager, leased to the partner.">
       <Toggle label="Custom bots" checked={t.enabled} disabled={save.busy || !writer} onChange={(on) => void save.run({ enabled: on, maxBots: t.maxBots })} />
-      <Input label="Most live bots" hint={`Empty: the default of ${t.defaultMax}. 0 stops new requests.`} type="number" min={0} max={100} value={text} disabled={!writer} error={bad ? 'A number from 0 to 100.' : undefined} onChange={(e) => setCap(e.currentTarget.value)} />
+      <Input label="Most live bots" hint={`Empty: the default of ${t.defaultMax}. 0 stops new requests.`} inputMode="numeric" value={text} disabled={!writer} error={most.error} onChange={(e) => setCap(e.currentTarget.value)} />
       {writer ? (
         <div className="lw-console-actions">
-          <Button disabled={save.busy || cap === null || bad} onClick={() => void save.run({ enabled: t.enabled, maxBots: parsed })}>
+          <Button disabled={save.busy || cap === null || most.error !== undefined} onClick={() => void save.run({ enabled: t.enabled, maxBots: most.value })}>
             Save
           </Button>
         </div>

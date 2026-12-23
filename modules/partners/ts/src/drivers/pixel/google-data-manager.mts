@@ -64,10 +64,23 @@ export const judgeDataManager: AnswerJudge = (status, body) => {
   return { kind: statusKind(status), error: `HTTP ${status} ${rpc} from ${new URL(DATA_MANAGER_ORIGIN).host}` };
 };
 
+/** An email as Google hashes it: lower case, no space, and for a Gmail address no dot and no `+` suffix before the `@`. */
+export function googleEmail(email: string): string {
+  const text = email.toLowerCase().replace(/\s+/g, '');
+  const at = text.lastIndexOf('@');
+  const domain = text.slice(at + 1);
+  if (at < 0 || (domain !== 'gmail.com' && domain !== 'googlemail.com')) return text;
+  return `${text.slice(0, at).replace(/\+.*$/, '').replaceAll('.', '')}@${domain}`;
+}
+
+/** The email hash that Google takes, or the plain one of an identity that has no other. */
+const emailOf = (id: PixelEvent['identity']): string | undefined => id.googleEmailHash ?? id.emailHash;
+
 /** The request body: one destination, consent granted, one event, hashes in hex. Never the token. */
 export function dataManagerBody(settings: GoogleSettings & { customerId: string }, actionId: string, e: PixelEvent): Record<string, unknown> {
   const id = e.identity;
   const click = GOOGLE_CLICKS.find((c) => id.clickIds[c] !== undefined);
+  const email = emailOf(id);
   const device = { ...(id.userAgent !== undefined ? { userAgent: id.userAgent } : {}), ...(id.ip !== undefined ? { ipAddress: id.ip } : {}) };
   return {
     destinations: [
@@ -83,7 +96,7 @@ export function dataManagerBody(settings: GoogleSettings & { customerId: string 
     events: [
       {
         ...(click !== undefined ? { adIdentifiers: { [click]: id.clickIds[click] } } : {}),
-        ...(id.emailHash !== undefined ? { userData: { userIdentifiers: [{ emailAddress: id.emailHash }] } } : {}),
+        ...(email !== undefined ? { userData: { userIdentifiers: [{ emailAddress: email }] } } : {}),
         ...(Object.keys(device).length > 0 ? { eventDeviceInfo: device } : {}),
         userId: id.externalId,
         eventTimestamp: e.at.toISOString(),
@@ -112,7 +125,7 @@ export class GoogleDataManagerPixel extends BaseDriver implements PixelDriver {
     if (settings.customerId === null) return unsent('no google ads account');
     if (this.deps.accessToken === null) return unsent('google not configured');
     const id = call.event.identity;
-    if (!GOOGLE_CLICKS.some((c) => id.clickIds[c] !== undefined) && id.emailHash === undefined) return unsent('no google identifier');
+    if (!GOOGLE_CLICKS.some((c) => id.clickIds[c] !== undefined) && emailOf(id) === undefined) return unsent('no google identifier');
     let token: string;
     try {
       token = await this.deps.accessToken();

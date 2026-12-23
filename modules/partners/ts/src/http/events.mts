@@ -1,19 +1,18 @@
 // The twin routes of the Events page: the facts of the partner with the filters range, kinds, link,
 // user and click id, and the kinds that the filter offers.
 import type { TwinBuilder } from '@launchwrighthq/console';
-import { twinEndpoints } from '@launchwrighthq/console';
 import { pageInput } from '@launchwrighthq/db';
 import { CLOCK, z } from '@launchwrighthq/kernel';
-import type { PartnerOrg } from '../partner/services/kind.mts';
 import type { FactRow } from '../schema.mts';
 import { clickIdOf } from '../services/facts.mts';
 import { rangeField, rangeWindow } from '../services/facts-range.mts';
+import { figureTwin, hiddenKinds, paymentRows, visibleKinds } from '../services/figure-marks.mts';
 import { FACT_KINDS, PARTNER_FACTS, PARTNER_GOALS } from '../services/registries-tokens.mts';
 import { PARTNERS } from '../tokens.mts';
 
-const twin = twinEndpoints<PartnerOrg>();
+const twin = figureTwin;
 
-export const factSchema = z.object({
+const factShape = z.object({
   id: z.string(),
   kind: z.string(),
   userId: z.string().nullable(),
@@ -23,6 +22,8 @@ export const factSchema = z.object({
   payload: z.record(z.string(), z.unknown()),
   createdAt: z.string(),
 });
+/** One fact. A fact about a payment is a payments figure as a whole: its kind alone says that the user paid. */
+export const factSchema = paymentRows(factShape, 'kind');
 export type FactView = z.infer<typeof factSchema>;
 
 export const factView = (f: FactRow, names: ReadonlyMap<string, { name: string | null }>): FactView => ({
@@ -50,10 +51,11 @@ export const listEvents = twin({
   }),
   output: z.object({ rows: z.array(factSchema), total: z.number().int() }),
   async handle({ ctx, scope, input }) {
-    const kinds = (input.kinds ?? '').split(',').map((k) => k.trim()).filter((k) => k !== '');
+    const kinds = await visibleKinds(ctx, scope, (input.kinds ?? '').split(',').map((k) => k.trim()).filter((k) => k !== ''));
+    if (kinds?.length === 0) return { rows: [], total: 0 };
     const out = await ctx.get(PARTNER_FACTS).page(scope.org.id, {
       window: rangeWindow(input.range, ctx.get(CLOCK).date()),
-      kinds,
+      ...(kinds !== undefined ? { kinds } : {}),
       ...(input.linkId !== undefined ? { linkId: input.linkId } : {}),
       ...(input.userId !== undefined ? { userId: input.userId } : {}),
       ...(input.clickId !== undefined ? { clickId: input.clickId } : {}),
@@ -68,10 +70,11 @@ export const listEvents = twin({
 export const eventKinds = twin({
   id: 'events.kinds',
   summary: 'The fact kinds of the filter: the registered kinds, then one per live goal',
-  output: z.object({ rows: z.array(z.object({ name: z.string(), label: z.string() })) }),
+  output: z.object({ rows: z.array(paymentRows(z.object({ name: z.string(), label: z.string() }), 'name')) }),
   async handle({ ctx, scope }) {
-    const goals = await ctx.get(PARTNER_GOALS).live(scope.org.id);
-    return { rows: [...ctx.get(FACT_KINDS).list().map((k) => ({ name: k.name, label: k.label })), ...goals.map((g) => ({ name: `goal.${g.number}`, label: g.name }))] };
+    const [goals, hidden] = await Promise.all([ctx.get(PARTNER_GOALS).live(scope.org.id), hiddenKinds(ctx, scope)]);
+    const rows = [...ctx.get(FACT_KINDS).list().map((k) => ({ name: k.name, label: k.label })), ...goals.map((g) => ({ name: `goal.${g.number}`, label: g.name }))];
+    return { rows: rows.filter((r) => !hidden.has(r.name)) };
   },
 });
 

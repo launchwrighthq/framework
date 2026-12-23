@@ -1,7 +1,7 @@
 // Every product callback that gets a tenant id runs as that tenant, so its queries on tenant tables
 // need no frame of their own. The services run here in the frame of another tenant.
 import { asTenant, currentTenant } from '@launchwrighthq/db';
-import { z } from '@launchwrighthq/kernel';
+import { CLOCK, z } from '@launchwrighthq/kernel';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { PartnerRow } from '../../../src/schema.mts';
 import { AccessHookRegistry } from '../../../src/services/access-hooks.mts';
@@ -77,7 +77,7 @@ describe('the callbacks of links, facts and goals', () => {
       await app.get(PARTNER_FACT_HOOKS).paid(
         TENANT,
         { paymentId: 'p1', orderId: 'o1', driver: 'fake', amount: { currency: 'USD', minor: '1200' }, subject: { type: 'user', id: userId }, mode: 'payment', duplicate: false, renewal: false, trial: false },
-        new Date('2026-12-13T10:00:00Z'),
+        app.get(CLOCK).date(),
       );
       await app.get(PARTNER_FACTS).record({ tenantId: TENANT, partnerId: partner.id, userId, kind: 'checkout.started', subject: 'o1' });
       await app.get(GOAL_EVALUATOR).evaluateUser(TENANT, userId);

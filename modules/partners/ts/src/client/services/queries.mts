@@ -103,7 +103,7 @@ export interface PartnersClient {
   /** The goal prompt that is due for the user. */
   prompt(): Promise<GoalPromptAnswer>;
   /** The page of a landing slug. `click` and `lang` come from the address of the page. */
-  landingPage(slug: string, opts?: { click?: string; lang?: string }): Promise<LandingPageAnswer>;
+  landingPage(slug: string, opts?: { query?: string; click?: string; lang?: string }): Promise<LandingPageAnswer>;
   /** The page of a preview token of the console. */
   landingPreview(token: string, opts?: { lang?: string }): Promise<LandingPageAnswer>;
   /** One step of the page funnel. A step that the visitor sent before answers `recorded: false`. */
@@ -235,7 +235,7 @@ export function createPartnersClient(opts: PartnersClientOptions = {}): Partners
     consoleLink: () => call('POST', `${PREFIX}/console-link`, parseConsoleLink),
     pendingPixels: () => call('GET', `${PREFIX}/pixels`, parsePendingPixels),
     prompt: () => call('GET', `${PREFIX}/prompt`, parseGoalPrompt),
-    landingPage: (slug, o = {}) => call('GET', `${slugPath(slug)}${query({ click: o.click, lang: o.lang })}`, parseLandingPage),
+    landingPage: (slug, o = {}) => call('GET', `${slugPath(slug)}${query({ query: o.query, click: o.click, lang: o.lang })}`, parseLandingPage),
     landingPreview: (token, o = {}) => call('GET', `${LANDING}/preview${query({ t: token, lang: o.lang })}`, parseLandingPage),
     landingStep: (slug, step) => call('POST', `${slugPath(slug)}/event`, parseLandingStep, step),
     holdLandingOffer: (slug) => call('POST', `${slugPath(slug)}/offer/hold`, parseLandingOffer, {}),

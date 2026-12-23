@@ -3,6 +3,7 @@ import type { CaptureAdapter } from './services/adapters.mts';
 import type { CaptureHook, CaptureService } from './services/capture.mts';
 import type { ClaimService } from './services/claims.mts';
 import type { LinkService } from './services/links.mts';
+import type { PersonPhotos } from './services/people-view.mts';
 import type { Qualifier } from './services/qualifiers.mts';
 import type { NamedRegistry } from './services/registry.mts';
 import type { NetworkService } from './services/network.mts';
@@ -47,6 +48,9 @@ export const SHARE_SOURCES = token<NamedRegistry<ShareSource>>('referrals.share-
 
 /** The network: the earners above a user, and the people below a user. */
 export const REFERRAL_NETWORK = token<NetworkService>('referrals.network');
+
+/** The photos of the people of a network. No provider binds it: a product that has photos does. */
+export const PERSON_PHOTOS = token<PersonPhotos>('referrals.person-photos');
 
 /** The network rates and their history. */
 export const REFERRAL_RATES = token<RateService>('referrals.rates');

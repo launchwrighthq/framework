@@ -2,25 +2,23 @@
 // counters of the page head, the link strip and the bot of a bot link. The cards below the strip
 // read `GET /overview` with `link`, each over its own range; the bot card reads `GET /bots/:id`.
 import type { TwinBuilder } from '@launchwrighthq/console';
-import { twinEndpoints } from '@launchwrighthq/console';
 import { asTenant, DB, type Db } from '@launchwrighthq/db';
 import type { RequestContext } from '@launchwrighthq/http';
 import { CLOCK, z } from '@launchwrighthq/kernel';
-import type { NamedRegistry } from '@launchwrighthq/referrals';
 import { and, eq, gte, inArray, lt, notInArray, type SQL, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
-import { type PartnerOrg, partnerRow, type PartnerScope } from '../partner/services/kind.mts';
-import { facts, type LinkRow, ledger, type PartnerRow } from '../schema.mts';
+import { partnerRow, type PartnerScope } from '../partner/services/kind.mts';
+import { facts, type LinkRow, type LinkTarget, ledger, type PartnerBotRow, type PartnerRow } from '../schema.mts';
 import { rangeField, rangeWindow, type Window } from '../services/facts-range.mts';
-import { PARTNER_TAGS } from '../services/integrations-tokens.mts';
-import type { ContentTarget } from '../services/registries.mts';
+import { figureTwin, hiddenKinds, seesFigure, settlements } from '../services/figure-marks.mts';
 import { PARTNER_BOT_LINKS } from '../services/bots-setup.mts';
+import { PARTNER_PLACEMENTS } from '../services/landings-provider.mts';
 import { EARNING_KINDS } from '../services/ledger-read.mts';
 import { linkCounts } from '../services/links-counts.mts';
-import { CONTENT_TARGETS, PARTNER_LINKS, PARTNER_OFFERS } from '../services/registries-tokens.mts';
-import { domainsOf, facesOf, linkSchema, linkView, shareOptionsOf } from './links.mts';
+import { CONTENT_TARGETS, PARTNER_LINKS } from '../services/registries-tokens.mts';
+import { linkSchema, oneLinkView } from './links.mts';
 
-const twin = twinEndpoints<PartnerOrg>();
+const twin = figureTwin;
 
 /** The facts that show a user came and did nothing more yet. Any other fact is engagement. */
 const ARRIVAL_KINDS = ['link.clicked', 'bot.started', 'user.registered', 'user.returning'] as const;
@@ -31,11 +29,11 @@ export const linkPageSchema = z.object({
   counters: z.object({
     newUsers: z.number().int(),
     returningUsers: z.number().int(),
-    /** Null while the viewer has no `settlements.read`. */
-    earnedMinor: z.number().int().nullable(),
+    /** Absent while the viewer has no `settlements.read`. */
+    earnedMinor: settlements(z.number().int()),
   }),
   strip: z.object({
-    landsOn: z.object({ label: z.string(), title: z.string().nullable(), position: z.number().nullable(), telegram: z.boolean() }),
+    landsOn: z.object({ label: z.string(), title: z.string().nullable(), position: z.number().nullable() }),
     /** The users who registered through the link in the range. */
     registered: z.number().int(),
     /** Of them, the users with another fact on their sign-up day (UTC). */
@@ -110,20 +108,25 @@ async function earnedOf(db: Db, partner: PartnerRow, link: LinkRow, w: Window): 
   return Number(row?.n ?? 0);
 }
 
-/** The id of the bot that a bot link opens, or null. */
-async function botOf(ctx: RequestContext, link: LinkRow): Promise<string | null> {
+/** The bot that a bot link opens, or null. */
+async function botOf(ctx: RequestContext, link: LinkRow): Promise<PartnerBotRow | null> {
   if (link.kind !== 'bot' || !ctx.container.has(PARTNER_BOT_LINKS)) return null;
-  return (await ctx.get(PARTNER_BOT_LINKS).botsOf([link.id])).get(link.id)?.id ?? null;
+  return (await ctx.get(PARTNER_BOT_LINKS).botsOf([link.id])).get(link.id) ?? null;
 }
 
-async function landsOn(db: Db, scope: PartnerScope, link: LinkRow, targets: NamedRegistry<ContentTarget>): Promise<LinkPageView['strip']['landsOn']> {
-  const telegram = link.opensTelegram;
-  if (link.target === null) return { label: 'Main page', title: null, position: null, telegram };
-  const target = targets.find(link.target.kind);
+type LandsOn = LinkPageView['strip']['landsOn'];
+
+/** What the visitor of a link sees first: the landing page, the bot, the item of the target or the main page. */
+async function landsOn(ctx: RequestContext, scope: PartnerScope, link: LinkRow, bot: PartnerBotRow | null): Promise<LandsOn> {
   const { tenantId } = scope.org;
-  const { key } = link.target;
-  const item = target === undefined ? null : await asTenant(tenantId, () => target.describe({ db, tenantId }, key));
-  return { label: target?.label ?? link.target.kind, title: item?.title ?? null, position: link.target.position ?? null, telegram };
+  const titleOf = async (t: LinkTarget): Promise<string | null> => (await asTenant(tenantId, async () => ctx.get(CONTENT_TARGETS).find(t.kind)?.describe({ db: ctx.get(DB), tenantId }, t.key)))?.title ?? null;
+  if (link.kind === 'bot') return { label: 'Bot', title: bot === null ? null : bot.username === null ? bot.name : `@${bot.username}`, position: null };
+  if (link.kind === 'landing') {
+    const found = await ctx.get(PARTNER_PLACEMENTS).ofLink(link.id);
+    return { label: 'Landing page', title: found === null ? null : await titleOf(found.placement.subject), position: null };
+  }
+  if (link.target === null) return { label: 'Main page', title: null, position: null };
+  return { label: ctx.get(CONTENT_TARGETS).find(link.target.kind)?.label ?? link.target.kind, title: await titleOf(link.target), position: link.target.position ?? null };
 }
 
 export const getLinkPage = twin({
@@ -136,24 +139,20 @@ export const getLinkPage = twin({
     const partner = await partnerRow(ctx, scope);
     const link = await ctx.get(PARTNER_LINKS).get(partner, input.id);
     const w = rangeWindow(input.range, ctx.get(CLOCK).date());
-    const [counts, tags, strip, returningUsers, earned, lands, taken, domains, botId] = await Promise.all([
-      linkCounts(db, partner, [link], w),
-      ctx.get(PARTNER_TAGS).ofRows('links', [link.id]),
+    const bot = await botOf(ctx, link);
+    const [counts, strip, returningUsers, earned, lands] = await Promise.all([
+      linkCounts(db, partner, [link], w, await hiddenKinds(ctx, scope)),
       stripOf(db, partner, link, w),
       returningOf(db, partner, link, w),
-      scope.permissions.has('settlements.read') ? earnedOf(db, partner, link, w) : Promise.resolve(null),
-      landsOn(db, scope, link, ctx.get(CONTENT_TARGETS)),
-      ctx.get(PARTNER_OFFERS).taken([link.id]),
-      domainsOf(ctx, [link]),
-      botOf(ctx, link),
+      seesFigure(scope, 'settlements') ? earnedOf(db, partner, link, w) : Promise.resolve(undefined),
+      landsOn(ctx, scope, link, bot),
     ]);
-    const domain = domains.get(link.id);
     return {
-      link: linkView(link, facesOf(link, shareOptionsOf(ctx), domain), counts.get(link.id), tags.get(link.id), taken.get(link.id), domain),
+      link: await oneLinkView(ctx, link, counts),
       currency: partner.currency,
-      counters: { newUsers: strip.registered, returningUsers, earnedMinor: earned },
+      counters: { newUsers: strip.registered, returningUsers, ...(earned !== undefined ? { earnedMinor: earned } : {}) },
       strip: { landsOn: lands, ...strip },
-      botId,
+      botId: bot?.id ?? null,
     };
   },
 });

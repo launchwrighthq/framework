@@ -7,7 +7,7 @@ import { ToggleGroup } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { CampaignPageView } from '../../http/campaign-page.mts';
 import { campaignDay, percentBp, usd } from './campaign-money.mts';
-import { count } from './figures.tsx';
+import { count, shows } from './figures.tsx';
 
 const share = (part: number, whole: number): string => (whole === 0 ? '-' : `${((part / whole) * 100).toFixed(1)}%`);
 const per = (minor: number, n: number): number | null => (n === 0 ? null : Math.round(minor / n));
@@ -69,44 +69,68 @@ export function CampaignFunnels({ funnels }: { funnels: CampaignPageView['funnel
   );
 }
 
-export function ByLinkTable({ rows, operator }: { rows: CampaignPageView['byLink']; operator: boolean }): ReactNode {
-  const leads = rows.reduce((n, r) => n + r.leads, 0);
-  const paying = rows.reduce((n, r) => n + r.paying, 0);
-  const earned = rows.reduce((n, r) => n + r.earnedMinor, 0);
-  const our = rows.reduce((n, r) => n + (r.ourNetMinor ?? 0), 0);
-  const head = ['Link', 'Leads', 'Share', 'Paying', 'Paying of leads', 'Return', 'LTV', 'Per payer', ...(operator ? ['Our net'] : [])];
-  return (
-    <Table
-      label="By link"
-      head={head}
-      rows={rows.map((r) => ({
-        key: r.id,
-        cells: [`c${r.code} ${r.name}`, count(r.leads), share(r.leads, leads), count(r.paying), share(r.paying, r.leads), usd(r.earnedMinor), usd(r.ltvMinor), usd(per(r.earnedMinor, r.paying)), ...(operator ? [usd(r.ourNetMinor ?? 0)] : [])],
-      }))}
-      total={['Total', count(leads), share(leads, leads), count(paying), share(paying, leads), usd(earned), usd(per(earned, leads)), usd(per(earned, paying)), ...(operator ? [usd(our)] : [])]}
-    />
-  );
+/** One column of a figures table: its head, the cell of a row and the cell of the totals. */
+interface FigureColumn<R> {
+  head: string;
+  cell: (r: R) => ReactNode;
+  total: ReactNode;
 }
 
+function FigureTable<R>({ label, rows, keyOf, columns }: { label: string; rows: readonly R[]; keyOf: (r: R) => string; columns: ReadonlyArray<FigureColumn<R>> }): ReactNode {
+  return <Table label={label} head={columns.map((c) => c.head)} rows={rows.map((r) => ({ key: keyOf(r), cells: columns.map((c) => c.cell(r)) }))} total={columns.map((c) => c.total)} />;
+}
+
+const sumOf = <R,>(rows: readonly R[], pick: (r: R) => number | undefined): number => rows.reduce((n, r) => n + (pick(r) ?? 0), 0);
+
+type LinkFigures = CampaignPageView['byLink'][number];
+
+/** The figures by link. A figure that the viewer may not see has no column. */
+export function ByLinkTable({ rows, operator }: { rows: CampaignPageView['byLink']; operator: boolean }): ReactNode {
+  const leads = sumOf(rows, (r) => r.leads);
+  const paying = sumOf(rows, (r) => r.paying);
+  const earned = sumOf(rows, (r) => r.earnedMinor);
+  const paid = shows(rows, 'paying');
+  const earns = shows(rows, 'earnedMinor');
+  const columns: Array<FigureColumn<LinkFigures>> = [
+    { head: 'Link', cell: (r) => `c${r.code} ${r.name}`, total: 'Total' },
+    { head: 'Leads', cell: (r) => count(r.leads), total: count(leads) },
+    { head: 'Share', cell: (r) => share(r.leads, leads), total: share(leads, leads) },
+  ];
+  if (paid) {
+    columns.push({ head: 'Paying', cell: (r) => count(r.paying ?? 0), total: count(paying) }, { head: 'Paying of leads', cell: (r) => share(r.paying ?? 0, r.leads), total: share(paying, leads) });
+  }
+  if (earns) columns.push({ head: 'Return', cell: (r) => usd(r.earnedMinor ?? 0), total: usd(earned) }, { head: 'LTV', cell: (r) => usd(r.ltvMinor ?? null), total: usd(per(earned, leads)) });
+  if (paid && earns) columns.push({ head: 'Per payer', cell: (r) => usd(per(r.earnedMinor ?? 0, r.paying ?? 0)), total: usd(per(earned, paying)) });
+  if (operator) columns.push({ head: 'Our net', cell: (r) => usd(r.ourNetMinor ?? 0), total: usd(sumOf(rows, (r) => r.ourNetMinor)) });
+  return <FigureTable label="By link" rows={rows} keyOf={(r) => r.id} columns={columns} />;
+}
+
+type DayFigures = CampaignPageView['leadDays'][number];
+
+const roas = (earned: number, spend: number): string => (spend === 0 ? '-' : percentBp(Math.round((earned / spend) * 10_000)));
+
+/** The figures by lead day. A figure that the viewer may not see has no column. */
 export function LeadDayTable({ rows, operator }: { rows: CampaignPageView['leadDays']; operator: boolean }): ReactNode {
-  const sum = (pick: (r: CampaignPageView['leadDays'][number]) => number): number => rows.reduce((n, r) => n + pick(r), 0);
-  const spend = sum((r) => r.spendMinor);
-  const leads = sum((r) => r.leads);
-  const paying = sum((r) => r.paying);
-  const earned = sum((r) => r.earnedMinor);
-  const roas = (e: number, s: number): string => (s === 0 ? '-' : percentBp(Math.round((e / s) * 10_000)));
-  const head = ['Lead day', 'Spend', 'Leads', 'CPL', 'Paying', 'CAC', 'Return to date', 'ROAS', 'LTV', ...(operator ? ['Our net'] : [])];
-  return (
-    <Table
-      label="By lead day"
-      head={head}
-      rows={rows.map((r) => ({
-        key: r.day,
-        cells: [campaignDay(r.day), usd(r.spendMinor), count(r.leads), usd(r.cplMinor), count(r.paying), usd(r.cacMinor), usd(r.earnedMinor), roas(r.earnedMinor, r.spendMinor), usd(r.ltvMinor), ...(operator ? [usd(r.ourNetMinor ?? 0)] : [])],
-      }))}
-      total={['Total', usd(spend), count(leads), usd(per(spend, leads)), count(paying), usd(per(spend, paying)), usd(earned), roas(earned, spend), usd(per(earned, leads)), ...(operator ? [usd(sum((r) => r.ourNetMinor ?? 0))] : [])]}
-    />
-  );
+  const spend = sumOf(rows, (r) => r.spendMinor);
+  const leads = sumOf(rows, (r) => r.leads);
+  const paying = sumOf(rows, (r) => r.paying);
+  const earned = sumOf(rows, (r) => r.earnedMinor);
+  const columns: Array<FigureColumn<DayFigures>> = [
+    { head: 'Lead day', cell: (r) => campaignDay(r.day), total: 'Total' },
+    { head: 'Spend', cell: (r) => usd(r.spendMinor), total: usd(spend) },
+    { head: 'Leads', cell: (r) => count(r.leads), total: count(leads) },
+    { head: 'CPL', cell: (r) => usd(r.cplMinor), total: usd(per(spend, leads)) },
+  ];
+  if (shows(rows, 'paying')) columns.push({ head: 'Paying', cell: (r) => count(r.paying ?? 0), total: count(paying) }, { head: 'CAC', cell: (r) => usd(r.cacMinor ?? null), total: usd(per(spend, paying)) });
+  if (shows(rows, 'earnedMinor')) {
+    columns.push(
+      { head: 'Return to date', cell: (r) => usd(r.earnedMinor ?? 0), total: usd(earned) },
+      { head: 'ROAS', cell: (r) => roas(r.earnedMinor ?? 0, r.spendMinor), total: roas(earned, spend) },
+      { head: 'LTV', cell: (r) => usd(r.ltvMinor ?? null), total: usd(per(earned, leads)) },
+    );
+  }
+  if (operator) columns.push({ head: 'Our net', cell: (r) => usd(r.ourNetMinor ?? 0), total: usd(sumOf(rows, (r) => r.ourNetMinor)) });
+  return <FigureTable label="By lead day" rows={rows} keyOf={(r) => r.day} columns={columns} />;
 }
 
 /** Impressions, clicks, CTR, CPC, CPM and click to lead of an imported campaign. */

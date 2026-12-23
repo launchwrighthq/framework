@@ -8,6 +8,7 @@ import type { LinkPageView } from '../../../../src/http/link-page.mts';
 import { type Answers, mountPartner } from '../../../support/console.tsx';
 import { BOT_ID, BOT_PAGE, makeBot } from '../../../support/console/bot-pages.mts';
 import { TAGS } from '../../../support/console/integration-pages.mts';
+import { PAYMENT_KEYS, withoutKeys } from '../../../support/console/hidden-figures.mts';
 import { ALL_LEAVES, LINK_OPTIONS, makeLink, makeOverview } from '../../../support/console/partner-pages.mts';
 
 afterEach(() => cleanup());
@@ -19,7 +20,7 @@ function makePage(overrides: Partial<LinkPageView> = {}): LinkPageView {
     link: LINK,
     currency: 'USD',
     counters: { newUsers: 301, returningUsers: 88, earnedMinor: 110250 },
-    strip: { landsOn: { label: 'Podcast', title: 'Night Shift', position: 90, telegram: true }, registered: 301, day0: 150, nextDay: 75, returned: 60 },
+    strip: { landsOn: { label: 'Podcast', title: 'Night Shift', position: 90 }, registered: 301, day0: 150, nextDay: 75, returned: 60 },
     botId: null,
     ...overrides,
   };
@@ -47,7 +48,7 @@ describe('Link page', () => {
     expect(within(counters).getByRole('region', { name: 'Earned' }).textContent).toContain('$1,102.50');
     const strip = within(page).getByRole('list', { name: 'Link strip' });
     expect(strip.textContent).toContain('Podcast, Night Shift, from 90');
-    expect(strip.textContent).toContain('Opens in Telegram when installed');
+    expect(within(strip).getByText('https://podcasts.example/?ref=p_abc&click_id={click_id}')).toBeTruthy();
     expect(strip.textContent).toContain('50% of 301 new users');
     expect(strip.textContent).toContain('25%');
     expect(strip.textContent).toContain('20%');
@@ -70,11 +71,19 @@ describe('Link page', () => {
   });
 
   it('hides Earned when the server gives no earned sum, and draws no landing or bot section on a direct link', async () => {
-    mountPartner(`/links?open=${LINK.id}`, ALL_LEAVES, answers(makePage({ counters: { newUsers: 3, returningUsers: 1, earnedMinor: null } })));
+    mountPartner(`/links?open=${LINK.id}`, ALL_LEAVES, answers(makePage({ counters: { newUsers: 3, returningUsers: 1, earnedMinor: undefined } })));
     const counters = await screen.findByRole('group', { name: 'Counters' });
     expect(within(counters).queryByRole('region', { name: 'Earned' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Landing' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Bot' })).toBeNull();
+  });
+
+  it('draws no Payments card for a viewer whose Overview holds no payments', async () => {
+    const leaves = ALL_LEAVES.filter((l) => l !== 'payments.read');
+    mountPartner(`/links?open=${LINK.id}`, leaves, { ...answers(makePage()), 'GET /overview': withoutKeys(makeOverview(), PAYMENT_KEYS) });
+    expect(await screen.findByRole('heading', { name: 'Geo' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Payments' })).toBeNull();
+    expect(document.body.textContent).not.toContain('Paid first');
   });
 
   it('draws the landing section for a landing link only', async () => {

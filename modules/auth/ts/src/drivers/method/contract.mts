@@ -33,6 +33,10 @@ export interface VerifiedIdentity {
    * only after the check passed.
    */
   secondFactor?: 'checked';
+  /** The visitor that asked for the link or the code. The proof can come back from another browser. */
+  visitorId?: string;
+  /** The checked start parameter of a Mini App launch. */
+  startParam?: string;
 }
 
 /** A message that a method asks the service to send. The service renders and sends it through `mail`. */
@@ -40,16 +44,22 @@ export type Delivery =
   | { kind: 'magic-link'; to: string; url: string; expiresAt: Date; locale: string }
   | { kind: 'email-otp'; to: string; code: string; expiresAt: Date; locale: string };
 
-export type LinkUse = { ok: true; email: string } | { ok: false; reason: 'unknown' | 'used' | 'expired' };
-export type CodeUse = 'ok' | 'wrong' | 'locked' | 'expired' | 'none';
+export type LinkUse = { ok: true; email: string; visitorId: string | null } | { ok: false; reason: 'unknown' | 'used' | 'expired' };
+export type CodeUse = { ok: true; visitorId: string | null } | { ok: false; reason: 'wrong' | 'locked' | 'expired' | 'none' };
+
+/** Who asked for a link or a code. */
+export interface ChallengeOptions {
+  /** The visitor of the request. A sign-up in another browser keeps the referral of this visitor. */
+  visitorId?: string | undefined;
+}
 
 /** The challenge rows of `magic-link` and `email-otp`. The service gives a store on the database. */
 export interface ChallengeStore {
-  saveLink(tenantId: string, email: string, tokenHash: string, expiresAt: Date): Promise<void>;
+  saveLink(tenantId: string, email: string, tokenHash: string, expiresAt: Date, opts?: ChallengeOptions): Promise<void>;
   /** Marks the link used in one statement, so two calls never both succeed. */
   useLink(tenantId: string, tokenHash: string, now: Date): Promise<LinkUse>;
   /** Saves a new code and closes the older open codes of the email. */
-  saveCode(tenantId: string, email: string, codeHash: string, expiresAt: Date): Promise<void>;
+  saveCode(tenantId: string, email: string, codeHash: string, expiresAt: Date, opts?: ChallengeOptions): Promise<void>;
   /** Counts one attempt before the compare, so parallel guesses cannot pass `maxAttempts`. */
   useCode(tenantId: string, email: string, codeHash: string, now: Date, maxAttempts: number): Promise<CodeUse>;
 }
@@ -66,6 +76,8 @@ export interface PasswordStore {
 export interface MethodContext {
   tenantId: string;
   ip?: string;
+  /** In `start` only: the visitor of the request, when its cookie has a row. */
+  visitorId?: string;
   /** The locale of the request, for a delivered message. */
   locale: string;
   /** The origin for absolute URLs, for example `https://app.example.com`. */

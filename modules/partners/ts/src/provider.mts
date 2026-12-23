@@ -3,7 +3,7 @@ import { AUDIT } from '@launchwrighthq/audit';
 import { CONSOLE_KINDS as AUTH_KINDS, CONSOLE_LINKS, CONSOLE_SESSIONS } from '@launchwrighthq/auth';
 import { CACHE } from '@launchwrighthq/cache';
 import { CONSOLE_KINDS, stampTwinScope } from '@launchwrighthq/console';
-import { DB } from '@launchwrighthq/db';
+import { ACCOUNT_FOLD_HOOKS, DB, type Db, type FoldHookRegistry, USER_DATA } from '@launchwrighthq/db';
 import { type App, CLOCK, CONFIG, type Container, EVENTS, optionalPeer, provider, type Token } from '@launchwrighthq/kernel';
 import { INTERVALS, OUTBOX } from '@launchwrighthq/queue';
 import { PERMISSIONS, RBAC } from '@launchwrighthq/rbac';
@@ -12,6 +12,7 @@ import { partnerKind } from './partner/services/kind.mts';
 import { campaignsPermissions, partnersPermissions } from './permissions.mts';
 import { partnerResolver } from './services/access.mts';
 import { AccessHookRegistry } from './services/access-hooks.mts';
+import { partnersFoldHook } from './services/account-fold.mts';
 import { AccountResolver } from './services/accounts.mts';
 import { bootBots, registerBots } from './services/bots-setup.mts';
 import { bootPartnerBroadcasts, registerPartnerBroadcasts } from './services/broadcasts-setup.mts';
@@ -21,13 +22,15 @@ import { CampaignService } from './services/campaigns.mts';
 import { bootDomains, registerDomains } from './services/domains-setup.mts';
 import { GOAL_SWEEP_EVERY_MS, GOAL_SWEEP_LOOKBACK_MS, GOAL_SWEEP_TASK } from './services/goals-evaluator.mts';
 import { PartnerLeafRegistry } from './services/leaves.mts';
+import type { PaymentTables, SettledReader } from './services/ledger-feed.mts';
 import { cpaHook, paymentHandlers } from './services/ledger-job.mts';
 import { bootIntegrations, registerIntegrations } from './services/integrations-provider.mts';
 import { bootLandings, PARTNER_LANDINGS, registerLandings } from './services/landings-provider.mts';
 import { PARTNER_TAGS } from './services/integrations-tokens.mts';
 import { MemberService } from './services/members.mts';
+import { PARTNER_REPAIR, PartnerRepair } from './services/merge-repair.mts';
 import { PARTNER_KIND, PartnerService } from './services/partners.mts';
-import { PARTNER_LEDGER, registerMoney } from './services/payouts-setup.mts';
+import { PARTNER_LEDGER, PARTNER_LEDGER_RATES, PARTNER_TERMS, registerMoney } from './services/payouts-setup.mts';
 import { REALTIME_PRESENCE, registerRealtime } from './services/realtime-provider.mts';
 import type { RealtimePresence } from './services/realtime.mts';
 import { registerPartnerSource } from './services/registries-audience.mts';
@@ -35,6 +38,7 @@ import { bootGrowth, registerGrowth } from './services/registries-provider.mts';
 import { FACT_HOOKS, GOAL_EVALUATOR } from './services/registries-tokens.mts';
 import type { RequestQueue } from './services/requests.mts';
 import { PARTNER_LINK_KINDS, PartnerSignIn } from './services/sign-in.mts';
+import { partnersUserDataHook } from './services/user-data.mts';
 import { PARTNER_ACCESS_HOOKS, PARTNER_ACCOUNTS, PARTNER_CAMPAIGNS, PARTNER_LEAVES, PARTNER_MEMBERS, PARTNER_SIGN_IN, PARTNERS } from './tokens.mts';
 
 const cfgOf = (app: Container): PartnersConfig => app.get(CONFIG).section<PartnersConfig>('partners');
@@ -48,9 +52,10 @@ interface AudiencePeer {
   readonly AUDIENCE_SOURCES: Token<Parameters<typeof registerPartnerSource>[0]>;
 }
 
-/** The member of `@launchwrighthq/payments` that `partners` reads: the dated rates of `FX`. */
-interface PaymentsPeer {
+/** The members of `@launchwrighthq/payments` that `partners` reads: the dated rates, and the settled payments for the repair. */
+interface PaymentsPeer extends PaymentTables {
   readonly FX: Token<CampaignRates>;
+  readonly PAYMENTS: Token<SettledReader>;
 }
 
 /** The member of `@launchwrighthq/analytics` that `partners` reads: the presence of the Realtime page. */
@@ -113,6 +118,31 @@ async function bindRates(app: App): Promise<void> {
   if (payments !== undefined && app.has(payments.FX)) app.instance(CAMPAIGN_RATES, app.get(payments.FX));
 }
 
+/** Registers what `partners` does with its rows in a merge of accounts and in an erasure or an export of a user. */
+function bootAccountHooks(app: App): void {
+  if (app.has(ACCOUNT_FOLD_HOOKS)) (app.get(ACCOUNT_FOLD_HOOKS) as FoldHookRegistry<Db>).register(partnersFoldHook({ audit: () => app.get(AUDIT), stamp: stamper(app) }));
+  if (app.has(USER_DATA)) app.get(USER_DATA).register(partnersUserDataHook(() => app.get(PARTNERS)));
+}
+
+/** Binds the repair of `lw partners repair`. It reads payments when the app runs `payments`. */
+async function bindRepair(app: App): Promise<void> {
+  const peer = await optionalPeer<PaymentsPeer>(PAYMENTS_PEER, () => import(/* @vite-ignore */ PAYMENTS_PEER));
+  app.singleton(
+    PARTNER_REPAIR,
+    (c) =>
+      new PartnerRepair(c.get(DB), {
+        hooks: () => (c.get(ACCOUNT_FOLD_HOOKS) as FoldHookRegistry<Db>).list(),
+        ledger: () => c.get(PARTNER_LEDGER),
+        terms: () => c.get(PARTNER_TERMS),
+        rates: () => c.getOr(PARTNER_LEDGER_RATES, undefined),
+        payments: peer !== undefined && c.has(peer.PAYMENTS) ? { tables: peer, reader: () => c.get(peer.PAYMENTS) } : null,
+        audit: () => c.get(AUDIT),
+        clock: c.get(CLOCK),
+        stamp: stamper(c),
+      }),
+  );
+}
+
 /** Adds the outbox listeners of the facts and the ledger, and the goal sweep. Gives the releases. */
 function bootMoneyAndGrowth(app: App): Array<() => void> {
   const outbox = app.get(OUTBOX);
@@ -151,6 +181,9 @@ function bootMoneyAndGrowth(app: App): Array<() => void> {
  * suspends or ends the bots of a partner that goes off or is removed. The broadcasts part binds
  * the partner broadcasts and adds the kind `partners.broadcast`; boot binds the ports to
  * `broadcasts` and adds the partner scope when that module is installed.
+ *
+ * Boot adds the fold hook of `partners` to `ACCOUNT_FOLD_HOOKS` and its user data hook to
+ * `USER_DATA` of `auth`, and binds `PARTNER_REPAIR`, which the command `lw partners repair` runs.
  */
 export const partnersProvider = provider({
   name: 'partners',
@@ -186,13 +219,15 @@ export const partnersProvider = provider({
   },
   async boot(app) {
     const held = [...bootMoneyAndGrowth(app), bootBots(app)];
-    await bootIntegrations(app);
+    held.push(await bootIntegrations(app));
     await bootPartnerBroadcasts(app);
     await bootLandings(app);
     await bootBuilder(app);
     const domains = cfgOf(app).domains;
     if (domains !== undefined) bootDomains(app, domains);
+    bootAccountHooks(app);
     await bindRates(app);
+    await bindRepair(app);
     await bindPresence(app);
     const audience = await optionalPeer<AudiencePeer>(AUDIENCE_PEER, () => import(/* @vite-ignore */ AUDIENCE_PEER));
     if (audience !== undefined && app.has(audience.AUDIENCE_SOURCES)) registerPartnerSource(app.get(audience.AUDIENCE_SOURCES));

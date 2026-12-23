@@ -87,8 +87,7 @@ test('shows the address of the landing link on its link domain', async ({ page }
   await page.goto(seeded.link);
   await expect(page.getByRole('heading', { name: 'Overview', level: 1 }).first()).toBeVisible();
   await page.goto(`${new URL(page.url()).origin}/links`);
-  await page.getByRole('row', { name: new RegExp(LANDING_LINK) }).getByRole('button', { name: `All addresses of ${LANDING_LINK}` }).click();
-  // The playground sets no web origin, so the domain gives the proxied Mini App address `/go/<token>/app`.
-  const addresses = page.getByRole('dialog', { name: `Addresses of ${LANDING_LINK}` }).getByRole('list', { name: 'Addresses' });
-  await expect(addresses.locator('code').filter({ hasText: /\/app$/ })).toHaveText(new RegExp(`^https://${seeded.slug}\\.listen\\.test/go/[^/]+/app$`));
+  const address = page.getByRole('row', { name: new RegExp(LANDING_LINK) }).locator('code');
+  // A landing link has one address, so the row shows it and needs no dialog.
+  await expect(address).toHaveText([`https://${seeded.slug}.listen.test/l/${seeded.landingSlug}?click_id={click_id}`]);
 });

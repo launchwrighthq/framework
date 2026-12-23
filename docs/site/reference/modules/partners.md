@@ -72,6 +72,7 @@ Partners: the partner organisation with members who hold leaves, the partner con
 - `partners.bots`
 - `partners.broadcast_templates`
 - `partners.broadcasts`
+- `partners.browser_ids`
 - `partners.campaign_ads`
 - `partners.campaign_links`
 - `partners.campaign_spend_days`
@@ -79,6 +80,7 @@ Partners: the partner organisation with members who hold leaves, the partner con
 - `partners.deliveries`
 - `partners.delivery_attempts`
 - `partners.delivery_pauses`
+- `partners.disputes`
 - `partners.domain_links`
 - `partners.domains`
 - `partners.events`
@@ -104,6 +106,11 @@ Partners: the partner organisation with members who hold leaves, the partner con
 - `partners.tag_rows`
 - `partners.tags`
 - `partners.terms_history`
+- `partners.unearned`
+
+## Commands {#commands}
+
+- `lw partners repair`
 
 ## Driver kinds {#driver-kinds}
 

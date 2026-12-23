@@ -142,6 +142,10 @@ function webhookCases(kit: PaymentContractKit): ContractCase<PaymentDriver>[] {
         } else {
           expect(event?.status).toBe('succeeded');
           if (event?.amount) expect(event.amount.currency).toBe(kit.checkout.amount.currency);
+          if (event?.fee) {
+            expect(event.fee.currency).toBe(kit.checkout.amount.currency);
+            expect(event.fee.minor >= 0n && event.fee.minor <= BigInt(kit.checkout.amount.minor)).toBe(true);
+          }
         }
       },
     },

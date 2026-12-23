@@ -1,7 +1,8 @@
 // The twin routes of the Events page: the facts of the partner with their filters.
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PARTNER_SIGN_IN, type PartnerRow } from '../../../src/index.mts';
-import { PARTNER_GOALS } from '../../../src/services/registries-tokens.mts';
+import { PARTNER_SIGN_IN, type PartnerRow, partners } from '../../../src/index.mts';
+import { PARTNER_FACTS, PARTNER_GOALS } from '../../../src/services/registries-tokens.mts';
 import { type Jar, tokenOf } from '../../support/app.mts';
 import { type GrowthApp, growthApp, PARTNER_HOST, SYSTEM, TENANT } from '../../support/growth.mts';
 
@@ -29,6 +30,26 @@ describe('GET /v1/partner-console/events', () => {
     const clicks = await (await kind('/events?range=all&kinds=link.clicked&clickId=ad-3')).json();
     expect(clicks).toMatchObject({ total: 1, rows: [{ kind: 'link.clicked', clickId: 'ad-3', linkId: link.id }] });
     expect((await (await kind(`/events?range=all&userId=${userId}`)).json()).total).toBe(1);
+  });
+});
+
+describe('an events answer while the payments switch is off', () => {
+  const kindsOf = async (path: string) => {
+    const body = await (await kind(path)).json();
+    return [body.total, body.rows.map((r: { kind: string }) => r.kind).sort()];
+  };
+
+  it('leaves the payment facts out of the rows, the total and the kinds', async () => {
+    const userId = await t.join('friend', (await t.arrive(`/?ref=${(await t.link(partner)).token}`)).cookie);
+    for (const paymentKind of ['checkout.started', 'user.paid']) await t.app.get(PARTNER_FACTS).record({ tenantId: TENANT, partnerId: partner.id, userId, kind: paymentKind, subject: 'p1', payload: {} });
+    const names = async () => (await (await kind('/events/kinds')).json()).rows.map((r: { name: string }) => r.name);
+    expect(await kindsOf('/events?range=all')).toEqual([2, ['link.clicked', 'user.registered']]);
+    expect(await kindsOf('/events?range=all&kinds=user.paid')).toEqual([0, []]);
+    expect((await names()).filter((n: string) => /^(checkout|user\.(paid|refunded))/.test(n))).toEqual([]);
+    await t.db.update(partners).set({ paymentsVisible: true }).where(eq(partners.id, partner.id));
+    expect(await kindsOf('/events?range=all')).toEqual([4, ['checkout.started', 'link.clicked', 'user.paid', 'user.registered']]);
+    expect(await kindsOf('/events?range=all&kinds=user.paid')).toEqual([1, ['user.paid']]);
+    expect(await names()).toContain('user.paid');
   });
 });
 

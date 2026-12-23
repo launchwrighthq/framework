@@ -312,20 +312,21 @@ export class PartnerService {
 
   /**
    * Removes a live partner: the row stays as history with status `removed`, every live member row
-   * ends, and every console session of the partner ends. The slug and the owner are free again.
+   * ends, and every console session, key and app grant of the partner ends. The slug and the owner are free again.
    * Writes `partners.partner.remove`.
    */
   async remove(tenantId: string, id: string, actor: Actor, opts: WriteOptions = {}): Promise<PartnerRow> {
     const out = await this.within(opts, async (tx) => {
       const row = await this.locked(tx, tenantId, id);
       const now = this.now();
+      // Before the member rows end: an access hook finds the people of the partner by them.
+      await this.endAccess(tx, row, null, 'partner-removed', actor);
       const ended = await tx
         .update(members)
         .set({ removedAt: now, removedBy: actor.userId })
         .where(and(eq(members.partnerId, row.id), isNull(members.removedAt)))
         .returning();
       const next = await this.update(tx, row, { status: 'removed', removedAt: now }, actor, 'partners.partner.remove');
-      await this.endAccess(tx, row, null, 'partner-removed', actor);
       for (const m of ended) await this.emit(tx, memberRemoved, { memberId: m.id, partnerId: row.id, tenantId, userId: m.userId, permissions: m.permissions, actorId: actor.userId });
       await this.moved(tx, row, next, actor);
       return next;

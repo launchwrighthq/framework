@@ -2,8 +2,8 @@
 // TikTok and Google. Each call names its pixel, so a page with the pixels of two partners sends
 // each event to one pixel only. The server gives each event once; the setup and the page call of a
 // pixel run once per tag. The app loads the vendor snippets and decides on consent; this file only
-// calls the tags that the page has.
-import type { PendingPixel, PendingPixelEvent, PendingPixelsAnswer } from './queries.mts';
+// calls the tags that the page has. It also gives the server the browser ids that the tags wrote.
+import { cookieCsrf, PartnersClientError, type PartnersFetch, type PendingPixel, type PendingPixelEvent, type PendingPixelsAnswer } from './queries.mts';
 
 export type Fbq = (...args: unknown[]) => void;
 export type Gtag = (...args: unknown[]) => void;
@@ -96,4 +96,60 @@ export function pageTags(win: { fbq?: unknown; ttq?: unknown; gtag?: unknown }):
     ...(typeof ttq?.instance === 'function' ? { ttq: ttq as Ttq } : {}),
     ...(isFn(win.gtag) ? { gtag: win.gtag } : {}),
   };
+}
+
+/** The browser ids that a server event carries, by the name of their vendor. */
+export type PixelBrowserIds = Partial<Record<'fbp' | 'fbc' | 'ttp' | 'ttclid' | 'gclid' | 'gbraid' | 'wbraid' | 'ga_client_id', string>>;
+
+/** The page of the ids: `document.cookie`, `location.search` and the time in milliseconds. */
+export interface BrowserIdPage {
+  cookie: string;
+  search: string;
+  now: number;
+}
+
+/**
+ * The browser ids of the page: the cookies of the vendor tags and the click ids of the address. An
+ * `fbclid` in the address makes the `fbc` that Meta defines, before the tag writes its cookie.
+ */
+export function browserIdsOf(page: BrowserIdPage): PixelBrowserIds {
+  const query = new URLSearchParams(page.search);
+  const cookies = new Map(page.cookie.split(';').map((c) => [c.slice(0, c.indexOf('=')).trim(), c.slice(c.indexOf('=') + 1).trim()]));
+  const fbclid = query.get('fbclid');
+  const found: Record<string, string | null | undefined> = {
+    fbp: cookies.get('_fbp'),
+    fbc: fbclid ? `fb.1.${page.now}.${fbclid}` : cookies.get('_fbc'),
+    ttp: cookies.get('_ttp'),
+    ttclid: query.get('ttclid'),
+    gclid: query.get('gclid'),
+    gbraid: query.get('gbraid'),
+    wbraid: query.get('wbraid'),
+    ga_client_id: /^GA\d\.\d+\.(\d+\.\d+)$/.exec(cookies.get('_ga') ?? '')?.[1],
+  };
+  return Object.fromEntries(Object.entries(found).filter(([, v]) => typeof v === 'string' && v !== '')) as PixelBrowserIds;
+}
+
+export interface BrowserIdsOptions {
+  /** The origin of the API. Default: the page origin. */
+  baseUrl?: string;
+  fetch?: PartnersFetch;
+  /** The CSRF token of the post. Default: the `__Host-lw_csrf` cookie of the page. */
+  csrf?: () => string | undefined;
+}
+
+/** Posts the browser ids to `POST /v1/partners/pixels/ids`. Call it after consent. Gives false when there is no id to send. */
+export async function postBrowserIds(ids: PixelBrowserIds, opts: BrowserIdsOptions = {}): Promise<boolean> {
+  if (Object.keys(ids).length === 0) return false;
+  const url = `${opts.baseUrl ?? ''}/v1/partners/pixels/ids`;
+  const send: PartnersFetch = opts.fetch ?? ((u, init) => fetch(u, init));
+  const csrf = (opts.csrf ?? cookieCsrf)();
+  const headers: Record<string, string> = { accept: 'application/json', 'content-type': 'application/json', ...(csrf !== undefined ? { 'x-csrf-token': csrf } : {}) };
+  let res: Response;
+  try {
+    res = await send(url, { method: 'POST', headers, credentials: 'include', body: JSON.stringify(ids) });
+  } catch (cause) {
+    throw new PartnersClientError(0, 'partners.client.network', `POST ${url} failed before a response`, { cause });
+  }
+  if (!res.ok) throw new PartnersClientError(res.status, 'partners.client.http', `${url} answered ${res.status}`);
+  return true;
 }

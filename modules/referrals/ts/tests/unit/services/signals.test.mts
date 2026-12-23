@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { DEVICES, USERS } from '@launchwrighthq/auth';
+import { DEVICE_IP_INDEXES_SQL } from '@launchwrighthq/auth/schema';
+import type { Db } from '@launchwrighthq/db';
+import { type SQL, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { freshAccountSignal, linkedAccountSignal, type LinkRow, type SignalContext } from '../../../src/index.mts';
 import { TENANT, type TestApp, testApp } from '../../support/app.mts';
@@ -12,7 +15,7 @@ afterEach(async () => {
   await t.close();
 });
 
-const link = { id: randomUUID(), tenantId: TENANT, token: 'r_0000000000', ownerId: randomUUID(), kind: 'user', partnerLinkId: null, createdAt: new Date(0) } satisfies LinkRow;
+const link = { id: randomUUID(), tenantId: TENANT, token: 'r_0000000000', ownerId: randomUUID(), kind: 'user', partnerLinkId: null, createdAt: new Date(0), foldedAt: null, foldedFrom: null } satisfies LinkRow;
 
 function context(over: Partial<SignalContext>): SignalContext {
   return { tx: t.db, tenantId: TENANT, inviterId: randomUUID(), inviteeId: randomUUID(), visitorId: null, place: {}, link, now: new Date(0), ...over };
@@ -37,7 +40,16 @@ describe('freshAccountSignal', () => {
   });
 });
 
-const ON = { linkedAccount: true };
+const MAX = 3;
+const ON = { linkedAccount: true, linkedIpMaxAccounts: MAX };
+
+/** Gives `n` other accounts a device each on `ip`. */
+async function neighbours(n: number, ip: string): Promise<void> {
+  for (let i = 0; i < n; i += 1) {
+    const userId = await telegramUser(`77${i}`);
+    await t.app.get(DEVICES).seen({ tenantId: TENANT, userId }, { deviceKey: `neighbour-key-${i}` }, { ip });
+  }
+}
 
 describe('linkedAccountSignal', () => {
   it('fires when the sign-up IP is the IP of a device of the inviter', async () => {
@@ -59,7 +71,44 @@ describe('linkedAccountSignal', () => {
     await t.app.get(DEVICES).seen({ tenantId: TENANT, userId: inviterId }, { deviceKey: 'inviter-key-3' }, { ip: '192.0.2.10' });
     expect([
       await linkedAccountSignal(ON).fires(context({ inviterId, place: { ip: '192.0.2.99' } })),
-      await linkedAccountSignal({ linkedAccount: false }).fires(context({ inviterId, place: { ip: '192.0.2.10' } })),
+      await linkedAccountSignal({ ...ON, linkedAccount: false }).fires(context({ inviterId, place: { ip: '192.0.2.10' } })),
     ]).toEqual([false, false]);
+  });
+
+  it('ignores an IP that more accounts use than the limit, and still fires at the limit', async () => {
+    const ip = '192.0.2.10';
+    const inviterId = await telegramUser('4');
+    await t.app.get(DEVICES).seen({ tenantId: TENANT, userId: inviterId }, { deviceKey: 'inviter-key-4' }, { ip });
+    // The inviter and the invitee are two of the accounts of the IP.
+    await neighbours(MAX - 2, ip);
+    expect(await linkedAccountSignal(ON).fires(context({ inviterId, place: { ip } }))).toBe(true);
+    const one = await telegramUser('5');
+    await t.app.get(DEVICES).seen({ tenantId: TENANT, userId: one }, { deviceKey: 'one-more-key' }, { ip });
+    expect(await linkedAccountSignal(ON).fires(context({ inviterId, place: { ip } }))).toBe(false);
+  });
+
+  it('reads the accounts of an IP through the indexes of its first and last place', async () => {
+    const ip = '192.0.2.10';
+    const inviterId = await telegramUser('8');
+    await t.app.get(DEVICES).seen({ tenantId: TENANT, userId: inviterId }, { deviceKey: 'inviter-key-8' }, { ip });
+    for (const statement of DEVICE_IP_INDEXES_SQL.split('\n')) await t.db.execute(sql.raw(statement));
+    const plan = await t.db.transaction(async (tx) => {
+      const ran: SQL[] = [];
+      const counted = new Proxy(tx as Db, { get: (target, name) => (name === 'execute' ? (query: SQL) => (ran.push(query), target.execute(query)) : Reflect.get(target, name)) });
+      await linkedAccountSignal(ON).fires(context({ tx: counted, inviterId, place: { ip } }));
+      await tx.execute(sql`set local enable_seqscan = off`);
+      return JSON.stringify(await Promise.all(ran.map((query) => tx.execute(sql`explain ${query}`))));
+    });
+    expect(plan).toContain('auth_devices_first_ip');
+    expect(plan).toContain('auth_devices_last_ip');
+  });
+
+  it('fires for a shared device key on an IP that many accounts use', async () => {
+    const ip = '192.0.2.10';
+    const inviterId = await telegramUser('6');
+    const inviteeId = await telegramUser('7');
+    for (const userId of [inviterId, inviteeId]) await t.app.get(DEVICES).seen({ tenantId: TENANT, userId }, { deviceKey: 'one-shared-phone' }, { ip });
+    await neighbours(MAX, ip);
+    expect(await linkedAccountSignal(ON).fires(context({ inviterId, inviteeId }))).toBe(true);
   });
 });

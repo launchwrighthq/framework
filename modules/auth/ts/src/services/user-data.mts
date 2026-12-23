@@ -121,7 +121,10 @@ export class UserDataService {
     return [...new Set(emails)].sort();
   }
 
-  /** Every row of the user in each table that holds user rows, and the data of each hook, read as the tenant of the user. */
+  /**
+   * Every row of the user in each table that holds user rows and that no hook omits, and the data of
+   * each hook, read as the tenant of the user.
+   */
   async exportUser(userId: string): Promise<UserExport> {
     const tenantId = await this.tenantOf(userId);
     return asTenant(tenantId, () => this.exportAs(tenantId, userId));
@@ -131,7 +134,9 @@ export class UserDataService {
     const now = this.deps.clock.date();
     const emails = await this.emailsOf(this.deps.db, tenantId, userId);
     const tables: Record<string, Record<string, unknown>[]> = {};
+    const omitted = new Set(this.deps.hooks.list().flatMap((h) => h.omits ?? []));
     for (const t of await this.tables()) {
+      if (omitted.has(`${t.module}.${t.key}`)) continue;
       const match = userMatch(t, tenantId, userId);
       if (match === undefined) continue;
       const rows = await rawInTenant('export the rows of one user', () => exportRows(this.deps.db, t, match));

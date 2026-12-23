@@ -1,6 +1,7 @@
 // The operator endpoints of the partners: the list, a new partner, one partner, its name, owner,
 // active switch and removal, and the partner of a user. Each write is audited by the service.
 import { endpoint, rbacActor } from '@launchwrighthq/api';
+import { needsEach } from '@launchwrighthq/console';
 import { DB, pageInput } from '@launchwrighthq/db';
 import type { RequestContext } from '@launchwrighthq/http';
 import { z } from '@launchwrighthq/kernel';
@@ -152,6 +153,8 @@ export const setPartnerOwner = endpoint({
   input: slugInput.extend({ account: z.string().trim().min(1).max(320) }),
   output: partnerSchema,
   permission: 'partners.write',
+  /** The new owner opens the whole partner console, as Log in as does. */
+  gate: (ctx) => needsEach(ctx, ['partners.login_as']),
   async handle({ input, ctx }) {
     const actor = rbacActor(ctx);
     const row = await partnerOf(ctx, input.slug);

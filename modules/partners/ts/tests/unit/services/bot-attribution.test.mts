@@ -1,5 +1,6 @@
 // The readers of a partner bot: the first start payload that names a bot link wins, `bot.started`
-// is written once per reader, and the first Mini App launch applies the link once.
+// is written once per reader, and each Mini App launch gives the link until the reader has an app user.
+import { writeStartPayload } from '@launchwrighthq/referrals';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { botReaders, facts, type LinkRow, type PartnerBotRow, type PartnerRow, partnerBots } from '../../../src/schema.mts';
@@ -46,6 +47,16 @@ describe('BotAttributionService.start', () => {
     expect(started.map((f) => [f.linkId, f.subject])).toEqual([[extra.id, `b:${bot.id}:${READER}`]]);
   });
 
+  it('keeps the click id of the first link when a later start names another link', async () => {
+    const attribution = t.app.get(PARTNER_BOT_ATTRIBUTION);
+    const [defaultLink] = await t.app.get(PARTNER_BOT_LINKS).linksOf(bot);
+    await attribution.start(bot, { userId: READER, payload: `${extra.token}__c_click-1` });
+    await attribution.start(bot, { userId: READER, payload: `${defaultLink?.token}__c_click-2` });
+    expect(await readerRow()).toMatchObject({ linkId: extra.id, clickId: 'click-1' });
+    await attribution.start(bot, { userId: READER, payload: `${extra.token}__c_click-3` });
+    expect(await readerRow()).toMatchObject({ linkId: extra.id, clickId: 'click-3' });
+  });
+
   it('ignores a payload that names a link of another bot', async () => {
     const other = await t.app.get(PARTNER_BOT_LINKS).ofPayload('00000000-0000-7000-8000-000000000001', extra.token);
     expect(other).toBeNull();
@@ -53,12 +64,31 @@ describe('BotAttributionService.start', () => {
 });
 
 describe('BotAttributionService.launch', () => {
-  it('applies the link of the start row once, with its click id', async () => {
-    const attribution = t.app.get(PARTNER_BOT_ATTRIBUTION);
-    await attribution.start(bot, { userId: READER, payload: `${extra.token}__c_click-1` });
-    const first = await attribution.launch(TENANT, String(BOT.id), { tgUserId: READER, userId: null, payload: '' });
-    expect(first).toEqual({ payload: `${extra.token}__c_click-1`, linkId: extra.id });
-    expect(await attribution.launch(TENANT, String(BOT.id), { tgUserId: READER, userId: null, payload: '' })).toBeNull();
+  /** A launch of the reader through the bot. */
+  const launch = (userId: string | null, payload = '') => t.app.get(PARTNER_BOT_ATTRIBUTION).launch(TENANT, String(BOT.id), { tgUserId: READER, userId, payload });
+
+  it('gives the link of the start row with its click id until the reader has an app user', async () => {
+    await t.app.get(PARTNER_BOT_ATTRIBUTION).start(bot, { userId: READER, payload: `${extra.token}__c_a+b/c=` });
+    const given = { payload: writeStartPayload({ token: extra.token, clickId: 'a+b/c=' }), linkId: extra.id, capture: true };
+    expect([await launch(null), await launch(null)]).toEqual([given, given]);
+    const reader = (await t.signUp('reader')).userId;
+    expect([await launch(reader), await launch(reader)]).toEqual([null, null]);
+  });
+
+  it('gives the parameters of a launch that names the link of the reader', async () => {
+    const payload = writeStartPayload({ token: extra.token, clickId: 'ck-1', params: { sub1: '7' } });
+    expect(await launch(null, payload)).toEqual({ payload, linkId: extra.id, capture: true });
+  });
+
+  it('keeps the click id of a launch for a later launch that names no link', async () => {
+    await launch(null, `${extra.token}__c_ck-1`);
+    expect((await launch(null))?.payload).toBe(writeStartPayload({ token: extra.token, clickId: 'ck-1' }));
+  });
+
+  it('gives the link of a later launch of an app user with nothing to capture', async () => {
+    const reader = (await t.signUp('reader')).userId;
+    await launch(reader);
+    expect(await launch(reader, extra.token)).toEqual({ payload: extra.token, linkId: extra.id, capture: false });
   });
 
   it('applies the default link to a reader who never pressed start', async () => {

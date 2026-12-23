@@ -44,8 +44,8 @@ export function CampaignWidget({ filters }: WidgetProps): ReactNode {
       <CampaignTiles label="Campaign" figures={c.figures} prior={null} range="all" />
       <div className="lw-partners-two">
         <div>
-          <p className="lw-partners-muted">{paybackText(part.cumulative, part.paybackDay)}</p>
-          <SpendEarnedChart days={part.cumulative} paybackDay={part.paybackDay} height={160} />
+          {part.paybackDay !== undefined ? <p className="lw-partners-muted">{paybackText(part.cumulative, part.paybackDay)}</p> : null}
+          <SpendEarnedChart days={part.cumulative} paybackDay={part.paybackDay ?? null} height={160} />
         </div>
         <LeadsCplChart days={part.leadDays} height={160} />
       </div>

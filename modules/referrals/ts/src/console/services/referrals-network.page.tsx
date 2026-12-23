@@ -33,6 +33,7 @@ const TOTAL_COLUMNS: GridColumn<Total>[] = [
   { key: 'earned', label: 'Earned', kind: 'number' },
   { key: 'claimed', label: 'Claimed', kind: 'number' },
   { key: 'cancelled', label: 'Cancelled', kind: 'number' },
+  { key: 'held', label: 'In dispute', kind: 'number' },
   { key: 'display', label: 'To claim' },
 ];
 

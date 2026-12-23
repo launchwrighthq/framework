@@ -1,6 +1,7 @@
 // The twin routes of tags: the tags of the partner with their counts per kind, a new tag, the tags
-// of one row, and delete. A tag on links needs `links.write` and a tag on integrations
-// `integrations.write`; delete is refused while the tag is on a kind that the caller cannot write.
+// of one row, and delete. A tag on links needs `links.write`, a tag on integrations
+// `integrations.write` and a tag on campaigns `campaigns.write`; delete is refused while the tag is
+// on a kind that the caller cannot write.
 import type { TwinBuilder } from '@launchwrighthq/console';
 import { twinEndpoints } from '@launchwrighthq/console';
 import { z } from '@launchwrighthq/kernel';
@@ -46,7 +47,7 @@ export const createTag = twin({
 export const setRowTags = twin({
   id: 'tags.set',
   method: 'PUT',
-  summary: 'Set the tags of one link or integration by name; a new name makes its tag',
+  summary: 'Set the tags of one link, integration or campaign by name; a new name makes its tag',
   input: z.object({ kind: z.enum(TAG_KINDS), rowId: z.uuid(), names: z.array(z.string().max(TAG_NAME_MAX * 2)).max(40) }),
   output: z.object({ rows: z.array(refSchema) }),
   async handle({ ctx, scope, input }) {
@@ -63,15 +64,15 @@ export const deleteTag = twin({
   output: z.object({ removed: countsSchema }),
   async handle({ ctx, scope, input }) {
     const kinds = writable(scope);
-    if (!WRITABLE_TAG_KINDS.some((k) => kinds.has(k))) throw partnerError(403, 'api.permission.denied', 'This call needs the permission links.write or integrations.write');
+    if (!WRITABLE_TAG_KINDS.some((k) => kinds.has(k))) throw partnerError(403, 'api.permission.denied', 'This call needs the permission links.write, integrations.write or campaigns.write');
     return { removed: await ctx.get(PARTNER_TAGS).remove(await partnerRow(ctx, scope), input.id, kinds, granterOf(scope).actor) };
   },
 });
 
-/** Mounts the tag routes. A read needs `links.read` or `integrations.read`; a write checks the leaf of its kind. */
+/** Mounts the tag routes. A read needs the read leaf of any kind with tags; a write checks the leaf of its kind. */
 export function mountTagTwins(t: TwinBuilder): void {
-  const read = { leaf: ['links.read', 'integrations.read'], operator: 'partners.read' };
-  const write = { leaf: ['links.write', 'integrations.write'], operator: 'partners.write' };
+  const read = { leaf: ['links.read', 'integrations.read', 'campaigns.read'], operator: 'partners.read' };
+  const write = { leaf: ['links.write', 'integrations.write', 'campaigns.write'], operator: 'partners.write' };
   t.mountTwin('/tags', listTags, read);
   t.mountTwin('/tags', createTag, write);
   t.mountTwin('/tags/rows', setRowTags, write);

@@ -2,6 +2,7 @@
 export { type AuthConfig, authConfig } from './config.mts';
 export {
   type AuthMethod,
+  type ChallengeOptions,
   type ChallengeStore,
   type CodeUse,
   type Delivery,

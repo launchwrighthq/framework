@@ -40,6 +40,9 @@ export function peopleOf(ctx: RequestContext): PeopleView {
   return new PeopleView(ctx.get(DB), configOf(ctx).network.depth);
 }
 
+/** The currency of every money value of an answer. */
+export const currencyOf = (ctx: RequestContext): string => configOf(ctx).rewards.currency;
+
 /** The rows of one page of people or reward lines. */
 export const PAGE = 20;
 

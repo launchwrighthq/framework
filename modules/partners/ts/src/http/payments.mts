@@ -1,15 +1,15 @@
 // The twin route of the Payments page: the tiles of a range and one page of the payments of the
 // users of the partner. The member route answers only while the payments switch of the partner is on.
 import type { TwinBuilder } from '@launchwrighthq/console';
-import { twinEndpoints } from '@launchwrighthq/console';
 import { pageInput } from '@launchwrighthq/db';
 import { CLOCK, z } from '@launchwrighthq/kernel';
-import { type PartnerOrg, partnerRow } from '../partner/services/kind.mts';
+import { partnerRow } from '../partner/services/kind.mts';
 import type { PartnerPaymentRow } from '../services/facts-payments.mts';
 import { rangeField, rangeWindow } from '../services/facts-range.mts';
+import { figureTwin, payments } from '../services/figure-marks.mts';
 import { PARTNER_PAYMENTS } from '../services/registries-tokens.mts';
 
-const twin = twinEndpoints<PartnerOrg>();
+const twin = figureTwin;
 
 export const paymentRowSchema = z.object({
   paymentId: z.string(),
@@ -20,17 +20,17 @@ export const paymentRowSchema = z.object({
   linkCode: z.number().int().nullable(),
   label: z.string(),
   driver: z.string().nullable(),
-  amountMinor: z.number().int(),
+  amountMinor: payments(z.number().int()),
   currency: z.string(),
   daysAfterJoin: z.number().int().nullable(),
 });
 
 export const paymentTilesSchema = z.object({
-  payments: z.number().int(),
-  payingUsers: z.number().int(),
-  renewals: z.number().int(),
-  amountMinor: z.number().int(),
-  refundedMinor: z.number().int(),
+  payments: payments(z.number().int()),
+  payingUsers: payments(z.number().int()),
+  renewals: payments(z.number().int()),
+  amountMinor: payments(z.number().int()),
+  refundedMinor: payments(z.number().int()),
   currency: z.string(),
 });
 

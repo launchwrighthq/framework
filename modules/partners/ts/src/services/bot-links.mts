@@ -1,15 +1,16 @@
 // The links of kind `bot`. Each opens one partner bot: its start payload is the referral token of
 // the link, so `t.me/<bot>?start=<token>` opens the chat and `?startapp=<token>` the Mini App. A bot
 // gets its default link in the link step of activation; a partner adds more inside the link cap.
-import { randomUUID } from 'node:crypto';
 import type { AuditLog } from '@launchwrighthq/audit';
 import type { Db, WriteOptions } from '@launchwrighthq/db';
 import { type Actor, type Clock, systemClock } from '@launchwrighthq/kernel';
 import { type LinkService, parseStartPayload } from '@launchwrighthq/referrals';
-import { and, asc, count, eq, inArray, isNull, max } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { botLinks, type LinkRow, links, type PartnerBotRow, partnerBots, type PartnerRow } from '../schema.mts';
 import { partnerError } from './errors.mts';
-import { checkLinkName, DEFAULT_LINK_PARAMS, LINK_NAME_MAX, lockPartner } from './links-rules.mts';
+import { insertLink } from './links.mts';
+import { botFaces, type FaceKind } from './links-addresses.mts';
+import { checkLinkName, LINK_NAME_MAX, lockPartner } from './links-rules.mts';
 
 /** `start` opens the chat, `startapp` the Mini App, `bare` is the address of the bot alone, on its default link. */
 export type BotLinkUrlKind = 'start' | 'startapp' | 'bare';
@@ -29,17 +30,16 @@ export interface BotLinkDeps {
   clock?: Clock;
 }
 
-/** The addresses of a bot link. Empty until Telegram holds the bot, as the username is unknown. */
+const URL_KINDS: ReadonlyArray<readonly [BotLinkUrlKind, FaceKind]> = [
+  ['start', 'bot'],
+  ['startapp', 'miniapp'],
+  ['bare', 'botBare'],
+];
+
+/** The addresses of a bot link, the chat first. Empty until Telegram holds the bot, as the username is unknown. */
 export function botLinkUrls(username: string | null, token: string, opts: { isDefault: boolean }): BotLinkUrl[] {
-  if (username === null) return [];
-  const base = `https://t.me/${encodeURIComponent(username)}`;
-  const value = encodeURIComponent(token);
-  const out: BotLinkUrl[] = [
-    { kind: 'start', url: `${base}?start=${value}` },
-    { kind: 'startapp', url: `${base}?startapp=${value}` },
-  ];
-  if (opts.isDefault) out.push({ kind: 'bare', url: base });
-  return out;
+  const faces = botFaces(username, token, opts);
+  return URL_KINDS.flatMap(([kind, face]) => faces.filter((f) => f.kind === face).map((f) => ({ kind, url: f.url })));
 }
 
 export class BotLinkService {
@@ -100,23 +100,7 @@ export class BotLinkService {
         const [held] = await tx.select({ linkId: partnerBots.linkId }).from(partnerBots).where(eq(partnerBots.id, bot.id));
         if (held?.linkId != null) return (await tx.select().from(links).where(eq(links.id, held.linkId)))[0] as LinkRow;
       }
-      const cap = this.deps.linkCap(partner);
-      const [live] = await tx
-        .select({ n: count() })
-        .from(links)
-        .where(and(eq(links.partnerId, partner.id), isNull(links.archivedAt)));
-      if ((live?.n ?? 0) >= cap) throw partnerError(409, 'partners.link.cap', `A partner has ${cap} links at most.`, { max: cap });
-      const [top] = await tx
-        .select({ n: max(links.code) })
-        .from(links)
-        .where(eq(links.partnerId, partner.id));
-      const id = randomUUID();
-      const referral = await this.deps.referrals.createPartnerLink(partner.tenantId, { ownerId: partner.ownerId, partnerLinkId: id }, { tx });
-      const [made] = await tx
-        .insert(links)
-        .values({ id, tenantId: partner.tenantId, partnerId: partner.id, code: (top?.n ?? 0) + 1, kind: 'bot', name, token: referral.token, params: [...DEFAULT_LINK_PARAMS], createdBy: actor.userId })
-        .returning();
-      const link = made as LinkRow;
+      const link = await insertLink(tx, { referrals: this.deps.referrals, capOf: this.deps.linkCap }, partner, { kind: 'bot', name }, actor);
       await tx.insert(botLinks).values({ tenantId: partner.tenantId, linkId: link.id, botId: bot.id });
       if (input.asDefault === true) {
         const set = await tx

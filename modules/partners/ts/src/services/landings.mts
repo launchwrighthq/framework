@@ -115,8 +115,8 @@ export class LandingService {
   }
 
   /** A landing that a partner may open: its own one that is not retired, or a public live one. Else 404. */
-  async ofPartner(tenantId: string, partnerId: string, id: string): Promise<LandingRow> {
-    const row = await this.get(tenantId, id);
+  async ofPartner(tenantId: string, partnerId: string, id: string, tx: Db = this.db): Promise<LandingRow> {
+    const row = await this.get(tenantId, id, tx);
     const own = row.partnerId === partnerId && row.state !== 'retired';
     if (!own && !(row.public && row.state === 'live')) refuse(404, 'unknown', 'No such landing.', { landing: id });
     return row;

@@ -1,19 +1,20 @@
 // The OAuth routes of the partner issuer, under the partner console prefix, so they answer on the
-// partner host. Register and token are public. The consent routes need a partner session: the
+// partner host. Register, token and revoke are public. The consent routes need a partner session: the
 // console page `/oauth/authorize` reads the request, then posts the decision of the person.
-import { type CheckedRequest, OAuthError, redirectWith, registerHandlerOf, tokenHandlerOf } from '@launchwrighthq/api';
+import { charge, type CheckedRequest, OAuthError, redirectWith, registerHandlerOf, tokenHandlerOf } from '@launchwrighthq/api';
 import { type HandlerFn, HttpError, type RequestContext } from '@launchwrighthq/http';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { PARTNER_PREFIX, sessionScope } from '../../partner/services/kind.mts';
 import { PARTNER_KIND } from '../../services/partners.mts';
+import { partnerError } from '../../services/errors.mts';
 import { holdsLeaf } from '../../services/leaves.mts';
 import { type ConsentDecision, PARTNER_SCOPES } from '../../services/oauth-apps.mts';
 import { PARTNERS } from '../../tokens.mts';
 import { PARTNER_API, PARTNER_OAUTH, PARTNER_OAUTH_APPS } from '../tokens.mts';
 import { API_GROUPS, isWrite } from '../services/catalogue.mts';
 
-/** The rates per client address of register and token. */
-const RATES = { register: '120/hour', token: '1200/hour' } as const;
+/** The rates per client address of the public routes. */
+const RATES = { register: '120/hour', token: '1200/hour', revoke: '1200/hour' } as const;
 
 const issuer = {
   service: (ctx: RequestContext) => ctx.get(PARTNER_OAUTH),
@@ -25,6 +26,23 @@ export const partnerRegisterHandler: HandlerFn = registerHandlerOf(issuer);
 export const partnerTokenHandler: HandlerFn = tokenHandlerOf(issuer);
 
 const NO_STORE = { 'cache-control': 'no-store' };
+
+/**
+ * `POST /v1/partner-console/oauth/revoke` (RFC 7009) `{ token, client_id }`: the client ends the
+ * grant of its access or refresh token. An unknown token answers 200 too.
+ */
+export const partnerRevokeHandler: HandlerFn = async ({ ctx, input }) => {
+  await charge(ctx, RATES.revoke, 'oauth.revoke');
+  const body = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
+  const text = (name: 'token' | 'client_id') => (typeof body[name] === 'string' ? { [name]: body[name] } : {});
+  try {
+    await ctx.get(PARTNER_OAUTH).revokeToken({ ...text('token'), ...text('client_id') });
+  } catch (err) {
+    if (err instanceof OAuthError) return Response.json({ error: err.error, error_description: err.description }, { status: 400, headers: NO_STORE });
+    throw err;
+  }
+  return new Response(null, { status: 200, headers: NO_STORE });
+};
 
 /** The origin of the partner issuer: `https://<partners.host>`, else the request origin. */
 function issuerOrigin(ctx: RequestContext): string {
@@ -94,11 +112,16 @@ export const getConsent: HandlerFn = async ({ ctx }) => {
   );
 };
 
-/** `POST /v1/partner-console/oauth/consent/:id` `{ decision, access }`: the one decision of the person, audited. Gives `{ redirect }`. */
+/**
+ * `POST /v1/partner-console/oauth/consent/:id` `{ decision, access }`: the one decision of the person,
+ * audited. Gives `{ redirect }`. An operator in a Log in as session may only deny: a token acts as the
+ * person and outlives the session.
+ */
 export const decideConsent: HandlerFn = async ({ ctx, input }) => {
   const session = sessionOf(ctx);
   const body = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
   if (body.decision !== 'allow' && body.decision !== 'deny') throw new HttpError(400, 'api.oauth.decision', 'decision must be allow or deny');
+  if (body.decision === 'allow' && session.actorId !== session.accountId) throw partnerError(403, 'partners.twin.read_only', 'An app token acts as a person of the partner: an operator cannot allow one.');
   const access = body.access === 'write' ? 'write' : 'read';
   if (body.decision === 'allow' && access === 'write' && areasOf(ctx, session.permissions).changes.length === 0) {
     throw new HttpError(400, 'partners.api.write_not_held', 'You hold no leaf that changes data, so an app cannot get write access.');
@@ -117,7 +140,7 @@ export const decideConsent: HandlerFn = async ({ ctx, input }) => {
 };
 
 /** The paths of the routes above under the API version. */
-export const OAUTH_ROUTES = { register: `${PARTNER_PREFIX}/oauth/register`, token: `${PARTNER_PREFIX}/oauth/token`, consent: `${PARTNER_PREFIX}/oauth/consent` } as const;
+export const OAUTH_ROUTES = { register: `${PARTNER_PREFIX}/oauth/register`, token: `${PARTNER_PREFIX}/oauth/token`, revoke: `${PARTNER_PREFIX}/oauth/revoke`, consent: `${PARTNER_PREFIX}/oauth/consent` } as const;
 
 /** The session audience of the consent routes. */
 export const CONSENT_AUDIENCE = PARTNER_KIND;

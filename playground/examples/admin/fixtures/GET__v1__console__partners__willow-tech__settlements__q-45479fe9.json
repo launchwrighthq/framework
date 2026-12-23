@@ -28,6 +28,14 @@
       "totalMinor": 10000,
       "inRangeMinor": 10000
     },
+    "shareBases": {
+      "net": 0,
+      "price": 0
+    },
+    "waiting": {
+      "payments": 0,
+      "currencies": []
+    },
     "withdrawn": {
       "minor": 10000,
       "lastAt": "2026-12-22T03:11:36.565Z"

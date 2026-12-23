@@ -146,7 +146,7 @@ function SettingsTab({ partner, onChange }: { partner: PartnerView; onChange: (p
         {brand !== null ? <Fact label="Brand" value={brand} /> : null}
         <Fact label="Owner" value={partner.ownerName ?? partner.ownerEmail ?? partner.ownerId} />
         <Fact label="Created" value={day(partner.createdAt)} />
-        {writer ? (
+        {writer && doors ? (
           <>
             <Input label="New owner" hint="A user id, an email or a numeric Telegram id." value={owner} onChange={(e) => setOwner(e.currentTarget.value)} />
             <Button variant="secondary" onClick={() => void handOver.run()} disabled={handOver.busy || owner.trim() === ''}>

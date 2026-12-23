@@ -2,10 +2,9 @@
 import type { AccountStatusReader, Actor } from '@launchwrighthq/kernel';
 import { bindRequestTenant, type Db, scopedQuery, tenantScope, withTx, type WriteOptions } from '@launchwrighthq/db';
 import { type GuardResult, HttpError, type Middleware, type RouteEntry } from '@launchwrighthq/http';
-import { type EventBus, LaunchwrightError, safeEqual, systemClock } from '@launchwrighthq/kernel';
+import { type EventBus, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import { type RbacService, requestTenant } from '@launchwrighthq/rbac';
-import { and, desc, eq, isNull } from 'drizzle-orm';
-import type { ApiConfig } from '../config.mts';
+import { desc, eq, isNull } from 'drizzle-orm';
 import { keyCreated, type KeyChangedPayload, keyRevoked, keyRotated } from '../events.mts';
 import { apiKeys } from '../schema.mts';
 import { API_KEYS } from '../tokens.mts';
@@ -13,49 +12,11 @@ import type { ApiActor } from './actor.mts';
 import { checkBadBearer, countBadBearer } from './bearer.mts';
 import { apiSettings } from './endpoint.mts';
 import { mappedErrors } from './errors.mts';
+import { KeyFormat, KeyService } from './key-service.mts';
 import { type ScopeAliases, scopeLeaf, scopesAllow, validScope } from './scopes.mts';
-import { ALPHABET_CLASS, randomChars, sha256Hex } from './secrets.mts';
 
 /** The default key: `lw_`, 12 lookup characters, 32 secret characters (base64url). */
 export const API_KEY = /^lw_[A-Za-z0-9_-]{44}$/;
-
-/** The format of keys: config `api.keys` without `touchSeconds` and `wwwAuthenticate`. */
-export type KeyFormatConfig = Omit<ApiConfig['keys'], 'touchSeconds' | 'wwwAuthenticate'>;
-
-const DEFAULT_FORMAT: KeyFormatConfig = { prefix: 'lw_', lookupLength: 12, separator: '', secretLength: 32, alphabet: 'base64url' };
-
-const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/** Makes and reads keys of one format. The stored `prefix` column is the prefix and the lookup part. */
-export class KeyFormat {
-  readonly pattern: RegExp;
-
-  constructor(readonly cfg: KeyFormatConfig = DEFAULT_FORMAT) {
-    const cls = ALPHABET_CLASS[cfg.alphabet];
-    this.pattern = cfg.pattern !== undefined ? new RegExp(cfg.pattern) : new RegExp(`^(${escape(cfg.prefix)}${cls}{${cfg.lookupLength}})${escape(cfg.separator)}${cls}{${cfg.secretLength}}$`);
-  }
-
-  /** A new key and its stored lookup part. */
-  generate(): { key: string; lookup: string } {
-    const lookup = `${this.cfg.prefix}${randomChars(this.cfg.lookupLength, this.cfg.alphabet)}`;
-    return { key: this.withSecret(lookup), lookup };
-  }
-
-  /** A key with a new secret for the stored lookup part, for a rotation. */
-  withSecret(lookup: string): string {
-    return `${lookup}${this.cfg.separator}${randomChars(this.cfg.secretLength, this.cfg.alphabet)}`;
-  }
-
-  /** The stored lookup part of a key, or undefined when the key does not match the format. */
-  lookup(key: string): string | undefined {
-    return this.pattern.exec(key)?.[1];
-  }
-
-  /** True when a bearer looks like a key of this format, so the key guard handles it. */
-  owns(bearer: string): boolean {
-    return bearer.startsWith(this.cfg.prefix);
-  }
-}
 
 /** A key as lists show it. The key itself is never stored. */
 export interface ApiKeyRecord {
@@ -110,16 +71,6 @@ function toRecord(row: Row): ApiKeyRecord {
   };
 }
 
-/** 403 `api.key.suspended`: the user of the key or token is blocked or deleted. */
-export function suspended(): HttpError {
-  return new HttpError(403, 'api.key.suspended', 'The account of this key or token is blocked or deleted');
-}
-
-/** 403 `api.key.tenant`: the key or token belongs to another tenant than the host. The message names no tenant. */
-export function wrongTenant(): HttpError {
-  return new HttpError(403, 'api.key.tenant', 'This key or token does not work on this host');
-}
-
 /** Creates, verifies, lists, rotates and revokes API keys. */
 export class ApiKeyService {
   readonly format: KeyFormat;
@@ -132,6 +83,12 @@ export class ApiKeyService {
     protected readonly opts: ApiKeyOptions = {},
   ) {
     this.format = opts.format ?? new KeyFormat();
+  }
+
+  /** The keys of `api_keys` on the Db of this view, so a write inside `withTx` stays in its transaction. */
+  private keys(): KeyService<typeof apiKeys> {
+    const { accounts } = this.opts;
+    return new KeyService(this.db, apiKeys, { format: this.format, person: (row) => row.userId, accounts, touchSeconds: this.touchSeconds, now: this.now });
   }
 
   /**
@@ -170,19 +127,9 @@ export class ApiKeyService {
   }
 
   private async insert(actor: Actor, name: string, scopes: string[], expiresAt: Date | null, parentKeyId: string | null = null): Promise<{ key: string; record: ApiKeyRecord }> {
-    // A clash of two lookup parts is rare, and the unique index refuses it. Try again with a new one.
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const { key, lookup } = this.format.generate();
-      const [row] = await this.db
-        .insert(apiKeys)
-        .values(tenantScope(actor.tenantId).stamp({ userId: actor.userId, name, prefix: lookup, hash: sha256Hex(key), scopes, expiresAt, parentKeyId }))
-        .onConflictDoNothing({ target: apiKeys.prefix })
-        .returning();
-      if (row === undefined) continue;
-      await this.opts.events?.emit(keyCreated, keyPayload(row), { tx: this.db });
-      return { key, record: toRecord(row) };
-    }
-    throw new LaunchwrightError('api.key.create', 'No free API key lookup part after 5 attempts.');
+    const { key, row } = await this.keys().mint(tenantScope(actor.tenantId).stamp({ userId: actor.userId, name, scopes, expiresAt, parentKeyId }));
+    await this.opts.events?.emit(keyCreated, keyPayload(row), { tx: this.db });
+    return { key, record: toRecord(row) };
   }
 
   /**
@@ -192,20 +139,8 @@ export class ApiKeyService {
    * another tenant throws 403 `api.key.tenant`. Writes `last_used_at` at most once per `touchSeconds`.
    */
   async verify(key: string, tenantId?: string): Promise<ApiKeyRecord | undefined> {
-    const lookup = this.format.lookup(key);
-    if (lookup === undefined) return undefined;
-    const [row] = await this.db.select().from(apiKeys).where(eq(apiKeys.prefix, lookup)).limit(1);
-    if (row === undefined || !safeEqual(row.hash, sha256Hex(key))) return undefined;
-    const now = this.now();
-    if (row.revokedAt !== null || (row.expiresAt !== null && row.expiresAt <= now)) return undefined;
-    if (tenantId !== undefined && row.tenantId !== tenantId) throw wrongTenant();
-    const accounts = this.opts.accounts?.();
-    if (accounts !== undefined && (await accounts.status(row.tenantId, row.userId)) !== 'active') throw suspended();
-    if (row.lastUsedAt === null || now.getTime() - row.lastUsedAt.getTime() >= this.touchSeconds * 1000) {
-      await this.db.update(apiKeys).set({ lastUsedAt: now }).where(eq(apiKeys.id, row.id));
-      row.lastUsedAt = now;
-    }
-    return toRecord(row);
+    const row = await this.keys().verify(key, tenantId);
+    return row === undefined ? undefined : toRecord(row);
   }
 
   /** The keys of a tenant, newest first. `userId` narrows to one user. */
@@ -218,7 +153,7 @@ export class ApiKeyService {
   /** Revokes a key of the tenant. Returns false when the tenant has no live key with this id. */
   async revoke(tenantId: string, id: string, opts: WriteOptions = {}): Promise<boolean> {
     if (opts.tx) return withTx(this, opts.tx).revoke(tenantId, id);
-    const [row] = await scopedQuery(this.db, apiKeys, tenantScope(tenantId)).update({ revokedAt: this.now() }, and(eq(apiKeys.id, id), isNull(apiKeys.revokedAt)));
+    const [row] = await this.keys().revoke(tenantId, eq(apiKeys.id, id));
     if (row === undefined) return false;
     await this.opts.events?.emit(keyRevoked, keyPayload(row), { tx: this.db });
     return true;
@@ -230,13 +165,10 @@ export class ApiKeyService {
    */
   async rotate(tenantId: string, id: string, opts: { expiresBy?: Date | null } & WriteOptions = {}): Promise<{ key: string; record: ApiKeyRecord } | undefined> {
     if (opts.tx) return withTx(this, opts.tx).rotate(tenantId, id, { ...opts, tx: undefined });
-    const scoped = scopedQuery(this.db, apiKeys, tenantScope(tenantId));
-    const found = await scoped.first(eq(apiKeys.id, id), isNull(apiKeys.revokedAt));
-    if (found === undefined) return undefined;
-    const key = this.format.withSecret(found.prefix);
-    const expiresAt = opts.expiresBy === undefined ? found.expiresAt : earlier(found.expiresAt, opts.expiresBy);
-    const [row] = await scoped.update({ hash: sha256Hex(key), expiresAt }, eq(apiKeys.id, id), isNull(apiKeys.revokedAt));
-    if (row === undefined) return undefined;
+    const { expiresBy } = opts;
+    const rotated = await this.keys().rotate(tenantId, id, (row) => (expiresBy === undefined ? {} : { expiresAt: earlier(row.expiresAt, expiresBy) }));
+    if (rotated === undefined) return undefined;
+    const { key, row } = rotated;
     await this.opts.events?.emit(keyRotated, keyPayload(row), { tx: this.db });
     return { key, record: toRecord(row) };
   }

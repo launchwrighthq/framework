@@ -194,6 +194,32 @@
             },
             "trial": {
               "type": "boolean"
+            },
+            "fee": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "currency",
+                    "minor"
+                  ],
+                  "properties": {
+                    "currency": {
+                      "type": "string"
+                    },
+                    "minor": {
+                      "type": "string",
+                      "pattern": "^-?[0-9]+$"
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reversed": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -206,7 +232,9 @@
             "mode",
             "duplicate",
             "renewal",
-            "trial"
+            "trial",
+            "fee",
+            "reversed"
           ]
         }
       }
@@ -290,6 +318,22 @@
                   "type": "string"
                 }
               }
+            },
+            "paymentAmount": {
+              "type": "object",
+              "required": [
+                "currency",
+                "minor"
+              ],
+              "properties": {
+                "currency": {
+                  "type": "string"
+                },
+                "minor": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+$"
+                }
+              }
             }
           },
           "required": [
@@ -300,7 +344,8 @@
             "amount",
             "refundedTotal",
             "full",
-            "subject"
+            "subject",
+            "paymentAmount"
           ]
         }
       }
@@ -427,6 +472,38 @@
                   "type": "string"
                 }
               }
+            },
+            "refundedTotal": {
+              "type": "object",
+              "required": [
+                "currency",
+                "minor"
+              ],
+              "properties": {
+                "currency": {
+                  "type": "string"
+                },
+                "minor": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+$"
+                }
+              }
+            },
+            "paymentAmount": {
+              "type": "object",
+              "required": [
+                "currency",
+                "minor"
+              ],
+              "properties": {
+                "currency": {
+                  "type": "string"
+                },
+                "minor": {
+                  "type": "string",
+                  "pattern": "^-?[0-9]+$"
+                }
+              }
             }
           },
           "required": [
@@ -435,7 +512,9 @@
             "driver",
             "disputeRef",
             "state",
-            "subject"
+            "subject",
+            "refundedTotal",
+            "paymentAmount"
           ]
         }
       }
@@ -460,7 +539,9 @@
         "mode": "payment",
         "duplicate": false,
         "renewal": false,
-        "trial": false
+        "trial": false,
+        "fee": null,
+        "reversed": false
       }
     },
     {
@@ -482,6 +563,10 @@
         "subject": {
           "type": "user",
           "id": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f"
+        },
+        "paymentAmount": {
+          "currency": "EUR",
+          "minor": "990"
         }
       }
     },
@@ -510,6 +595,14 @@
         "subject": {
           "type": "user",
           "id": "0193a5f4-7c1e-7b2a-9d3e-5f6a7b8c9d0f"
+        },
+        "refundedTotal": {
+          "currency": "EUR",
+          "minor": "0"
+        },
+        "paymentAmount": {
+          "currency": "EUR",
+          "minor": "990"
         }
       }
     }

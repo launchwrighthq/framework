@@ -2,7 +2,7 @@
 // Hooks only, no component: the app draws its own screens.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReferralsClient } from './queries.mts';
-import type { ClaimRewardsAnswer, InviteAnswer, ReferralPerson, ReferralTree, RewardLine, RewardsAnswer } from './types.mts';
+import type { ClaimRewardsAnswer, InviteAnswer, ReferralPerson, ReferralRates, ReferralTree, RewardLine, RewardsAnswer } from './types.mts';
 
 /** The state of one query. `data` keeps the last answer while a reload runs. */
 export interface QueryState<T> {
@@ -38,9 +38,15 @@ export function useInvite(client: ReferralsClient): QueryState<InviteAnswer> {
   return useQuery(() => client.invite(), 'invite');
 }
 
-/** The levels of the network of the user (`GET /v1/referrals/tree`). */
-export function useReferralTree(client: ReferralsClient): QueryState<ReferralTree> {
-  return useQuery(() => client.tree(), 'tree');
+/** The levels of the network of the user, and with `people` every person in columns (`GET /v1/referrals/tree`). */
+export function useReferralTree(client: ReferralsClient, opts: { people?: boolean } = {}): QueryState<ReferralTree> {
+  const people = opts.people === true;
+  return useQuery(() => client.tree({ people }), `tree:${people}`);
+}
+
+/** The rates of the levels in basis points, level 1 first (`GET /v1/referrals/rates`). It needs no session. */
+export function useReferralRates(client: ReferralsClient): QueryState<ReferralRates> {
+  return useQuery(() => client.rates(), 'rates');
 }
 
 /** A list that loads page after page. `more` is true while the server has a next page. */
@@ -85,24 +91,40 @@ function usePaged<T>(load: (cursor: string | undefined) => Promise<{ items: T[];
   return { items: state.items, total: state.total, error: state.error, loading: state.loading, more: state.cursor !== null, loadMore, reload };
 }
 
-/** The people at `depth` (default 1), page after page (`GET /v1/referrals`). */
-export function useReferrals(client: ReferralsClient, opts: { depth?: number } = {}): PagedState<ReferralPerson> {
+/** The people at `depth` (default 1) or at every level (`all`), page after page, with the currency of their values (`GET /v1/referrals`). */
+export function useReferrals(client: ReferralsClient, opts: { depth?: number | 'all' } = {}): PagedState<ReferralPerson> & { currency: string | undefined } {
   const depth = opts.depth ?? 1;
-  return usePaged(async (cursor) => {
+  const [currency, setCurrency] = useState<string | undefined>(undefined);
+  const paged = usePaged(async (cursor) => {
     const page = await client.referrals({ depth, ...(cursor === undefined ? {} : { cursor }) });
+    setCurrency(page.currency);
     return { items: page.people, total: page.total, cursor: page.cursor };
   }, `referrals:${depth}`);
+  return { ...paged, currency };
 }
 
-/** The reward totals of the last page, and the reward lines page after page (`GET /v1/referrals/rewards`). */
-export function useRewards(client: ReferralsClient): PagedState<RewardLine> & { totals: RewardsAnswer['totals'] | undefined } {
-  const [totals, setTotals] = useState<RewardsAnswer['totals'] | undefined>(undefined);
+/** One person by the id of `ReferralPerson` with the currency of its value, and the reward lines from that person page after page (`GET /v1/referrals/people/:id`). */
+export function useReferralPerson(client: ReferralsClient, id: string): PagedState<RewardLine> & { person: ReferralPerson | undefined; currency: string | undefined } {
+  const [loaded, setLoaded] = useState<{ id: string; person: ReferralPerson; currency: string } | undefined>(undefined);
+  const paged = usePaged(async (cursor) => {
+    const answer = await client.person(id, cursor === undefined ? {} : { cursor });
+    setLoaded({ id, person: answer.person, currency: answer.currency });
+    return { items: answer.history, cursor: answer.cursor };
+  }, `person:${id}`);
+  // The state of the pages keeps the last person until the next one answers.
+  const shown = loaded?.id === id ? loaded : undefined;
+  return { ...paged, items: shown === undefined ? [] : paged.items, person: shown?.person, currency: shown?.currency };
+}
+
+/** The totals and the value of every live reward with its currency, from the last page, and the reward lines page after page (`GET /v1/referrals/rewards`). */
+export function useRewards(client: ReferralsClient): PagedState<RewardLine> & { [K in 'totals' | 'valueMinor' | 'currency']: RewardsAnswer[K] | undefined } {
+  const [last, setLast] = useState<RewardsAnswer | undefined>(undefined);
   const paged = usePaged(async (cursor) => {
     const answer = await client.rewards(cursor === undefined ? {} : { cursor });
-    setTotals(answer.totals);
+    setLast(answer);
     return { items: answer.history, cursor: answer.cursor };
   }, 'rewards');
-  return { ...paged, totals };
+  return { ...paged, totals: last?.totals, valueMinor: last?.valueMinor, currency: last?.currency };
 }
 
 /** The state of a reward claim. */

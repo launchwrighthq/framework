@@ -78,17 +78,19 @@ export class PartnerOAuthApps {
   }
 
   /**
-   * Decides a stored authorization request of a partner person, then writes the audit row. Gives
-   * the redirect address. The errors of `OAuthService.decide` go up, with no audit row.
+   * Decides a stored authorization request of a partner person and writes the audit row, in one
+   * transaction. Gives the redirect address. The errors of `OAuthService.decide` go up, with no
+   * audit row.
    */
   async decide(partner: AuditedPartner, d: ConsentDecision): Promise<string> {
     const stored = await this.oauth().storedRequest(d.requestId);
     const actor = { userId: d.personId, tenantId: partner.tenantId, via: 'session' as const };
-    // No shared transaction: the grant rule of the issuer reads the partner outside one.
-    const redirect = await this.oauth().decide(actor, d.requestId, d.decision, d.issuer, { scopes: d.scopes });
     const after = { clientId: stored?.client.client_id ?? null, clientName: stored?.client.name ?? null, decision: d.decision, access: d.decision === 'allow' ? accessOf(d.scopes) : null, personId: d.personId };
-    await this.record(this.db, d.actor, `partners.oauth_app.${d.decision}`, partner, d.requestId, null, after);
-    return redirect;
+    return this.db.transaction(async (tx) => {
+      const redirect = await this.oauth().decide(actor, d.requestId, d.decision, d.issuer, { scopes: d.scopes, tx });
+      await this.record(tx, d.actor, `partners.oauth_app.${d.decision}`, partner, d.requestId, null, after);
+      return redirect;
+    });
   }
 
   /**

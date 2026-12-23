@@ -1,6 +1,7 @@
 // The answers of the landing page routes and their parsers. The app draws its own page from the
 // blocks; the parser checks the shape that every template shares and keeps the fields of each
 // block as the template wrote them.
+import { readStartPayload, writeStartPayload } from '@launchwrighthq/referrals/client';
 
 export type LandingDoor = 'web' | 'pwa' | 'telegram';
 
@@ -15,6 +16,8 @@ export interface LandingHold {
   id: string;
   endsAt: string | null;
   claimed: boolean;
+  /** The signed hold that a door carries to a sign-up in Telegram or on another host. */
+  door: string;
 }
 
 export interface LandingOffer {
@@ -35,6 +38,8 @@ export interface LandingCapture {
   variant: string;
   language: string;
   clickId?: string;
+  /** The parameters that the link keeps, as the text of a query. */
+  params?: string;
 }
 
 /** `GET /v1/landing/:slug` and `GET /v1/landing/preview`. */
@@ -89,7 +94,7 @@ const door = (o: Obj, k: string): LandingDoor => DOORS.find((d) => d === o[k]) ?
 
 export function parseHold(v: unknown): LandingHold {
   const o = object(v, 'hold');
-  return { id: text(o, 'id'), endsAt: textOrNull(o, 'endsAt'), claimed: bool(o, 'claimed') };
+  return { id: text(o, 'id'), endsAt: textOrNull(o, 'endsAt'), claimed: bool(o, 'claimed'), door: text(o, 'door') };
 }
 
 function offerOf(v: unknown): LandingOffer {
@@ -102,6 +107,7 @@ function captureOf(v: unknown): LandingCapture {
   if (o.kind !== 'landing') bad('capture.kind', 'landing');
   const out: LandingCapture = { kind: 'landing', token: text(o, 'token'), landingId: text(o, 'landingId'), variant: text(o, 'variant'), language: text(o, 'language') };
   if (o.clickId !== undefined) out.clickId = text(o, 'clickId');
+  if (o.params !== undefined) out.params = text(o, 'params');
   return out;
 }
 
@@ -144,4 +150,21 @@ export function parseLandingOffer(v: unknown): { offer: LandingOffer } {
 
 export function parseClaimedHold(v: unknown): { hold: LandingHold } {
   return { hold: parseHold(object(v, '(root)').hold) };
+}
+
+const ANY_TOKEN = /^[A-Za-z0-9_-]+$/;
+
+/**
+ * The address of a door with the hold that the visitor took after the page loaded, so the sign-up
+ * behind the door gets the offer. The address of a page that loads with a hold has it already.
+ */
+export function doorWithHold(address: string, hold: LandingHold): string {
+  const url = new URL(address);
+  const start = url.searchParams.get('startapp');
+  if (start === null) url.searchParams.set('hold', hold.door);
+  else {
+    const payload = readStartPayload(start, ANY_TOKEN);
+    if (payload !== null) url.searchParams.set('startapp', writeStartPayload({ ...payload, holdId: hold.door }));
+  }
+  return url.toString();
 }
