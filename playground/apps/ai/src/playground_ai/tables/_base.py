@@ -407,6 +407,7 @@ auth_magic_links = sa.Table(
     sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=False),
     sa.Column('token_hash', sa.Text(), nullable=False),
     sa.Column('email', sa.Text(), nullable=False),
+    sa.Column('challenge_id', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('used_at', sa.DateTime(timezone=True), nullable=True),
@@ -537,6 +538,7 @@ auth_visitors = sa.Table(
     sa.Column('user_id', sa.Uuid(as_uuid=False), nullable=True),
     sa.Column('pending_user_id', sa.Text(), nullable=True),
     sa.Column('pending_audience', sa.Text(), nullable=True),
+    sa.Column('pending_continuation', postgresql.JSONB(), nullable=True),
     sa.Column('first_touch', postgresql.JSONB(), nullable=False, server_default=sa.text("'{}'::jsonb")),
     sa.Column('referral', postgresql.JSONB(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
@@ -2437,6 +2439,7 @@ rbac_roles = sa.Table(
     sa.Column('slug', sa.Text(), nullable=False),
     sa.Column('label', sa.Text(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.UniqueConstraint('tenant_id', 'slug', name='rbac_roles_tenant_id_slug_unique'),
     sa.Index('rbac_roles_tenant_id_index', 'tenant_id', unique=False),
 )
 
@@ -2448,6 +2451,7 @@ rbac_user_roles = sa.Table(
     sa.Column('role_id', sa.Uuid(as_uuid=False), nullable=False),
     sa.Column('tenant_id', sa.Uuid(as_uuid=False), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('now()')),
+    sa.UniqueConstraint('user_id', 'role_id', 'tenant_id', name='rbac_user_roles_user_id_role_id_tenant_id_unique'),
     sa.ForeignKeyConstraint(['role_id'], ['rbac_roles.id'], name='rbac_user_roles_role_id_rbac_roles_id_fk', ondelete='CASCADE', onupdate='NO ACTION'),
     sa.Index('rbac_user_roles_tenant_id_index', 'tenant_id', unique=False),
     sa.Index('rbac_user_roles_user_id_index', 'user_id', unique=False),

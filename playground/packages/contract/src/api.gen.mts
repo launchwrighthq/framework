@@ -15,6 +15,8 @@ export interface CallOptions {
   idempotencyKey?: string;
   signal?: AbortSignal;
   headers?: Record<string, string>;
+  /** Lets the call finish after the page closes. A browser limits the body to 64 KiB. */
+  keepalive?: boolean;
 }
 
 /** A refusal of the API: the HTTP status and the error code of the body. */
@@ -32,24 +34,34 @@ export class ApiClientError extends Error {
   }
 }
 
-async function call(opts: ApiClientOptions, method: string, path: string, input: object | undefined, options: CallOptions | undefined): Promise<unknown> {
+/** A value of the path or the query. The API takes a number as a plain decimal, so an exponent such as 1e-7 is written out. */
+function text(value: unknown): string {
+  const plain = String(value);
+  if (typeof value !== 'number' || !plain.includes('e')) return plain;
+  return value.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 17 });
+}
+
+async function call(opts: ApiClientOptions, method: string, path: string, input: object | undefined, options: CallOptions | undefined, file?: Blob | FormData): Promise<unknown> {
   const rest: Record<string, unknown> = { ...(input as Record<string, unknown> | undefined) };
   let url = path.replace(/:([A-Za-z0-9_]+)/g, (_match: string, name: string) => {
     const value = rest[name];
     delete rest[name];
     if (value === undefined || value === null) throw new TypeError(`Missing path parameter ${name}`);
-    return encodeURIComponent(String(value));
+    return encodeURIComponent(text(value));
   });
   const base = typeof opts.headers === 'function' ? await opts.headers() : (opts.headers ?? {});
   const headers: Record<string, string> = { accept: 'application/json', ...base, ...options?.headers };
-  let body: string | undefined;
-  if (method === 'GET' || method === 'DELETE') {
+  let body: string | Blob | FormData | undefined;
+  if (method === 'GET' || method === 'DELETE' || file !== undefined) {
     const query = new URLSearchParams();
     for (const [name, value] of Object.entries(rest)) {
-      if (value !== undefined && value !== null) query.set(name, typeof value === 'object' ? JSON.stringify(value) : String(value));
+      if (value !== undefined && value !== null) query.set(name, typeof value === 'object' ? JSON.stringify(value) : text(value));
     }
-    const text = query.toString();
-    if (text !== '') url += `?${text}`;
+    const search = query.toString();
+    if (search !== '') url += `?${search}`;
+    // fetch writes the content type of a form, because only it knows the boundary.
+    if (file instanceof Blob) headers['content-type'] = file.type === '' ? 'application/octet-stream' : file.type;
+    body = file;
   } else {
     headers['content-type'] = 'application/json';
     body = JSON.stringify(rest);
@@ -58,6 +70,7 @@ async function call(opts: ApiClientOptions, method: string, path: string, input:
   const init: RequestInit = { method, headers };
   if (body !== undefined) init.body = body;
   if (options?.signal !== undefined) init.signal = options.signal;
+  if (options?.keepalive !== undefined) init.keepalive = options.keepalive;
   const res = await (opts.fetch ?? fetch)(`${opts.baseUrl.replace(/\/+$/, '')}${url}`, init);
   if (res.status === 204) return undefined;
   const type = res.headers.get('content-type') ?? '';
@@ -82,6 +95,10 @@ export type V0NotesListOutput = {
     title: string;
   }>;
 };
+/** List the notes of the tenant: `GET /v0/notes`. */
+export function v0NotesList(opts: ApiClientOptions, input?: V0NotesListInput, options?: CallOptions): Promise<V0NotesListOutput> {
+  return call(opts, 'GET', "/v0/notes", input, options) as Promise<V0NotesListOutput>;
+}
 
 /** List the notes of the tenant: `GET /v1/notes`. */
 export type V1NotesListInput = Record<string, unknown>;
@@ -91,6 +108,10 @@ export type V1NotesListOutput = {
     title: string;
   }>;
 };
+/** List the notes of the tenant: `GET /v1/notes`. */
+export function v1NotesList(opts: ApiClientOptions, input?: V1NotesListInput, options?: CallOptions): Promise<V1NotesListOutput> {
+  return call(opts, 'GET', "/v1/notes", input, options) as Promise<V1NotesListOutput>;
+}
 
 /** Write a note: `POST /v1/notes`. */
 export type V1NotesCreateInput = {
@@ -100,6 +121,10 @@ export type V1NotesCreateOutput = {
   id: string;
   title: string;
 };
+/** Write a note: `POST /v1/notes`. */
+export function v1NotesCreate(opts: ApiClientOptions, input: V1NotesCreateInput, options?: CallOptions): Promise<V1NotesCreateOutput> {
+  return call(opts, 'POST', "/v1/notes", input, options) as Promise<V1NotesCreateOutput>;
+}
 
 /** List the notes of the tenant, with a total: `GET /v2/notes`. */
 export type V2NotesListV2Input = Record<string, unknown>;
@@ -110,28 +135,28 @@ export type V2NotesListV2Output = {
   }>;
   total: number;
 };
+/** List the notes of the tenant, with a total: `GET /v2/notes`. */
+export function v2NotesListV2(opts: ApiClientOptions, input?: V2NotesListV2Input, options?: CallOptions): Promise<V2NotesListV2Output> {
+  return call(opts, 'GET', "/v2/notes", input, options) as Promise<V2NotesListV2Output>;
+}
 
 /** The typed client: one object per version, one per resource, one function per endpoint. */
 export function createClient(opts: ApiClientOptions) {
   return {
     v0: {
       notes: {
-        list: (input?: V0NotesListInput, options?: CallOptions): Promise<V0NotesListOutput> =>
-          call(opts, 'GET', "/v0/notes", input, options) as Promise<V0NotesListOutput>,
+        list: (input?: V0NotesListInput, options?: CallOptions): Promise<V0NotesListOutput> => v0NotesList(opts, input, options),
       },
     },
     v1: {
       notes: {
-        list: (input?: V1NotesListInput, options?: CallOptions): Promise<V1NotesListOutput> =>
-          call(opts, 'GET', "/v1/notes", input, options) as Promise<V1NotesListOutput>,
-        create: (input: V1NotesCreateInput, options?: CallOptions): Promise<V1NotesCreateOutput> =>
-          call(opts, 'POST', "/v1/notes", input, options) as Promise<V1NotesCreateOutput>,
+        list: (input?: V1NotesListInput, options?: CallOptions): Promise<V1NotesListOutput> => v1NotesList(opts, input, options),
+        create: (input: V1NotesCreateInput, options?: CallOptions): Promise<V1NotesCreateOutput> => v1NotesCreate(opts, input, options),
       },
     },
     v2: {
       notesList: {
-        v2: (input?: V2NotesListV2Input, options?: CallOptions): Promise<V2NotesListV2Output> =>
-          call(opts, 'GET', "/v2/notes", input, options) as Promise<V2NotesListV2Output>,
+        v2: (input?: V2NotesListV2Input, options?: CallOptions): Promise<V2NotesListV2Output> => v2NotesListV2(opts, input, options),
       },
     },
   };
