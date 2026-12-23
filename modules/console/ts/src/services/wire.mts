@@ -109,6 +109,13 @@ export const approvalSchema = z.object({
   lastError: z.string().nullable(),
   createdAt: z.string(),
   decidedAt: z.string().nullable(),
+  /**
+   * What the kind loads for the reviewer. Only `GET /approvals/:id` gives it: null for a kind without
+   * a detail and for a reader who may not review the kind.
+   */
+  detail: z.unknown().optional(),
+  /** True when the kind could not load the detail. `detail` is null then. */
+  detailFailed: z.boolean().optional(),
 });
 export type ApprovalView = z.infer<typeof approvalSchema>;
 

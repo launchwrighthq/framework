@@ -27,7 +27,7 @@ function per state machine) describe it. The module is TS only.
 | `register(kind)` | Adds a kind. Call it in the `register()` of the module that owns the kind. |
 | `kinds()` | Every kind, sorted by name. |
 | `request(kind, payload, actor)` | Checks the payload and stores a `pending` request in `actor.tenantId`. |
-| `review(id, 'approve' \| 'reject', actor, reason?)` | Checks the permissions, then approves or rejects. |
+| `review(id, 'approve' \| 'reject', actor, reason?, { input?, reviewedBy?, tx? })` | Checks the permissions, then approves or rejects. `reviewedBy` is the reviewer that the caller saw on the request. When the stored one differs, it throws `approvals.held.conflict` or `approvals.transition.conflict`. |
 | `cancel(id, actor)` | Cancels a pending request. Only the requester can cancel. |
 | `withdraw(id, actor, { org? })` | Cancels a pending request of a kind with `withdraw`, for its organisation side, and runs the hook in the transaction. |
 | `close(kind, subject, actor, { tx? })` | Moves the approved open request of a `keepOpen` kind and subject to `approved`, with the audit row `approvals.close` and the event `approvals.request_approved`. `undefined` when none is open. |
@@ -47,10 +47,10 @@ A kind of an organisation, such as a partner, adds optional parts to `defineAppr
 | `org(payload)` | The organisation of a request, stored in `org_id`. |
 | `subject(payload)` | The subject. A second pending request of the same kind and subject throws `approvals.request.open`. |
 | `input` | The schema of the reviewer's input to an approval, such as a transaction hash. `review(..., { input })` passes it; `apply` reads `ctx.input`. A bad input throws `approvals.input.invalid` before the transaction. |
-| `reject(payload, ctx)` | Runs in the transaction of a rejection. |
+| `reject(payload, ctx)` | Runs in the transaction of a rejection. A throw keeps the request as it was. With `keepOpen`, the request can be approved already, so the hook also takes back what `apply` did. |
 | `withdraw(payload, ctx)` | Present when the organisation may withdraw a request; runs in its transaction. Without it, `withdraw` throws `approvals.withdraw.unsupported`. |
 | `load(payload, ctx)` | The review detail of a request. |
-| `keepOpen` | True: an approval runs `apply` and records the reviewer, but the request stays `pending` until the requesting side calls `close`, for example when a bot goes live. A second review throws `approvals.held.conflict`. It needs `subject`, else `defineApprovalKind` throws `approvals.kind.keep_open`. |
+| `keepOpen` | True: an approval runs `apply` and records the reviewer, but the request stays `pending` until the requesting side calls `close`, for example when a bot goes live. A second approval throws `approvals.held.conflict`. A rejection still works: it moves the request to `rejected` and runs `reject`. Without `reject`, an approved request cannot be rejected: `approvals.reject.capability`. It needs `subject`, else `defineApprovalKind` throws `approvals.kind.keep_open`. |
 
 ## Table `approvals_requests`
 
@@ -123,7 +123,7 @@ Error codes: `approvals.kind.malformed`, `approvals.kind.permission`, `approvals
 `approvals.transition.invalid`, `approvals.transition.conflict`, `approvals.apply.failed`,
 `approvals.audit.failed`, `approvals.list.offset`, `approvals.list.state`, `approvals.kind.org`,
 `approvals.request.open`, `approvals.input.invalid`, `approvals.withdraw.unsupported`, `approvals.kind.keep_open`,
-`approvals.held.conflict`. A page limit outside 1 to
+`approvals.held.conflict`, `approvals.reject.capability`. A page limit outside 1 to
 `maxLimit` throws `db.page.invalid`.
 
 ## Console
@@ -144,7 +144,16 @@ The list gives `{ rows, total }`, newest first. Its input is `state`, `kind`, `p
 `pageSize` (default 25, max 200). The review goes through `review()`, so the reviewer also needs
 the leaf of the kind, and the service writes the audit row. A refusal of the service answers
 with its code: 403 for `approvals.review.self` and `approvals.denied`, 404 for
-`approvals.request.not-found`, 409 for `approvals.transition.conflict`.
+`approvals.request.not-found`, 400 for `approvals.input.invalid`, 409 for
+`approvals.transition.conflict`, `approvals.held.conflict` and `approvals.reject.capability`.
+
+The review body is `{ decision, reason?, input?, reviewedBy? }`. The page sends the `reviewedBy` that
+it shows, so a reject of a pending request never takes back an approval that came in between. `input` goes to the `input` schema of the kind on
+an approval. The read of one request adds `detail`, the answer of the kind's `load`. It is `null` for
+a kind without `load`, for a kind that no module registers, and for a reader who does not hold the
+permission of the kind. When the kind's `load` fails, for example on a payload of an older schema, the
+answer is `detail: null` with `detailFailed: true`, and the log gets the warning
+`approvals.detail_failed`.
 
 ```ts
 consoleRoutes(app, { extensions: [approvalsConsole] });
