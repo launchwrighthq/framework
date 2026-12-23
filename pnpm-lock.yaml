@@ -5294,7 +5294,7 @@ packages:
     hasBin: true
 
   '@launchwrighthq/gramjs@file:vendor/gramjs/2.26.22-layer229/launchwrighthq-gramjs-2.26.22-layer229.tgz':
-    resolution: {integrity: sha512-jzbgj2YLlZAYtrX0Bj5FVVyB2rNqlT5oUMU9m1Q2uCk5B0aQRtlTxkRywRmE/nyJWwC41cAImD1/oeNtFjE8FQ==, tarball: file:vendor/gramjs/2.26.22-layer229/launchwrighthq-gramjs-2.26.22-layer229.tgz}
+    resolution: {integrity: sha512-yR42c/d2aPkeg+GtZz7TwvirwV6khJAKF0JiLxG7B96EPFdkjMQWywCnAXlDIfjd46VfMk6AO5/Vgo9y3YHsVg==, tarball: file:vendor/gramjs/2.26.22-layer229/launchwrighthq-gramjs-2.26.22-layer229.tgz}
     version: 2.26.22-layer229
 
   '@launchwrighthq/qa@0.4.1':
