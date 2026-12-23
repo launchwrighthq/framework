@@ -1,8 +1,8 @@
 import type { Db } from '@launchwrighthq/db';
-import { money, moneyJson, orders } from '@launchwrighthq/payments';
+import { money, moneyJson, orders, payments, writeClaims } from '@launchwrighthq/payments';
 import { and, eq } from 'drizzle-orm';
 import type { RelayEvent } from '../drivers/storefront-payment/contract.mts';
-import { relayReferences as refs, relayCheckouts as checkouts, relayDeliveries as deliveries, type RelayCheckout } from '../schema.mts';
+import { relayOperations, relayReferences as refs, relayCheckouts as checkouts, relayDeliveries as deliveries, type RelayCheckout } from '../schema.mts';
 import { locked } from './checkout.mts';
 import { digest, refuse, requireItem, type Runtime } from './common.mts';
 
@@ -70,8 +70,16 @@ async function reversal(tx: Db, row: RelayCheckout, e: RelayEvent) {
   if (amount <= 0n || after > gross || refund.amount.currency !== row.plan.currency) refuse('refund_mismatch');
   if (gross !== total && after !== gross) refuse('tax_review');
   const saved = await attach(tx, row, 'refund', refund.ref, e);
-  await tx.update(refs).set({ refunded: after.toString() }).where(eq(refs.id, charge.id));
   if (gross !== total) e.refund = { ref: refund.ref, amount: money(row.plan.currency, total) };
+  if (e.status === 'refund_failed') {
+    const [claim] = await tx.select({ operationId: writeClaims.operationId }).from(writeClaims)
+      .innerJoin(payments, eq(payments.id, writeClaims.paymentId))
+      .where(and(eq(payments.tenantId, row.tenantId), eq(payments.orderId, requireItem(row.orderId)), eq(payments.chargeRef, charge.native),
+        eq(writeClaims.reference, refund.ref), eq(writeClaims.kind, 'refund'), eq(writeClaims.amount, requireItem(e.refund).amount.minor)));
+    if (claim) await tx.update(relayOperations).set({ state: 'failed' }).where(eq(relayOperations.id, claim.operationId));
+    return { kind: 'refund_failed', chargeId, refundId: saved.id, amount: moneyJson(requireItem(e.refund).amount) };
+  }
+  await tx.update(refs).set({ refunded: after.toString() }).where(eq(refs.id, charge.id));
   return { kind: 'refunded', chargeId, refundId: saved.id, amount: moneyJson(requireItem(e.refund).amount), full: after === gross };
 }
 function verifyAmount(row: RelayCheckout, e: RelayEvent) {
@@ -116,7 +124,7 @@ async function normalize(tx: Db, row: RelayCheckout, e: RelayEvent) {
 
 function effectKey(row: RelayCheckout, e: RelayEvent) {
   const identity = e.refund
-    ? ['refund', e.refund.ref]
+    ? [e.status === 'refund_failed' ? 'refund_failed' : 'refund', e.refund.ref]
     : e.dispute
       ? ['dispute', e.dispute.ref, e.dispute.state]
       : e.status === 'succeeded'

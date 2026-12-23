@@ -1,4 +1,4 @@
-import type { Actor } from '@launchwrighthq/kernel';
+import { type Actor, LaunchwrightError } from '@launchwrighthq/kernel';
 import { money, payments, writeClaims, type PaymentRow, type RelayOperations } from '@launchwrighthq/payments';
 import { and, eq, desc } from 'drizzle-orm';
 import { relayReferences as refs, relayCheckouts as checkouts, relayDeliveries as deliveries, type RelayCheckout } from '../schema.mts';
@@ -81,7 +81,16 @@ export async function refund(rt: Runtime, row: RelayCheckout, payment: PaymentRo
           { db: tx },
         );
       });
-      const answer = await send({ providerRef: requireItem(row.providerRef), chargeRef, amount: requested, idempotencyKey: key });
+      const answer = await send({ providerRef: requireItem(row.providerRef), chargeRef, amount: requested, idempotencyKey: key }).catch(async (cause: unknown) => {
+        if (cause instanceof LaunchwrightError) {
+          const status = cause.context.status;
+          const refused = cause.code === 'payments.provider.status' && typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 409;
+          if (refused || cause.code === 'payments.refund.rejected') {
+            await rt.db.delete(writeClaims).where(eq(writeClaims.operationId, operationId));
+          }
+        }
+        throw cause;
+      });
       if (answer.amount && (answer.amount.currency !== requested.currency || answer.amount.minor !== requested.minor)) refuse('refund_mismatch');
       if (answer.ref) await rt.db.update(writeClaims).set({ reference: answer.ref }).where(eq(writeClaims.operationId, operationId));
       return { status: answer.status, ref: answer.ref ?? null, minor: requested.minor.toString() };
@@ -97,7 +106,7 @@ export async function refund(rt: Runtime, row: RelayCheckout, payment: PaymentRo
       refund: { ref: result.ref, amount: money(payment.currency, BigInt(result.minor)) },
     });
   }
-  return { status: result.ref ? result.status : ('pending' as const), requestId };
+  return { status: result.ref ? result.status : ('pending' as const), requestId, ...(result.ref ? { refundId: alias(connection, 'refund', result.ref) } : {}) };
 }
 
 export async function cancel(rt: Runtime, row: RelayCheckout, subscriptionId: string, actor: Actor) {

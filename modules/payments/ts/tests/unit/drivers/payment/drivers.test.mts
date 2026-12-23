@@ -154,6 +154,13 @@ describe('stripe', () => {
     expect(await stripeDriver().verifyWebhook(signed.raw, signed.headers)).toMatchObject({ status: 'refunded', chargeRef: 'pi_3QabcDEF', refund: { ref: 're_3QrefXYZ', amount: money('USD', 400) } });
   });
 
+  it.each([['refund.failed', 'failed'], ['refund.updated', 'canceled']] as const)('reads a rejected %s refund', async (type, status) => {
+    const signed = notice(type, { id: 're_1', payment_intent: 'pi_1', amount: 400, currency: 'usd', status });
+    expect(await stripeDriver().verifyWebhook(signed.raw, signed.headers)).toMatchObject({
+      status: 'refund_failed', chargeRef: 'pi_1', refund: { ref: 're_1', amount: money('USD', 400) },
+    });
+  });
+
   it('refunds by payment intent, cancels at period end, and gives a portal URL', async () => {
     const http = stripeHttp();
     const driver = stripeDriver(http);

@@ -458,6 +458,22 @@ describe('refunds', () => {
     expect(attempts).toBe(2);
   });
 
+  it('releases only the rejected refund and preserves the paid balance', async () => {
+    const { payment } = await buy();
+    const ref = payment.providerRef as string;
+    await deliver(event(ref));
+    allowed.add('payments.refund');
+    fake.refund = async () => ({ status: 'pending', ref: 're_1' });
+    const request = (id: string) => service.refund(ADMIN, payment.id, 100, 'return', id);
+    const reject = (id: string) => deliver(event(ref, { id, status: 'refund_failed', refund: { ref: id, amount: { currency: 'USD', minor: '100' } } }));
+    expect((await request('first')).status).toBe('pending');
+    await reject('unrelated');
+    await expect(request('second')).rejects.toMatchObject({ code: 'payments.write.pending' });
+    await reject('re_1');
+    await expect(request('first')).rejects.toMatchObject({ code: 'payments.refund.rejected' });
+    expect(await request('second')).toMatchObject({ status: 'pending', payment: { refunded: 0n, state: 'succeeded' } });
+  });
+
   it('refuses to clip an excessive refund down to the remaining balance', async () => {
     const { payment } = await buy();
     const ref = payment.providerRef as string;

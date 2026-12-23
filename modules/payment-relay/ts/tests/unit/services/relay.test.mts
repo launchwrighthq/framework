@@ -75,6 +75,37 @@ describe('payment relay', () => {
     await expect(rt.payments.refund(actor, payment!.id, 701, 'returned')).rejects.toMatchObject({ code: 'payments.refund.amount' });
     expect(fake.refunds).toHaveLength(1);
   });
+  it('releases a refused refund and retries with the original key', async () => {
+    const { rt, fake, actor, clock } = world;
+    const { providerRef } = await opened();
+    fake.setStatus(providerRef, 'succeeded', 'charge');
+    await applyEvidence(rt, 'merchant', await fake.fetchStatus(providerRef));
+    const [payment] = await rt.db.select().from(payments);
+    const send = vi.spyOn(fake, 'refund').mockRejectedValueOnce(new LaunchwrightError('payments.provider.status', 'Rate limited', { context: { status: 429 } }));
+    const refund = () => rt.payments.refund(actor, payment!.id, 100, 'Partial return', 'first');
+    await expect(refund()).rejects.toMatchObject({ code: 'payments.provider.status' });
+    await clock.advance(61_000);
+    expect(await refund()).toMatchObject({ status: 'succeeded' });
+    expect(send.mock.calls[0]![0].idempotencyKey).toBe(send.mock.calls[1]![0].idempotencyKey);
+    expect(fake.refunds).toHaveLength(1);
+  });
+  it('releases the relay reservation after a failed provider refund', async () => {
+    const { rt, fake, actor, clock } = world;
+    const { providerRef } = await opened();
+    fake.setStatus(providerRef, 'succeeded', 'charge');
+    await applyEvidence(rt, 'merchant', await fake.fetchStatus(providerRef));
+    const [payment] = await rt.db.select().from(payments);
+    vi.spyOn(fake, 'refund').mockResolvedValueOnce({ status: 'pending', ref: 're_1' });
+    const refund = (id: string) => rt.payments.refund(actor, payment!.id, 100, 'Partial return', id);
+    expect(await refund('first')).toMatchObject({ status: 'pending' });
+    await applyEvidence(rt, 'merchant', {
+      status: 'refund_failed', chargeRef: 'charge', raw: {}, occurredAt: clock.date(),
+      refund: { ref: 're_1', amount: { currency: 'USD', minor: 100n } },
+    });
+    await expect(refund('first')).rejects.toThrow();
+    expect(await rt.db.select().from(payments)).toMatchObject([{ refunded: 0n }]);
+    expect(await refund('second')).toMatchObject({ status: 'succeeded' });
+  });
   it('quarantines incorrect totals and refuses reassignment', async () => {
     const { rt, fake } = world;
     const { providerRef } = await opened();

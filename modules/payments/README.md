@@ -94,7 +94,7 @@ Driver notes:
 
 - `stripe` uses Checkout Sessions (`mode: payment` or `subscription`, inline `price_data` or a
   `planRef` price), Refunds by payment intent, `cancel_at_period_end` or `DELETE` for a cancel, and
-  the Billing portal. It reads `checkout.session.*`, `refund.created`, `refund.updated`,
+  the Billing portal. It reads `checkout.session.*`, `refund.created`, `refund.updated`, `refund.failed`,
   `charge.dispute.created`, `charge.dispute.closed`, `customer.subscription.*` and `invoice.paid`.
   For subscription charges it checks the first invoice or renewal against one complete PaymentIntent
   and one subscription line. Stripe's invoice supplies the paid period.

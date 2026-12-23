@@ -43,6 +43,12 @@ export class PaymentSettlement {
         return this.settle(tx, name, payment, event, proof);
       case 'refunded':
         return this.applyRefund(tx, name, payment, event);
+      case 'refund_failed': {
+        const refund = event.refund;
+        if (!refund || refund.amount.currency !== payment.currency || refund.amount.minor <= 0n) return 'ignored';
+        if (await finishRefund(tx, payment.id, refund, 'failed')) return 'updated';
+        return 'already';
+      }
       case 'disputed':
         return this.applyDispute(tx, name, payment, event);
       case 'pending':

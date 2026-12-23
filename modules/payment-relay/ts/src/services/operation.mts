@@ -37,6 +37,7 @@ export async function perform<T>(rt: Runtime, op: Operation<T>): Promise<T> {
     await tx.insert(ops).values({ id, connection, kind, source, claim, lease, digest: fingerprint, state: 'running' }).onConflictDoNothing();
     const row = requireItem((await tx.select().from(ops).where(eq(ops.id, id)).for('update'))[0]);
     if (!safeEqual(row.digest, fingerprint)) refuse('operation_conflict');
+    if (row.state === 'failed') refuse('operation_failed', 422);
     if (row.state === 'done' || row.claim === claim) return row;
     if (row.lease > now) refuse('operation_pending', 503);
     if (!op.recover && row.state !== 'retry' && row.state !== 'ready') refuse('operation_review');
@@ -44,7 +45,7 @@ export async function perform<T>(rt: Runtime, op: Operation<T>): Promise<T> {
     return row;
   });
   if (record.state === 'done') return record.result as T;
-  const mine = and(eq(ops.id, id), eq(ops.claim, claim));
+  const mine = and(eq(ops.id, id), eq(ops.claim, claim), eq(ops.state, 'running'));
   const resuming = record.claim !== claim && record.state !== 'retry' && record.state !== 'ready';
   try {
     const result = resuming ? await op.recover?.(id) : await op.send(id);

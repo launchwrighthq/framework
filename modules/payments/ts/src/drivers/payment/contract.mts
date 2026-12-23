@@ -134,7 +134,7 @@ export interface StorePurchase {
 }
 
 /** The payment states that a provider event can report. */
-export const PAYMENT_EVENT_STATUSES = ['pending', 'confirming', 'succeeded', 'failed', 'refunded', 'expired', 'disputed'] as const;
+export const PAYMENT_EVENT_STATUSES = ['pending', 'confirming', 'succeeded', 'failed', 'refunded', 'refund_failed', 'expired', 'disputed'] as const;
 export type PaymentEventStatus = (typeof PAYMENT_EVENT_STATUSES)[number];
 
 export interface SubscriptionUpdate {

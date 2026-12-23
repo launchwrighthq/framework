@@ -43,9 +43,13 @@ export class PaymentLookups {
     const usage = this.relays.has(name) ? 'relay' : 'direct';
     const { account, environment } = identity;
     if (!account?.trim() || !['sandbox', 'production'].includes(environment)) throw new LaunchwrightError('payments.merchant.invalid', 'A merchant needs an account and environment.');
-    const [existing] = await tx.select().from(merchantPins).where(eq(merchantPins.driver, name));
+    const readPin = () => tx.select().from(merchantPins).where(eq(merchantPins.driver, name));
+    let [existing] = await readPin();
     // Two new aliases may be the first connections on different replicas.
-    if (!existing) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('payments.merchant.environment', 0))`);
+    if (!existing) {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('payments.merchant.environment', 0))`);
+      [existing] = await readPin();
+    }
     await this.requireMerchantEnvironment(tx, environment);
     if (!existing && !migration) {
       // One connection serves all tenants. Activity in any tenant requires an explicit migration.
@@ -55,7 +59,7 @@ export class PaymentLookups {
       if (history) throw new LaunchwrightError('payments.merchant.unverified', 'Verify the merchant of earlier orders before using this connection.', { context: { driver: name } });
     }
     const [inserted] = await tx.insert(merchantPins).values({ driver: name, provider, usage, account, environment }).onConflictDoNothing().returning();
-    const [pin] = await tx.select().from(merchantPins).where(eq(merchantPins.driver, name));
+    const [pin] = await readPin();
     if (!pin || pin.provider !== provider || pin.usage !== usage || pin.account !== account || pin.environment !== environment) {
       throw new LaunchwrightError('payments.merchant.conflict', 'This payment connection belongs to another merchant or route.', { context: { driver: name } });
     }

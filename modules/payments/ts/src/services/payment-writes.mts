@@ -26,6 +26,7 @@ export async function savedRefund(db: Db, operation: RefundOperation): Promise<'
   const [saved] = await db.select().from(refundRequests).where(eq(refundRequests.operationId, operation.operationId));
   if (!saved) return undefined;
   if (!safeEqual(saved.digest, operation.digest)) throw new LaunchwrightError('payments.refund.conflict', 'This refund request has different terms.');
+  if (saved.status === 'failed') throw new LaunchwrightError('payments.refund.rejected', 'The provider declined this refund.');
   return saved.status === 'succeeded' ? 'succeeded' : 'pending';
 }
 
@@ -74,12 +75,19 @@ export async function claimedWrite<T>(
   }
 }
 
-export async function finishRefund(tx: Db, paymentId: string, refund: { ref: string; amount: Money }): Promise<void> {
+export async function finishRefund(tx: Db, paymentId: string, refund: { ref: string; amount: Money }, status: 'succeeded' | 'failed' = 'succeeded'): Promise<boolean> {
   const [released] = await tx.delete(writeClaims).where(and(
     eq(writeClaims.paymentId, paymentId),
     eq(writeClaims.kind, 'refund'),
     eq(writeClaims.amount, refund.amount.minor),
-    or(isNull(writeClaims.reference), eq(writeClaims.reference, refund.ref)),
+    status === 'failed' ? eq(writeClaims.reference, refund.ref) : or(isNull(writeClaims.reference), eq(writeClaims.reference, refund.ref)),
   )).returning();
-  if (released) await tx.update(refundRequests).set({ status: 'succeeded' }).where(eq(refundRequests.operationId, released.operationId));
+  if (released) await tx.update(refundRequests).set({ status }).where(eq(refundRequests.operationId, released.operationId));
+  if (!released && status === 'failed') {
+    const [active] = await tx.select().from(writeClaims).where(and(eq(writeClaims.paymentId, paymentId), eq(writeClaims.kind, 'refund')));
+    if (active && (active.reference === null || active.reference === active.operationId)) {
+      throw new LaunchwrightError('payments.not_settled', 'Wait for the provider refund reference.');
+    }
+  }
+  return released !== undefined;
 }

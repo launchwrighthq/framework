@@ -234,16 +234,21 @@ export class PaymentService {
     const after = await this.deps.db.transaction(async (tx) => {
       const locked = await this.lookups.lockPayment(tx, before.id);
       if (!locked) throw new LaunchwrightError('payments.not-found', `Payment ${paymentId} does not exist in this tenant.`, { context: { id: paymentId } });
-      if (result.ref && locked.refunds.includes(result.ref)) {
+      // Some providers confirm the write without returning a reference. A verified
+      // refund may already have arrived while this payment held its only claim.
+      const applied = result.ref
+        ? locked.refunds.includes(result.ref)
+        : locked.refunds.length === before.refunds.length + 1 && locked.refunded - before.refunded === requested.minor;
+      if (applied) {
         await tx.delete(writeClaims).where(eq(writeClaims.operationId, operationId));
         await tx.update(refundRequests).set({ status: 'succeeded' }).where(eq(refundRequests.operationId, operationId));
       } else await tx.update(writeClaims).set({ reference: result.ref ?? null }).where(eq(writeClaims.operationId, operationId));
       if (confirmed) await this.settlement.applyStatus(tx, before.driver, locked, confirmed, undefined);
       const row = confirmed ? ((await this.lookups.lockPayment(tx, before.id)) ?? locked) : locked;
       await this.lookups.recordAudit(actor, 'payments.refund', 'payments.payment', row.id, row.tenantId, jsonRow(before), jsonRow(row), reason ? { reason } : undefined, { db: tx });
-      return row;
+      return { payment: row, status: confirmed || applied ? 'succeeded' as const : 'pending' as const };
     });
-    return { status: confirmed ? 'succeeded' : 'pending', payment: after };
+    return after;
   }
 
   private async originalPayment(payment: PaymentRow): Promise<PaymentRow> {

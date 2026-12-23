@@ -168,6 +168,9 @@ export class StripePaymentDriver extends BaseDriver implements PaymentDriver {
       { payment_intent: intent, ...(input.amount ? { amount: input.amount.minor.toString() } : {}), metadata: { provider_ref: input.providerRef } },
       input.idempotencyKey,
     );
+    if (refund.status === 'failed' || refund.status === 'canceled') {
+      throw new LaunchwrightError('payments.refund.rejected', 'Stripe declined this refund.');
+    }
     const ref = str(refund.id);
     const amount = typeof refund.amount === 'number' && str(refund.currency) ? money(refund.currency, refund.amount) : undefined;
     return { status: refund.status === 'succeeded' ? 'succeeded' : 'pending', ...(ref ? { ref } : {}), ...(amount ? { amount } : {}) };
@@ -241,12 +244,14 @@ export class StripePaymentDriver extends BaseDriver implements PaymentDriver {
       case 'checkout.session.expired':
         return { ...this.sessionEvent(object, 'expired'), ...base };
       case 'refund.created':
+      case 'refund.failed':
       case 'refund.updated': {
-        if (object.status !== 'succeeded') return null;
+        const rejected = object.status === 'failed' || object.status === 'canceled';
+        if (!rejected && object.status !== 'succeeded') return null;
         const chargeRef = idOf(object.payment_intent);
         const ref = str(object.id);
         if (!ref || typeof object.amount !== 'number' || !str(object.currency)) return null;
-        return { ...base, status: 'refunded', ...(chargeRef ? { chargeRef } : {}), refund: { ref, amount: money(object.currency, object.amount) } };
+        return { ...base, status: rejected ? 'refund_failed' : 'refunded', ...(chargeRef ? { chargeRef } : {}), refund: { ref, amount: money(object.currency, object.amount) } };
       }
       case 'customer.subscription.created':
       case 'customer.subscription.updated':

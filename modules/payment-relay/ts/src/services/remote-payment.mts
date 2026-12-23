@@ -141,9 +141,9 @@ export class RemotePaymentDriver extends BaseDriver implements PaymentDriver {
       paymentId: input.paymentId, requestId: input.idempotencyKey, chargeId: input.chargeRef,
       amount: moneyJson(input.amount), reason: input.reason ?? 'Requested by merchant',
     });
-    const answer = z.object({ requestId: id, status: z.enum(['pending', 'succeeded']) }).parse(result);
+    const answer = z.object({ requestId: id, status: z.enum(['pending', 'succeeded']), refundId: id.optional() }).parse(result);
     requireEvidence(answer.requestId === input.idempotencyKey);
-    return { status: 'pending', amount: input.amount };
+    return { status: 'pending', amount: input.amount, ...(answer.refundId ? { ref: answer.refundId } : {}) };
   }
 }
 

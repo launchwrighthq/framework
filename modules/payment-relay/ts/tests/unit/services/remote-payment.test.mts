@@ -5,7 +5,7 @@ import { createApp, createContainer, jsonLogger } from '@launchwrighthq/kernel';
 import { EntitlementService, type FetchFn, money, PAYMENT_DRIVERS, PaymentManager, PaymentService, paymentsProvider, receiveWebhook } from '@launchwrighthq/payments';
 import { queueProvider } from '@launchwrighthq/queue';
 import { rbacProvider } from '@launchwrighthq/rbac';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { server, type ServerAction } from '../../../src/http/server.mts';
 import { launch } from '../../../src/services/checkout.mts';
 import type { Runtime } from '../../../src/services/common.mts';
@@ -100,6 +100,17 @@ it('settles the remote order once and acknowledges the same signed delivery on r
   expect(await entitlements.has(subject, 'sample')).toBe(true);
   expect(await remote.status(checkoutId)).toMatchObject({ state: 'paid', delivery: 'done' });
   expect((await payments.getPayment(actor.tenantId, payment.id))?.chargeRef).not.toBe('native');
+  const send = remote.refund.bind(remote);
+  vi.spyOn(remote, 'refund').mockImplementation(async (input) => {
+    const answer = await send(input);
+    await relay.process();
+    return answer;
+  });
+  const refund = (key: string) => payments.refund(actor, payment.id, 100, 'Partial return', key);
+  expect(await refund('first')).toMatchObject({ status: 'succeeded', payment: { refunded: 100n } });
+  expect(await refund('first')).toMatchObject({ status: 'succeeded', payment: { refunded: 100n } });
+  expect(await refund('second')).toMatchObject({ status: 'succeeded', payment: { refunded: 200n } });
+  expect(fake.refunds).toHaveLength(2);
 });
 
 it('keeps the original consumer payment ID from the prepared action through refund', async () => {

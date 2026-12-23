@@ -14,6 +14,7 @@ const paid = z.strictObject({
 const effect = z.discriminatedUnion('kind', [
   paid,
   z.strictObject({ kind: z.literal('refunded'), chargeId: id, refundId: id, amount, full: z.boolean() }),
+  z.strictObject({ kind: z.literal('refund_failed'), chargeId: id, refundId: id, amount }),
   z.strictObject({ kind: z.literal('disputed'), chargeId: id, disputeId: id, state: z.enum(['open', 'lost', 'won']) }),
   z.strictObject({ kind: z.literal('failed'), final: z.literal(true) }),
   z.strictObject({
@@ -53,7 +54,8 @@ export function remoteCallback(
       return { ...base, status: 'succeeded', chargeRef: e.chargeId, amount: e.paid, subscription, renewal: e.kind === 'renewed' };
     }
     case 'refunded':
-      return { ...base, status: 'refunded', chargeRef: e.chargeId, refund: { ref: e.refundId, amount: e.amount } };
+    case 'refund_failed':
+      return { ...base, status: e.kind, chargeRef: e.chargeId, refund: { ref: e.refundId, amount: e.amount } };
     case 'disputed':
       return { ...base, status: 'disputed', chargeRef: e.chargeId, dispute: { ref: e.disputeId, state: e.state } };
     case 'failed':
