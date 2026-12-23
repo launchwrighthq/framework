@@ -1,6 +1,7 @@
 // The refusals of the host half of `pnpm lw-qa`, and a pass with a leg that has no device here.
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readStamp } from '@launchwrighthq/qa-adapter/world';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildClient, type ClientBuild } from '../../../../tests/support/client-build.mts';
 import { BROWSERS_PATH, PLAYGROUND } from '../../../../tests/support/playground.mts';
@@ -88,5 +89,7 @@ describe('runRows on a client build', () => {
     await writeFile(plan, JSON.stringify(manifest));
     const { code, out } = await runPlan({ only: 'profile.member', build });
     expect({ code, last: out.at(-1) }).toEqual({ code: 1, last: 'lw-qa: the report status is partial, so not every row passed' });
+    // The world of the run stays out of the playground root, where qa-pass.test.mts seeds its own.
+    expect(await readStamp(build.root)).toMatchObject({ database: 'playground_qa_rows' });
   });
 });
