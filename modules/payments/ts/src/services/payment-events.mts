@@ -86,7 +86,8 @@ export class PaymentEvents {
       const payment = found ? await this.base.lockPayment(tx, found.id) : undefined;
       if (payment && event.chargeRef) {
         const holder = await this.base.findByCharge(tx, name, event.chargeRef);
-        if ((holder && holder.id !== payment.id) || (payment.chargeRef && event.chargeRef !== payment.chargeRef)) throw referenceConflict();
+        const lateDeposit = payment.state === 'failed' && driver.supports('depositAddress') && proof != null;
+        if ((holder && holder.id !== payment.id) || (payment.chargeRef && event.chargeRef !== payment.chargeRef && !lateDeposit)) throw referenceConflict();
       }
       if (payment && event.subscription) await this.base.findSubscriptionOrder(tx, name, event, payment, { lock: true });
       if (payment && event.status === 'succeeded') this.checkRelayAmount(name, event, payment);

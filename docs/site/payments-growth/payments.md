@@ -51,8 +51,8 @@ sources:
   - modules/payments/ts/src/jobs/fx-refresh.job.mts
   - modules/payments/ts/src/testing/fx-contract.mts
 synced:
-  commit: 216e1fa50
-  hash: sha256:1a81342e50df7732456764363c09b131574168beef12d7800169d8e73c095bf2
+  commit: ffb4a9989
+  hash: sha256:be0f13a7fdc3375d1fec43dcc2c13d292149d314164433c75d20d36ce29a0de9
 ---
 
 # Payments

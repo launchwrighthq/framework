@@ -104,7 +104,7 @@ export class PaymentLookups {
       const charge = await this.findByCharge(db, name, event.chargeRef);
       if (charge && (charge.orderId !== row?.orderId || charge.providerRef !== null)) throw referenceConflict();
       if (charge) return charge;
-      if (row?.chargeRef) throw referenceConflict();
+      // The locked payment decides whether a proven late deposit can replace a failed charge.
     }
     return row;
   }
