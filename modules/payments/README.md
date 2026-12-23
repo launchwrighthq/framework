@@ -66,7 +66,7 @@ Boot builds the default driver and each configured driver. A missing or bad key 
 
 | Driver | Config (required in bold) | Capabilities |
 |---|---|---|
-| `stripe` | **`secretKey`**, **`webhookSecret`** (`whsec_`), `apiVersion` (`2026-10-28.endive`), `apiUrl`, `toleranceSec` (300), `methods` | `hostedCheckout`, `subscriptions`, `refunds`, `webhooks` |
+| `stripe` | **`secretKey`**, **`webhookSecret`** (`whsec_`), `accountId`, `environment` (`production` or `sandbox`), `apiVersion` (`2026-10-28.endive`), `apiUrl`, `toleranceSec` (300), `methods` | `hostedCheckout`, `subscriptions`, `refunds`, `webhooks` |
 | `whop` | **`apiKey`**, **`webhookSecret`** (`ws_`), **`accountId`** (`biz_`), `productId`, `environment` (`production` or `sandbox`), `apiVersionDate`, `toleranceSec` | `hostedCheckout`, `subscriptions`, `refunds`, `webhooks` |
 | `relay` | **`apiKeys`** (one or more), **`treasury`**, **`settlement`** (`chainId`, `token`, `decimals`, `currency` `USD`), **`methods`**, `rpcUrls`, `apiUrl`, `quoteTtlMs` (30 min) | `depositAddress`, `webhooks`, `needsPolling` |
 | `telegram-stars` | `botToken`, **`webhookSecret`**, `apiUrl` | `hostedCheckout`, `subscriptions`, `refunds`, `webhooks` |
@@ -94,14 +94,15 @@ Driver notes:
 
 - `stripe` uses Checkout Sessions (`mode: payment` or `subscription`, inline `price_data` or a
   `planRef` price), Refunds by payment intent, `cancel_at_period_end` or `DELETE` for a cancel, and
-  the Billing portal. It reads `checkout.session.*`, `refund.created`, `refund.updated` and
-  `customer.subscription.*`. The period end comes from the subscription item, as in API versions
-  since 2025-03-31.
+  the Billing portal. It reads `checkout.session.*`, `refund.created`, `refund.updated`,
+  `charge.dispute.created`, `charge.dispute.closed`, `customer.subscription.*` and `invoice.paid`.
+  For subscription charges it checks the first invoice or renewal against one complete PaymentIntent
+  and one subscription line. Stripe's invoice supplies the paid period.
 - `whop` creates a checkout configuration with a hidden inline variant per order
   (`force_create_new_plan`), or uses `variant_id` when the checkout has a `planRef`. Prices go to
-  Whop in major units. A renewal payment names no checkout configuration, so it becomes a
-  subscription update of its membership. `fetchStatus` reads the variant of the checkout
-  configuration, then the newest payment of that variant.
+  Whop in major units. A renewal names the membership and the new charge. Status reads and refunds
+  use the saved charge or search the payment pages for the exact checkout configuration.
+  A shared variant alone cannot identify the payment.
 - `relay` quotes a strict `EXACT_OUTPUT` deposit address per payment (`POST /quote/v3`) and sends
   12 request fields only, because Relay answers 400 for an unknown field. It throws
   `payments.provider.answer` for an answer with no `strict` deposit address, with a recovery
@@ -155,6 +156,30 @@ Driver notes:
   ends. The order's subscription state is then `trialing`, and `payments.settled` has `trial: true`
   and an amount of 0. The first paid period after the trial arrives as a renewal.
 
+## Merchant accounts
+
+Use one alias per merchant in `payments.drivers`. Set `driver` to `whop` or `stripe`.
+Pass the alias as `driver` to `checkout` or `subscribe` and use it in
+`POST /payments/webhooks/:driver`. Each alias needs separate credentials and a separate webhook
+secret. For several merchants set `accountId` and `environment` on each alias.
+During webhook key rotation you can set `previousWebhook: { secret, expires }` with a UTC expiry.
+
+The service checks the credentials with the provider before a direct operation. It saves the first
+verified account, environment and provider for each alias. After a key rotation the account must
+still match. A previous order without a saved merchant blocks use with `payments.merchant.unverified`.
+Use a system actor and call `payments.migrateMerchant(actor, alias, { account, environment })`.
+The preview checks the current account and each saved checkout, charge and subscription with
+provider reads. It lists payment IDs with missing or conflicting evidence. Resolve all conflicts
+before you repeat the call with `{ expected: preview.digest, reason }` as its fourth argument.
+The migration saves the assignment and its audit row in one transaction. Repeating the same
+request preserves the original rows, request keys and event history.
+
+The optional payment relay calls `registerRelay` when the app boots. The relay owns its aliases.
+Generic checkout, retry and webhook requests cannot use them. The relay calls `reserveCheckout` and
+`completeCheckout` in its own transactions. The order and payment stay in the payments ledger.
+On the consumer, pass `offer: { product, plan }` to the `payment-relay` driver. The service checks
+the signed payment and checkout identifiers together before it acknowledges a delivery.
+
 ## Rules
 
 - **Minor units.** Every amount is a `bigint` of minor units with its currency. A price is copied
@@ -205,6 +230,10 @@ Driver notes:
   frame of a tenant, an order of another tenant throws `payments.not-found`.
 - **Webhook lookups.** A webhook names no tenant, so the lookup by `(driver, provider_ref)` reads
   across tenants. Each write after it is scoped to the payment's tenant.
+- **Unresolved writes.** A timeout can follow a successful checkout. The payment stays in
+  `created` and a retry throws `payments.checkout.uncertain`. Resolve the original payment first.
+  A direct refund reserves the requested amount under a payment lock. Another refund waits for
+  confirmation. A second cancellation with the same terms returns after the first one succeeds.
 
 ## Entitlements
 
@@ -374,6 +403,10 @@ table it stops with `payments.credits.missing`.
 `payments_fx_rates` (table key `payments.fx_rates`) holds one rate per currency and UTC day, with
 no tenant: `currency`, `day`, `value` (numeric, every digit the source sent), `quoted`, `source`
 and `fetched_at`. The primary key is `(currency, day)`.
+
+`payments_merchant_pins` binds a driver alias to one provider, account, environment and use.
+`payments_write_claims` holds direct refund and cancellation requests across restarts.
+`payments_orders.subscription_updated_at` records the time of the last subscription update.
 
 ## Example
 

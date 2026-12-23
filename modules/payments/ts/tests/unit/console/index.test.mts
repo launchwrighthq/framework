@@ -97,6 +97,25 @@ describe('paymentsConsole', () => {
     expect(await other.json()).toMatchObject({ error: { code: 'payments.not-found' } });
   });
 
+  it('returns relay delivery status only for an authorized order of this tenant', async () => {
+    const service = t.app.get(PAYMENTS);
+    const calls: string[] = [];
+    service.registerRelay('fake', {
+      detail: async (tenantId, orderId) => {
+        calls.push(`${tenantId}:${orderId}`);
+        return { store: 'shop', delivery: 'pending' };
+      },
+      refund: async () => { throw new Error('Unexpected refund.'); },
+      cancel: async () => { throw new Error('Unexpected cancellation.'); },
+    });
+    const path = `/v1/console/payments/orders/${seeded.paid.orderId}`;
+    expect((await t.call(NOBODY, path)).status).toBe(403);
+    expect((await t.call(READER, `/v1/console/payments/orders/${seeded.other.orderId}`)).status).toBe(404);
+    const order = await body<OrderDetailView>(await t.call(READER, path));
+    expect(order.relay).toEqual({ store: 'shop', connection: 'fake', delivery: 'pending' });
+    expect(calls).toEqual([`${T1}:${seeded.paid.orderId}`]);
+  });
+
   it('lists the payments of the tenant only, by state and driver', async () => {
     const all = await body<{ rows: PaymentView[]; total: number }>(await t.call(READER, '/v1/console/payments'));
     expect(all.total).toBe(2);

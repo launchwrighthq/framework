@@ -3,7 +3,7 @@ import { LaunchwrightError } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
 import { FakeChainReader, money, RelayPaymentDriver, TelegramStarsPaymentDriver, WhopPaymentDriver, whopMoney } from '../../../../src/index.mts';
 import { CHAIN_ID, CHAIN_TOKEN, CHAIN_TREASURY, seedChain } from '../../../../src/testing/index.mts';
-import { clock, formOf, jsonOf, now, rawFixture, recordedFetch } from '../../../support/http.mts';
+import { clock, fixture, formOf, jsonOf, now, rawFixture, recordedFetch } from '../../../support/http.mts';
 import {
   DEPOSIT,
   FILL,
@@ -42,6 +42,47 @@ async function failure(p: Promise<unknown>): Promise<LaunchwrightError> {
 }
 
 describe('stripe', () => {
+  function notice(type: string, object: unknown) {
+    const raw = Buffer.from(JSON.stringify({ id: 'evt_' + type, type, data: { object } }));
+    return stripeSign(raw);
+  }
+
+  it('joins the first subscription invoice and session to one payment intent', async () => {
+    const http = recordedFetch([
+      { method: 'GET', url: /invoices\/in_1Qsub\?/, file: 'stripe/invoice-paid.json' },
+      { method: 'GET', url: /sessions\?subscription=sub_1QxyzABC/, file: 'stripe/subscription-sessions.json' },
+    ]);
+    const driver = stripeDriver(http);
+    const invoice = notice('invoice.paid', fixture('stripe/invoice-paid.json'));
+    const session = notice('checkout.session.completed', fixture('stripe/subscription-sessions.json').data[0]);
+    for (const signed of [invoice, session]) {
+      const event = await driver.verifyWebhook(signed.raw, signed.headers);
+      expect(event).toMatchObject({
+        chargeRef: 'pi_1Qpaid', providerRef: 'cs_sub', status: 'succeeded', orderId: SUB_ORDER,
+        subscription: { ref: 'sub_1QxyzABC', planRef: 'price_1Monthly', periodEnd: new Date(1797076800 * 1000) },
+      });
+      expect(event?.renewal).toBeUndefined();
+    }
+  });
+
+  it('maps a later paid cycle to a distinct renewal and refuses a split payment', async () => {
+    const invoice = fixture('stripe/invoice-paid.json');
+    invoice.billing_reason = 'subscription_cycle';
+    invoice.payments.data[0].payment.payment_intent = 'pi_cycle';
+    const paid = notice('invoice.paid', invoice);
+    expect(await stripeDriver().verifyWebhook(paid.raw, paid.headers)).toMatchObject({
+      renewal: true, chargeRef: 'pi_cycle', amount: money('USD', 1500), subscription: { ref: 'sub_1QxyzABC' },
+    });
+    invoice.payments.data.push(invoice.payments.data[0]);
+    const split = notice('invoice.paid', invoice);
+    await expect(stripeDriver().verifyWebhook(split.raw, split.headers)).rejects.toMatchObject({ code: 'payments.provider.answer' });
+  });
+
+  it.each(['open', 'won', 'lost'])('matches a dispute to its original payment intent when %s', async state => {
+    const signed = notice('charge.dispute.' + (state === 'open' ? 'created' : 'closed'), { id: 'dp_1', payment_intent: 'pi_1', status: state });
+    expect(await stripeDriver().verifyWebhook(signed.raw, signed.headers)).toMatchObject({ status: 'disputed', chargeRef: 'pi_1', dispute: { ref: 'dp_1', state } });
+  });
+
   it('creates a Checkout Session with an inline price, the order id and the idempotency key', async () => {
     const http = stripeHttp();
     const result = await stripeDriver(http).createCheckout(stripeKit.checkout);
@@ -136,6 +177,54 @@ describe('stripe', () => {
 });
 
 describe('whop', () => {
+  it('accepts a former webhook key only during the configured overlap', async () => {
+    const driver = new WhopPaymentDriver({
+      apiKey: 'fixture', webhookSecret: 'ws_new', accountId: 'biz_T3stAcc0unt',
+      previousWebhook: { secret: 'ws_previous', expires: '2026-11-11T12:00:01Z' },
+    }, { clock, fetch: whopHttp().fetch });
+    const { raw, headers } = whopSign(rawFixture('whop/webhook.payment.succeeded.json'), undefined, 'ws_previous');
+    expect(await driver.verifyWebhook(raw, headers)).toMatchObject({ status: 'succeeded' });
+    await expect(driver.verifyWebhook(raw, headers, new Date('2026-11-11T12:00:01Z'))).rejects.toMatchObject({ code: 'payments.webhook.signature' });
+  });
+
+  it('rejects conflicting checkout references and refuses a rounded amount', async () => {
+    const page = fixture('whop/payments.list.json');
+    page.data[0].checkout_configuration = { id: 'foreign' };
+    const http = recordedFetch([
+      { method: 'GET', url: /checkout_configurations/, file: 'whop/checkout_configuration.created.json' },
+      { method: 'GET', url: /payments\?/, body: page },
+    ]);
+    await expect(whopDriver(http).fetchStatus(whopKit.providerRef)).rejects.toMatchObject({ code: 'payments.provider.answer' });
+    expect(http.calls[0]?.headers['api-version-date']).toBe('2026-11-10-1');
+    expect(() => whopMoney(1.001, 'USD')).toThrow(LaunchwrightError);
+  });
+
+  it('leaves a shared variant unpaid when only a different checkout paid', async () => {
+    const page = fixture('whop/payments.list.json');
+    page.data[0].checkout_configuration_id = 'ch_other';
+    const http = recordedFetch([
+      { method: 'GET', url: /checkout_configurations/, file: 'whop/checkout_configuration.created.json' },
+      { method: 'GET', url: /payments\?/, body: page },
+    ]);
+    const driver = whopDriver(http);
+    expect(await driver.fetchStatus(whopKit.providerRef)).toMatchObject({ status: 'pending' });
+    await expect(driver.refund({ providerRef: whopKit.providerRef, idempotencyKey: PAYMENT })).rejects.toMatchObject({ code: 'payments.refund.unpaid' });
+    expect(http.calls.map((call) => call.method)).toEqual(['GET', 'GET', 'GET', 'GET']);
+  });
+
+  it('follows opaque page cursors until the checkout matches', async () => {
+    const page = fixture('whop/payments.list.json');
+    page.data[0].checkout_configuration_id = 'ch_other';
+    page.page_info = { has_next_page: true, end_cursor: 'cursor/+=' };
+    const http = recordedFetch([
+      { method: 'GET', url: /checkout_configurations/, file: 'whop/checkout_configuration.created.json' },
+      { method: 'GET', url: /after=cursor%2F%2B%3D/, file: 'whop/payments.list.json' },
+      { method: 'GET', url: /payments\?/, body: page },
+    ]);
+    expect(await whopDriver(http).fetchStatus(whopKit.providerRef)).toMatchObject({ status: 'succeeded', chargeRef: 'pay_T3stPaym3nt' });
+    expect(http.calls).toHaveLength(3);
+  });
+
   it('creates a checkout configuration with a hidden inline one-time variant in major units', async () => {
     const http = whopHttp();
     const result = await whopDriver(http).createCheckout(whopKit.checkout);

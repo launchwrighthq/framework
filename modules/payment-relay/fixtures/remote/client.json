@@ -1,0 +1,227 @@
+{
+  "format": 1,
+  "driver": "payment-relay",
+  "recorded": "2026-12-22",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://relay.test/v1/payment-relay/products/register",
+        "headers": {},
+        "body": {
+          "consumer": "demo",
+          "product": {
+            "key": "sample",
+            "title": "Sample",
+            "plans": [
+              {
+                "key": "basic",
+                "title": "Sample",
+                "currency": "USD",
+                "minor": "1200",
+                "billing": {
+                  "kind": "one_time"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "report": [],
+          "preview": "preview",
+          "applied": false,
+          "version": 1
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://relay.test/v1/payment-relay/intents",
+        "headers": {},
+        "body": {
+          "buyer": "buyer",
+          "product": "sample",
+          "plan": {
+            "key": "basic",
+            "title": "Sample",
+            "currency": "USD",
+            "minor": "1200",
+            "billing": {
+              "kind": "one_time"
+            }
+          },
+          "attempt": "payment",
+          "method": "card",
+          "returnUrl": "https://demo.test/return",
+          "consumer": "demo"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "checkoutId": "11111111-2222-4333-a444-555555555555",
+          "reviewUrl": "https://store.test/review/11111111-2222-4333-a444-555555555555.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "action": "https://store.test/checkout/11111111-2222-4333-a444-555555555555.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expires": "2026-01-01T00:05:00Z"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://relay.test/v1/payment-relay/checkouts",
+        "headers": {},
+        "body": {
+          "buyer": "buyer",
+          "product": "sample",
+          "plan": {
+            "key": "basic",
+            "title": "Sample",
+            "currency": "USD",
+            "minor": "1200",
+            "billing": {
+              "kind": "one_time"
+            }
+          },
+          "attempt": "payment",
+          "method": "card",
+          "returnUrl": "https://demo.test/return",
+          "consumer": "demo",
+          "paymentId": "payment"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "checkoutId": "11111111-2222-4333-a444-555555555555",
+          "reviewUrl": "https://store.test/review/11111111-2222-4333-a444-555555555555.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "action": "https://store.test/checkout/11111111-2222-4333-a444-555555555555.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expires": "2026-01-01T00:05:00Z"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://relay.test/v1/payment-relay/checkouts",
+        "headers": {},
+        "body": {
+          "buyer": "buyer",
+          "product": "sample",
+          "plan": {
+            "key": "basic",
+            "title": "Sample",
+            "currency": "USD",
+            "minor": "1200",
+            "billing": {
+              "kind": "recurring",
+              "unit": "day",
+              "count": 7
+            }
+          },
+          "attempt": "payment",
+          "method": "card",
+          "returnUrl": "https://demo.test/return",
+          "consumer": "demo",
+          "paymentId": "payment"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "checkoutId": "11111111-2222-4333-a444-555555555555",
+          "reviewUrl": "https://store.test/review/11111111-2222-4333-a444-555555555555.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "action": "https://store.test/checkout/11111111-2222-4333-a444-555555555555.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "expires": "2026-01-01T00:05:00Z"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://relay.test/v1/payment-relay/checkouts/11111111-2222-4333-a444-555555555555",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "checkoutId": "11111111-2222-4333-a444-555555555555",
+          "paymentId": "payment",
+          "state": "paid",
+          "delivery": "pending",
+          "chargeId": "charge",
+          "subscriptionId": "member"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://relay.test/v1/payment-relay/subscriptions/cancel",
+        "headers": {},
+        "body": {
+          "consumer": "demo",
+          "paymentId": "payment",
+          "subscriptionId": "member"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "pending",
+          "effectiveAt": null
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://relay.test/v1/payment-relay/refunds",
+        "headers": {},
+        "body": {
+          "consumer": "demo",
+          "paymentId": "payment",
+          "chargeId": "charge",
+          "amount": {
+            "currency": "USD",
+            "minor": "1200"
+          },
+          "requestId": "refund",
+          "reason": "Requested by merchant"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "status": "succeeded",
+          "requestId": "refund"
+        }
+      }
+    }
+  ]
+}

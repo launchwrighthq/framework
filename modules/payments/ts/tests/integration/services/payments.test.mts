@@ -32,6 +32,17 @@ async function setup(clock?: Clock): Promise<{ service: PaymentService; fake: Fa
 }
 
 describe('settlement race on Postgres', () => {
+  it('reserves the refundable balance before two operators refund the same payment', async () => {
+    const { service, fake } = await setup();
+    const { payment } = await service.checkout({ subject: SUBJECT, price: { currency: 'USD', minor: 999 }, title: 'Pro' });
+    await service.apply('fake', { providerRef: payment.providerRef as string, status: 'succeeded', occurredAt: START, raw: null });
+    const actor = { userId: 'operator', tenantId: TENANT, via: 'system' as const };
+    const results = await Promise.allSettled([service.refund(actor, payment.id, 600), service.refund(actor, payment.id, 600)]);
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(fake.refunds).toHaveLength(1);
+    expect((await service.getPayment(TENANT, payment.id))?.refunded).toBe(600n);
+  });
+
   it('settles once when the same webhook arrives twice at the same time', async () => {
     const { service, fake, db } = await setup();
     const { order, payment } = await service.checkout({ subject: SUBJECT, price: { currency: 'USD', minor: 999 }, title: 'Pro', features: [{ feature: 'pro' }] });

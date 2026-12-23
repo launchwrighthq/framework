@@ -5,12 +5,18 @@ import { LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
 import type { Actor } from '@launchwrighthq/rbac';
 import { and, desc, eq, type SQL } from 'drizzle-orm';
 import type { PaymentDriver, PaymentEvent } from '../drivers/payment/contract.mts';
-import { type OrderRow, orders, type PaymentRow, payments } from '../schema.mts';
+import { merchantPins, type OrderRow, orders, type PaymentRow, payments } from '../schema.mts';
 import { unknownDriver, UUID } from './payment-rules.mts';
-import type { OrderFilter, PaymentDeps, PaymentFilter, PaymentServiceConfig } from './payment-types.mts';
+import type { MerchantIdentity, OrderFilter, PaymentDeps, PaymentFilter, PaymentServiceConfig, RelayOperations } from './payment-types.mts';
 import { type OrderState, type PaymentState, transition } from './transition.mts';
 
+export function referenceConflict(): LaunchwrightError {
+  return new LaunchwrightError('payments.reference.conflict', 'Provider references do not identify one payment and order.');
+}
+
 export class PaymentLookups {
+  readonly relays = new Map<string, RelayOperations>();
+
   constructor(
     readonly deps: PaymentDeps,
     readonly cfg: PaymentServiceConfig = { reconcile: { maxAgeMs: 48 * 3_600_000, batch: 100 }, orderTtlMs: 48 * 3_600_000 },
@@ -24,6 +30,42 @@ export class PaymentLookups {
   driver(name: string): PaymentDriver {
     if (!this.deps.drivers.isConfigured(name)) throw unknownDriver(name);
     return this.deps.drivers.driver(name);
+  }
+
+  async pinMerchant(name: string, identity: MerchantIdentity, { tx, migration }: { tx: Db; migration?: 'verified' }): Promise<boolean> {
+    this.driver(name);
+    const provider = this.deps.drivers.factoryName(name);
+    const usage = this.relays.has(name) ? 'relay' : 'direct';
+    const { account, environment } = identity;
+    if (!account?.trim() || !environment?.trim()) throw new LaunchwrightError('payments.merchant.invalid', 'A merchant needs an account and environment.');
+    const [existing] = await tx.select().from(merchantPins).where(eq(merchantPins.driver, name));
+    if (!existing && !migration) {
+      // One connection serves all tenants. Activity in any tenant requires an explicit migration.
+      const [history] = await tx.select({ paymentId: payments.id }).from(payments)
+        .innerJoin(orders, and(eq(orders.tenantId, payments.tenantId), eq(orders.id, payments.orderId)))
+        .where(eq(payments.driver, name)).limit(1);
+      if (history) throw new LaunchwrightError('payments.merchant.unverified', 'Verify the merchant of earlier orders before using this connection.', { context: { driver: name } });
+    }
+    const [inserted] = await tx.insert(merchantPins).values({ driver: name, provider, usage, account, environment }).onConflictDoNothing().returning();
+    const [pin] = await tx.select().from(merchantPins).where(eq(merchantPins.driver, name));
+    if (!pin || pin.provider !== provider || pin.usage !== usage || pin.account !== account || pin.environment !== environment) {
+      throw new LaunchwrightError('payments.merchant.conflict', 'This payment connection belongs to another merchant or route.', { context: { driver: name } });
+    }
+    return inserted !== undefined;
+  }
+
+  /** Verify the current credentials before any direct provider operation. */
+  async checkDirect(name: string): Promise<void> {
+    if (this.relays.has(name)) throw unknownDriver(name);
+    const driver = this.driver(name) as PaymentDriver & { merchantIdentity?(): Promise<MerchantIdentity> };
+    const [pin] = await this.deps.db.select().from(merchantPins).where(eq(merchantPins.driver, name));
+    if (pin && (pin.usage !== 'direct' || pin.provider !== this.deps.drivers.factoryName(name))) throw unknownDriver(name);
+    if (!driver.merchantIdentity) {
+      if (pin) throw new LaunchwrightError('payments.merchant.unverified', 'The pinned connection cannot verify its merchant.');
+      return;
+    }
+    const identity = await driver.merchantIdentity();
+    await this.deps.db.transaction((tx) => this.pinMerchant(name, identity, { tx }));
   }
 
   /** One order of a tenant, or undefined. */
@@ -53,24 +95,28 @@ export class PaymentLookups {
   async findPayment(db: Db, name: string, event: Pick<PaymentEvent, 'providerRef' | 'chargeRef'>, opts: { lock: boolean }): Promise<PaymentRow | undefined> {
     const by = event.providerRef ? eq(payments.providerRef, event.providerRef) : event.chargeRef ? eq(payments.chargeRef, event.chargeRef) : undefined;
     if (!by) return undefined;
-    const query = db.select().from(payments).where(and(eq(payments.driver, name), by)).orderBy(desc(payments.createdAt)).limit(1);
-    const [row] = opts.lock ? await query.for('update') : await query;
+    const query = db.select().from(payments).where(and(eq(payments.driver, name), by)).limit(2);
+    const [row, duplicate] = opts.lock ? await query.for('update') : await query;
+    if (duplicate) throw referenceConflict();
     // A renewal shares the provider ref of its first payment (a Stars invoice), so a charge ref of
     // another payment names that payment.
-    if (row && event.providerRef && event.chargeRef && row.chargeRef !== null && row.chargeRef !== event.chargeRef) {
-      return (await this.findByCharge(db, name, event.chargeRef)) ?? row;
+    if (event.providerRef && event.chargeRef && row?.chargeRef !== event.chargeRef) {
+      const charge = await this.findByCharge(db, name, event.chargeRef);
+      if (charge && (charge.orderId !== row?.orderId || charge.providerRef !== null)) throw referenceConflict();
+      if (charge) return charge;
+      if (row?.chargeRef) throw referenceConflict();
     }
     return row;
   }
 
   /** The payment of one charge ref of a driver, or undefined. */
   async findByCharge(db: Db, name: string, chargeRef: string): Promise<PaymentRow | undefined> {
-    const [row] = await db
+    const [row, duplicate] = await db
       .select()
       .from(payments)
       .where(and(eq(payments.driver, name), eq(payments.chargeRef, chargeRef)))
-      .orderBy(desc(payments.createdAt))
-      .limit(1);
+      .limit(2);
+    if (duplicate) throw referenceConflict();
     return row;
   }
 
@@ -90,17 +136,18 @@ export class PaymentLookups {
    */
   async findSubscriptionOrder(db: Db, name: string, event: PaymentEvent, payment: PaymentRow | undefined, opts: { lock: boolean }): Promise<OrderRow | undefined> {
     const read = async (where: SQL): Promise<OrderRow | undefined> => {
-      const query = db.select().from(orders).where(where).limit(1);
-      const [row] = opts.lock ? await query.for('update') : await query;
+      const query = db.select().from(orders).where(where).limit(2);
+      const [row, duplicate] = opts.lock ? await query.for('update') : await query;
+      if (duplicate) throw referenceConflict();
       return row;
     };
-    if (payment) return read(eq(orders.id, payment.orderId));
-    if (event.orderId && UUID.test(event.orderId)) {
-      const byId = await read(and(eq(orders.id, event.orderId), eq(orders.driver, name)) as SQL);
-      if (byId) return byId;
-    }
+    if (payment && event.orderId && payment.orderId !== event.orderId) throw referenceConflict();
+    const id = payment?.orderId ?? event.orderId;
+    const byId = id && UUID.test(id) ? await read(and(eq(orders.id, id), eq(orders.driver, name)) as SQL) : undefined;
     const ref = event.subscription?.ref;
-    return ref ? read(and(eq(orders.driver, name), eq(orders.subscriptionRef, ref)) as SQL) : undefined;
+    const byRef = ref ? await read(and(eq(orders.driver, name), eq(orders.subscriptionRef, ref)) as SQL) : undefined;
+    if ((byRef && id && byRef.id !== id) || (ref && byId?.subscriptionRef && byId.subscriptionRef !== ref)) throw referenceConflict();
+    return byId ?? byRef;
   }
 
   orderWhere(filter: OrderFilter): SQL[] {

@@ -159,6 +159,10 @@
         "link": "/reference/modules/partners"
       },
       {
+        "text": "payment-relay",
+        "link": "/reference/modules/payment-relay"
+      },
+      {
         "text": "payments",
         "link": "/reference/modules/payments"
       },
@@ -470,6 +474,14 @@
       {
         "text": "partners pixel",
         "link": "/reference/drivers/partners-pixel"
+      },
+      {
+        "text": "payment-relay storefront-payment",
+        "link": "/reference/drivers/payment-relay-storefront-payment"
+      },
+      {
+        "text": "payment-relay storefront-product",
+        "link": "/reference/drivers/payment-relay-storefront-product"
       },
       {
         "text": "payments chain",

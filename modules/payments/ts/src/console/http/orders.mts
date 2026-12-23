@@ -35,7 +35,10 @@ export const orderSchema = z.object({
 });
 export type OrderView = z.infer<typeof orderSchema>;
 
-export const orderDetailSchema = orderSchema.extend({ payments: z.array(paymentSchema) });
+export const orderDetailSchema = orderSchema.extend({
+  payments: z.array(paymentSchema),
+  relay: z.object({ store: z.string(), connection: z.string(), delivery: z.string() }).optional(),
+});
 export type OrderDetailView = z.infer<typeof orderDetailSchema>;
 
 export function orderView(o: OrderRow): OrderView {
@@ -97,6 +100,7 @@ export const getOrder = endpoint({
     const order = await service.getOrder(tenantId, input.id);
     if (order === undefined) throw new HttpError(404, 'payments.not-found', `Order ${input.id} does not exist in this tenant.`);
     const rows = await service.paymentsOf(tenantId, order.id);
-    return { ...orderView(order), payments: rows.map(paymentView) };
+    const relay = await service.relayDetail(order);
+    return { ...orderView(order), payments: rows.map(paymentView), ...(relay ? { relay } : {}) };
   },
 });

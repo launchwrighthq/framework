@@ -1,0 +1,21 @@
+{
+  "kind": "storefront-payment",
+  "specVersion": "1",
+  "cases": [
+    {
+      "name": "checks the configured merchant and mode"
+    },
+    {
+      "name": "blocks nonpositive offers before registration"
+    },
+    {
+      "name": "reuses an exact provider binding"
+    },
+    {
+      "name": "recovers only a checkout that matches the saved attempt"
+    },
+    {
+      "name": "rejects unsigned receipts before resolving evidence"
+    }
+  ]
+}

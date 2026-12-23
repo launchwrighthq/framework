@@ -121,6 +121,7 @@
     "text": "Payments and Growth",
     "items": [
       { "text": "Payments", "link": "/payments-growth/payments" },
+      { "text": "Payment relay", "link": "/payments-growth/payment-relay" },
       { "text": "Analytics", "link": "/payments-growth/analytics" },
       { "text": "Audience", "link": "/payments-growth/audience" },
       { "text": "A/B Tests", "link": "/payments-growth/ab-tests" },

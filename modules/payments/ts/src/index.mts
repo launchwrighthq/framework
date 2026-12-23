@@ -54,14 +54,17 @@ export { type FxConversion, type FxDeps, type FxFillSummary, type FxRate, FxServ
 export { FX_BASE, FX_CRYPTO_CODES, FX_CURRENCIES, FX_FIAT_CODES, type FxCurrency, type FxCurrencyKind, findFxCurrency, fxCurrency } from './services/fx-currencies.mts';
 export { FxSourceManager, type FxSourcesConfig } from './services/fx-sources.mts';
 export { PaymentManager } from './services/managers.mts';
+export type { MerchantMigration } from './services/merchant-migration.mts';
 export { currencyDecimals, type Money, money, type MoneyJson, moneyJson, sameMoney, toMajor, toMinor } from './services/money.mts';
 export {
   type ApplyOutcome,
   type CheckoutRequest,
+  type CheckoutReservation,
   type CheckoutStarted,
   CHARGE_LOCK,
   type EventRetrySummary,
   jsonRow,
+  type MerchantIdentity,
   notSettled,
   normalizeHeaders,
   type OrderFilter,
@@ -72,6 +75,7 @@ export {
   type PaymentServiceConfig,
   PROOF_LOCK,
   type ReconcileSummary,
+  type RelayOperations,
   type RetryOptions,
   type RetryStarted,
   type SubscribeRequest,
@@ -101,6 +105,7 @@ export {
   type FeatureGrant,
   fxRates,
   type FxRateRow,
+  merchantPins,
   type OrderRow,
   orders,
   type PaymentRow,
@@ -110,5 +115,6 @@ export {
   providerEvents,
   reversals,
   type StoredCheckout,
+  writeClaims,
 } from './schema.mts';
 export { CHAIN_READER, ENTITLEMENTS, FX, FX_SOURCES, PAYMENT_DRIVERS, PAYMENTS } from './tokens.mts';

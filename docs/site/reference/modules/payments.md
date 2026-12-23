@@ -87,9 +87,11 @@ Payment drivers (stripe, whop, relay, telegram-stars, app-store, google-play, fa
 - `payments.entitlements`
 - `payments.events`
 - `payments.fx_rates`
+- `payments.merchant_pins`
 - `payments.orders`
 - `payments.payments`
 - `payments.reversals`
+- `payments.write_claims`
 
 ## Driver kinds {#driver-kinds}
 

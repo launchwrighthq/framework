@@ -1,0 +1,39 @@
+{
+  "name": "@launchwrighthq/payment-relay",
+  "version": "0.0.0",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts",
+    "./schema": "./src/schema.mts",
+    "./testing": "./src/testing/index.mts",
+    "./browser": "./src/services/browser.mts"
+  },
+  "launchwright": {
+    "fixtures": [
+      "contract"
+    ]
+  },
+  "scripts": {
+    "test": "node --import tsx ../../../tools/repo/test.mts .",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@launchwrighthq/audit": "workspace:*",
+    "@launchwrighthq/db": "workspace:*",
+    "@launchwrighthq/http": "workspace:*",
+    "@launchwrighthq/kernel": "workspace:*",
+    "@launchwrighthq/payments": "workspace:*",
+    "@launchwrighthq/queue": "workspace:*",
+    "@launchwrighthq/rbac": "workspace:*",
+    "@launchwrighthq/webhooks": "workspace:*",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@launchwrighthq/testing": "workspace:*",
+    "@types/node": "^22.19.0",
+    "pg": "^8.23.1",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

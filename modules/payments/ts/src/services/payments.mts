@@ -1,14 +1,15 @@
 // Orders, checkouts, webhooks, settlement, refunds, subscriptions and the reconcile pass.
 // `PaymentService` is the facade over the composed parts in `payment-*.mts`. To change one method,
 // wrap the service with `container.decorate(PAYMENTS, ...)`.
-import { pageWindow, scopedQuery, tenantScope, type WriteOptions } from '@launchwrighthq/db';
+import { type Db, pageWindow, scopedQuery, tenantScope, type WriteOptions } from '@launchwrighthq/db';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
 import type { Actor } from '@launchwrighthq/rbac';
-import { and, desc } from 'drizzle-orm';
-import type { PaymentDriver, PaymentEvent, StorePurchase } from '../drivers/payment/contract.mts';
-import { type OrderRow, orders, type PaymentRow, payments } from '../schema.mts';
+import { and, desc, eq } from 'drizzle-orm';
+import type { CheckoutResult, PaymentDriver, PaymentEvent, StorePurchase } from '../drivers/payment/contract.mts';
+import { type OrderRow, orders, type PaymentRow, payments, writeClaims } from '../schema.mts';
 import { LIST_LIMITS } from './entitlements.mts';
-import { money } from './money.mts';
+import { type MerchantMigration, migrateMerchant } from './merchant-migration.mts';
+import { money, sameMoney } from './money.mts';
 import { PaymentCheckout } from './payment-checkout.mts';
 import { PaymentEvents } from './payment-events.mts';
 import { PaymentLookups } from './payment-lookups.mts';
@@ -18,19 +19,23 @@ import { PaymentSettlement } from './payment-settlement.mts';
 import type {
   ApplyOutcome,
   CheckoutRequest,
+  CheckoutReservation,
   CheckoutStarted,
   EventRetrySummary,
+  MerchantIdentity,
   OrderFilter,
   Paged,
   PaymentDeps,
   PaymentFilter,
   PaymentServiceConfig,
   ReconcileSummary,
+  RelayOperations,
   RetryOptions,
   RetryStarted,
   SubscribeRequest,
 } from './payment-types.mts';
 import { PaymentWebhooks } from './payment-webhooks.mts';
+import { claimedWrite } from './payment-writes.mts';
 
 export { CHARGE_LOCK } from './payment-events.mts';
 export { jsonRow, normalizeHeaders, notSettled } from './payment-rules.mts';
@@ -38,14 +43,17 @@ export { PROOF_LOCK } from './payment-settlement.mts';
 export type {
   ApplyOutcome,
   CheckoutRequest,
+  CheckoutReservation,
   CheckoutStarted,
   EventRetrySummary,
+  MerchantIdentity,
   OrderFilter,
   Paged,
   PaymentDeps,
   PaymentFilter,
   PaymentServiceConfig,
   ReconcileSummary,
+  RelayOperations,
   RetryOptions,
   RetryStarted,
   SubscribeRequest,
@@ -76,6 +84,46 @@ export class PaymentService {
   /** A configured driver. Throws `payments.driver.unknown` for any other name. */
   driver(name: string): PaymentDriver {
     return this.lookups.driver(name);
+  }
+
+  /** Reserve a connection for the relay during application boot. */
+  registerRelay(name: string, operations: RelayOperations): void {
+    this.driver(name);
+    if (this.lookups.relays.has(name)) throw new LaunchwrightError('payments.relay.duplicate', 'A relay already owns this connection.');
+    this.lookups.relays.set(name, operations);
+  }
+
+  async pinMerchant(name: string, identity: MerchantIdentity, { tx }: { tx: Db }): Promise<void> {
+    await this.lookups.pinMerchant(name, identity, { tx });
+  }
+
+  migrateMerchant(actor: Actor, name: string, identity: MerchantIdentity, opts: { expected?: string; reason?: string } = {}): Promise<MerchantMigration> {
+    return migrateMerchant(this.lookups, actor, name, identity, opts);
+  }
+
+  async relayDetail(order: OrderRow): Promise<{ store: string; connection: string; delivery: string } | undefined> {
+    const detail = await this.lookups.relays.get(order.driver)?.detail(order.tenantId, order.id);
+    return detail && { ...detail, connection: order.driver };
+  }
+
+  /** Open a provider portal with the verified driver of an order in the actor's tenant. */
+  async customerPortalUrl(actor: Actor, orderId: string, customerRef: string, returnUrl: string): Promise<string> {
+    await this.lookups.authorize(actor, 'payments.refund');
+    const order = await this.lookups.requireOrder(actor.tenantId, orderId);
+    await this.lookups.checkDirect(order.driver);
+    const driver = this.driver(order.driver);
+    if (!driver.customerPortalUrl) throw new LaunchwrightError('payments.capability', 'This payment provider has no customer portal.');
+    return driver.customerPortalUrl(customerRef, returnUrl);
+  }
+
+  /** Reserve an order, its first payment and the checkout event in the caller's transaction. */
+  reserveCheckout(req: CheckoutRequest & { periodDays?: number | null }, opts: { tx: Db }): Promise<CheckoutReservation> {
+    return this.checkouts.reserve(req, opts);
+  }
+
+  /** Bind the verified provider response without repeating the network call. */
+  completeCheckout(tenantId: string, paymentId: string, result: CheckoutResult, opts: { tx: Db }): Promise<PaymentRow> {
+    return this.checkouts.complete(tenantId, paymentId, result, opts);
   }
 
   /** One order of a tenant, or undefined. */
@@ -123,6 +171,10 @@ export class PaymentService {
     return this.webhooks.handleWebhook(name, raw, headers);
   }
 
+  webhookResponse(name: string, raw: Uint8Array, headers: Headers): Promise<{ ok: true; outcome: string; eventId?: string }> {
+    return this.webhooks.response(name, raw, headers);
+  }
+
   /** One pass of job `payments.events.retry` over the stored events whose time came. */
   retryEvents(now: Date = this.lookups.now()): Promise<EventRetrySummary> {
     return this.webhooks.retryEvents(now);
@@ -138,28 +190,39 @@ export class PaymentService {
     if (!REFUNDABLE.has(before.state)) {
       throw new LaunchwrightError('payments.refund.state', `Payment ${paymentId} is ${before.state}. Only a paid payment can be refunded.`, { context: { paymentId, state: before.state } });
     }
-    const driver = this.driver(before.driver);
-    if (!driver.supports('refunds') || !driver.refund) {
-      throw new LaunchwrightError('payments.capability', `Driver "${before.driver}" has no refunds.`, { context: { driver: before.driver } });
-    }
     const remaining = before.amount - before.refunded;
     const partial = amount === undefined ? undefined : money(before.currency, amount);
     if (partial && (partial.minor <= 0n || partial.minor > remaining)) {
       throw new LaunchwrightError('payments.refund.amount', `A refund of payment ${paymentId} is 1 to ${remaining} minor units.`, { context: { paymentId } });
     }
-    const result = await driver.refund({
-      providerRef: before.providerRef ?? '',
+    const relay = this.lookups.relays.get(before.driver);
+    if (relay) return relay.refund(actor, paymentId, partial?.minor, reason);
+    const driver = this.driver(before.driver);
+    const refund = driver.refund?.bind(driver);
+    if (!driver.supports('refunds') || !refund) {
+      throw new LaunchwrightError('payments.capability', `Driver "${before.driver}" has no refunds.`, { context: { driver: before.driver } });
+    }
+    const operationId = `refund:${before.id}:${(before.refunds ?? []).length}:${partial ? partial.minor.toString() : 'rest'}`;
+    const requested = partial ?? money(before.currency, remaining);
+    const original = before.providerRef ? before : await this.originalPayment(before);
+    const result = await claimedWrite(this.lookups, before, { kind: 'refund', operationId, amount: requested.minor }, () => refund({
+      paymentId: original.id,
+      providerRef: original.providerRef ?? '',
       chargeRef: before.chargeRef,
       seller: before.seller,
-      ...(partial ? { amount: partial } : {}),
-      idempotencyKey: `refund:${before.id}:${(before.refunds ?? []).length}:${partial ? partial.minor.toString() : 'rest'}`,
-    });
+      ...(reason ? { reason } : {}),
+      ...(partial || before.refunded > 0n || driver.name === 'payment-relay' ? { amount: requested } : {}),
+      idempotencyKey: operationId,
+    }));
+    if (result.amount && !sameMoney(result.amount, requested)) {
+      throw new LaunchwrightError('payments.refund.mismatch', 'The refund result differs from the reserved amount.');
+    }
     const confirmed: PaymentEvent | undefined =
       result.status === 'succeeded' && result.ref
         ? {
             ...(before.providerRef ? { providerRef: before.providerRef } : { chargeRef: before.chargeRef ?? '' }),
             status: 'refunded',
-            refund: { ref: result.ref, amount: result.amount ?? partial ?? money(before.currency, remaining) },
+            refund: { ref: result.ref, amount: requested },
             occurredAt: this.lookups.now(),
             raw: result,
           }
@@ -167,12 +230,19 @@ export class PaymentService {
     const after = await this.deps.db.transaction(async (tx) => {
       const locked = await this.lookups.lockPayment(tx, before.id);
       if (!locked) throw new LaunchwrightError('payments.not-found', `Payment ${paymentId} does not exist in this tenant.`, { context: { id: paymentId } });
+      if (result.ref && locked.refunds.includes(result.ref)) await tx.delete(writeClaims).where(eq(writeClaims.operationId, operationId));
+      else await tx.update(writeClaims).set({ reference: result.ref ?? null }).where(eq(writeClaims.operationId, operationId));
       if (confirmed) await this.settlement.applyStatus(tx, before.driver, locked, confirmed, undefined);
       const row = confirmed ? ((await this.lookups.lockPayment(tx, before.id)) ?? locked) : locked;
       await this.lookups.recordAudit(actor, 'payments.refund', 'payments.payment', row.id, row.tenantId, jsonRow(before), jsonRow(row), reason ? { reason } : undefined, { db: tx });
       return row;
     });
-    return { status: result.status, payment: after };
+    return { status: confirmed ? 'succeeded' : 'pending', payment: after };
+  }
+
+  private async originalPayment(payment: PaymentRow): Promise<PaymentRow> {
+    const order = await this.lookups.requireOrder(payment.tenantId, payment.orderId);
+    return order.paidPaymentId ? this.lookups.requirePayment(order.tenantId, order.paidPaymentId) : payment;
   }
 
   /**
@@ -187,12 +257,22 @@ export class PaymentService {
     if (order.mode !== 'subscription' || !order.subscriptionRef) {
       throw new LaunchwrightError('payments.subscription.none', `Order ${orderId} has no subscription at the provider yet.`, { context: { orderId } });
     }
+    const relay = this.lookups.relays.get(order.driver);
+    if (relay) return relay.cancel(actor, orderId, atPeriodEnd);
     const driver = this.driver(order.driver);
-    if (!driver.cancelSubscription) throw new LaunchwrightError('payments.capability', `Driver "${order.driver}" cannot cancel a subscription.`, { context: { driver: order.driver } });
+    const cancel = driver.cancelSubscription?.bind(driver);
+    if (!cancel) throw new LaunchwrightError('payments.capability', `Driver "${order.driver}" cannot cancel a subscription.`, { context: { driver: order.driver } });
     const first = order.paidPaymentId ? await this.getPayment(order.tenantId, order.paidPaymentId) : undefined;
-    await driver.cancelSubscription(order.subscriptionRef, { atPeriodEnd, seller: first?.seller ?? null });
-    // The change is at the provider and no local row changes here, so the audit row has no transaction to join.
-    await this.lookups.recordAudit(actor, 'payments.subscription.cancel', 'payments.order', order.id, order.tenantId, jsonRow(order), { atPeriodEnd });
+    if (!first) throw new LaunchwrightError('payments.subscription.none', 'This subscription has no paid payment.');
+    const ref = order.subscriptionRef;
+    const operationId = `cancel:${first.id}:${atPeriodEnd ? 'end' : 'now'}`;
+    const [existing] = await this.deps.db.select().from(writeClaims).where(eq(writeClaims.operationId, operationId));
+    if (existing?.reference === ref) return;
+    await claimedWrite(this.lookups, first, { kind: 'cancel', operationId }, () => cancel(ref, { atPeriodEnd, seller: first.seller, paymentId: first.id }));
+    await this.deps.db.transaction(async (tx) => {
+      await tx.update(writeClaims).set({ reference: ref }).where(eq(writeClaims.operationId, operationId));
+      await this.lookups.recordAudit(actor, 'payments.subscription.cancel', 'payments.order', order.id, order.tenantId, jsonRow(order), { atPeriodEnd }, undefined, { db: tx });
+    });
   }
 
   /** The orders of the actor's tenant, newest first. Needs `payments.read`, except for the actor's own orders. */

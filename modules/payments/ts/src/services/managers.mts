@@ -1,4 +1,5 @@
-import { CLOCK, type DriverFactory, LOGGER, Manager } from '@launchwrighthq/kernel';
+import { CLOCK, type DriverFactory, LaunchwrightError, LOGGER, Manager } from '@launchwrighthq/kernel';
+import { safeEqual } from '@launchwrighthq/kernel/crypto';
 import { AppStorePaymentDriver } from '../drivers/payment/app-store.mts';
 import type { PaymentDriver } from '../drivers/payment/contract.mts';
 import { FakePaymentDriver } from '../drivers/payment/fake.mts';
@@ -38,5 +39,26 @@ export class PaymentManager extends Manager<PaymentDriver> {
   /** True when `name` is configured. A webhook for any other name gets 404. */
   isConfigured(name: string): boolean {
     return this.configured().includes(name);
+  }
+
+  /** Shared credentials would let a valid webhook reach more than one alias. */
+  checkMerchants(): void {
+    const secrets: string[] = [];
+    const connections = this.configured().filter((name) => ['whop', 'stripe'].includes(this.factoryName(name)));
+    if (connections.length < 2) return;
+    for (const name of connections) {
+      const cfg = this.config.drivers?.[name];
+      if (!cfg?.accountId || !cfg.environment) {
+        throw new LaunchwrightError('payments.merchant.unverified', 'Set accountId and environment on every merchant connection.', { context: { driver: name } });
+      }
+      const previous = cfg.previousWebhook as { secret?: string } | undefined;
+      for (const key of [cfg.webhookSecret, previous?.secret, cfg.apiKey, cfg.secretKey]) {
+        if (typeof key !== 'string') continue;
+        if (secrets.some((saved) => safeEqual(saved, key))) {
+          throw new LaunchwrightError('payments.merchant.conflict', 'Each payment alias needs separate credentials.', { context: { driver: name } });
+        }
+        secrets.push(key);
+      }
+    }
   }
 }

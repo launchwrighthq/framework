@@ -24,6 +24,7 @@ export function eventJson(event: PaymentEvent): Record<string, unknown> {
   const sub = event.subscription;
   return {
     ...(event.eventId !== undefined ? { eventId: event.eventId } : {}),
+    ...(event.paymentId !== undefined ? { paymentId: event.paymentId } : {}),
     ...(event.providerRef !== undefined ? { providerRef: event.providerRef } : {}),
     ...(event.chargeRef !== undefined ? { chargeRef: event.chargeRef } : {}),
     ...(event.orderId !== undefined ? { orderId: event.orderId } : {}),
@@ -50,6 +51,7 @@ export function eventFromJson(json: Record<string, any>): PaymentEvent {
   const sub = json.subscription as Record<string, any> | undefined;
   return {
     ...(json.eventId !== undefined ? { eventId: String(json.eventId) } : {}),
+    ...(json.paymentId !== undefined ? { paymentId: String(json.paymentId) } : {}),
     ...(json.providerRef !== undefined ? { providerRef: String(json.providerRef) } : {}),
     ...(json.chargeRef !== undefined ? { chargeRef: String(json.chargeRef) } : {}),
     ...(json.orderId !== undefined ? { orderId: String(json.orderId) } : {}),

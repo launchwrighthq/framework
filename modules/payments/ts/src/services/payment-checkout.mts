@@ -1,7 +1,7 @@
 // The checkout part of `PaymentService`: a new order and payment, the driver's checkout, and
 // another payment attempt on an open order. A new order writes `payments.checkout_started` to the
 // outbox in its transaction; a retry on an open order writes none.
-import { currentTenant, scopedQuery, tenantScope } from '@launchwrighthq/db';
+import { currentTenant, type Db, scopedQuery, tenantScope } from '@launchwrighthq/db';
 import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { writeOutbox } from '@launchwrighthq/queue';
 import { and, count, desc, eq, gt, isNotNull, sql } from 'drizzle-orm';
@@ -10,9 +10,9 @@ import { checkoutStarted, type CheckoutStartedPayload } from '../events.mts';
 import { type OrderRow, orders, type PaymentRow, payments, type StoredCheckout } from '../schema.mts';
 import { checkFeature, checkSubject } from './entitlements.mts';
 import { type Money, money, moneyJson } from './money.mts';
-import type { PaymentLookups } from './payment-lookups.mts';
-import { DEFAULT_QUOTES, HOUR_MS, PAYABLE, storedOf, UUID } from './payment-rules.mts';
-import type { CheckoutRequest, CheckoutStarted, RetryOptions, RetryStarted, SubscribeRequest } from './payment-types.mts';
+import { type PaymentLookups, referenceConflict } from './payment-lookups.mts';
+import { DEFAULT_QUOTES, HOUR_MS, PAYABLE, storedOf, uncertainWrite, UUID } from './payment-rules.mts';
+import type { CheckoutRequest, CheckoutReservation, CheckoutStarted, RetryOptions, RetryStarted, SubscribeRequest } from './payment-types.mts';
 import { transition } from './transition.mts';
 
 export class PaymentCheckout {
@@ -52,6 +52,12 @@ export class PaymentCheckout {
    */
   async retry(orderId: string, method: string | undefined, opts: RetryOptions = {}): Promise<RetryStarted> {
     if (!UUID.test(orderId)) throw new LaunchwrightError('payments.not-found', `Order ${orderId} does not exist.`, { context: { orderId } });
+    const tenantId = currentTenant();
+    const [existing] = await this.base.deps.db.select({ driver: orders.driver }).from(orders)
+      .where(and(eq(orders.id, orderId), tenantId === undefined ? undefined : tenantScope(tenantId).of(orders)));
+    if (!existing) throw new LaunchwrightError('payments.not-found', `Order ${orderId} does not exist.`, { context: { orderId } });
+    await this.base.checkDirect(existing.driver);
+    if (opts.ui === 'embed' && !this.base.driver(existing.driver).supports('embeddedCheckout')) throw new LaunchwrightError('payments.capability', 'This driver has no embedded checkout.');
     const quotes = this.base.cfg.quotes ?? DEFAULT_QUOTES;
     const now = this.base.now();
     const claimed = await this.base.deps.db.transaction(async (tx) => {
@@ -63,6 +69,8 @@ export class PaymentCheckout {
           context: { orderId, state: order.state },
         });
       }
+      const unfinished = await scopedQuery(tx, payments, tenantScope(order.tenantId)).first(eq(payments.orderId, orderId), eq(payments.state, 'created'));
+      if (unfinished) throw new LaunchwrightError('payments.checkout.uncertain', 'Resolve the previous checkout before another attempt.');
       const sameMethod = method === undefined ? sql`${payments.method} is null` : eq(payments.method, method);
       const [open] = await tx
         .select()
@@ -88,9 +96,6 @@ export class PaymentCheckout {
     if (claimed.reused) return { ...claimed, checkout: claimed.payment.checkout as StoredCheckout };
     const { order, payment } = claimed;
     const driver = this.base.driver(order.driver);
-    if (opts.ui === 'embed' && !driver.supports('embeddedCheckout')) {
-      throw new LaunchwrightError('payments.capability', `Driver "${order.driver}" has no embedded checkout.`, { context: { driver: order.driver } });
-    }
     const seller = (await this.base.paymentsOf(order.tenantId, order.id)).find((row) => row.seller !== null)?.seller ?? null;
     const input: CheckoutInput = {
       orderId: order.id,
@@ -101,6 +106,9 @@ export class PaymentCheckout {
       customer: opts.customer ?? {},
       ...(opts.returnUrls ? { returnUrls: opts.returnUrls } : {}),
       ...(order.planRef ? { planRef: order.planRef } : {}),
+      ...(order.metadata?.lw_product && order.metadata.lw_plan
+        ? { offer: { product: order.metadata.lw_product, plan: order.metadata.lw_plan, title: order.title, buyer: order.subjectId } }
+        : {}),
       ...(order.metadata ? { metadata: order.metadata } : {}),
       ...(opts.ui ? { ui: opts.ui } : {}),
       ...(seller ? { seller } : {}),
@@ -132,6 +140,62 @@ export class PaymentCheckout {
     return { driver, name, amount: money(req.price.currency, req.price.minor) };
   }
 
+  async reserve(req: CheckoutRequest & { periodDays?: number | null }, { tx }: { tx: Db }): Promise<CheckoutReservation> {
+    const { driver, name, amount } = this.prepare(req);
+    const mode = req.periodDays === undefined ? 'payment' : 'subscription';
+    if (!driver.supports(mode === 'payment' ? 'hostedCheckout' : 'subscriptions')) throw new LaunchwrightError('payments.capability', 'This connection cannot sell this offer.');
+    if (req.periodDays != null && (!Number.isInteger(req.periodDays) || req.periodDays < 1 || req.periodDays > 3650)) {
+      throw new LaunchwrightError('payments.period.invalid', 'periodDays must be an integer from 1 to 3650.');
+    }
+    checkLimits(driver, amount, req.periodDays ?? undefined);
+    return this.insert(tx, req, name, amount, mode, req.periodDays ?? null);
+  }
+
+  private async insert(tx: Db, req: CheckoutRequest, name: string, amount: Money, mode: 'payment' | 'subscription', periodDays: number | null): Promise<CheckoutReservation> {
+    const [o] = await scopedQuery(tx, orders, tenantScope(req.subject.tenantId)).insert({
+      subjectType: req.subject.type,
+      subjectId: req.subject.id,
+      mode,
+      driver: name,
+      amount: amount.minor,
+      currency: amount.currency,
+      title: req.title,
+      features: req.features ?? [],
+      periodDays,
+      planRef: req.planRef ?? null,
+      metadata: req.offer ? { ...req.metadata, lw_product: req.offer.product, lw_plan: req.offer.plan } : (req.metadata ?? null),
+    });
+    if (!o) throw new LaunchwrightError('payments.order.insert', 'The insert of an order returned no row.');
+    const [p] = await scopedQuery(tx, payments, tenantScope(req.subject.tenantId)).insert({
+      orderId: o.id,
+      driver: name,
+      amount: amount.minor,
+      currency: amount.currency,
+      method: req.method ?? null,
+      seller: req.seller ?? null,
+      createdAt: this.base.now(),
+    });
+    if (!p) throw new LaunchwrightError('payments.payment.insert', 'The insert of a payment returned no row.');
+    const payload: CheckoutStartedPayload = { orderId: o.id, paymentId: p.id, driver: name, amount: moneyJson(amount), subject: { type: req.subject.type, id: req.subject.id }, mode };
+    await writeOutbox(tx, { name: checkoutStarted.name, tenantId: req.subject.tenantId, payload });
+    return { order: o, payment: p };
+  }
+
+  async complete(tenantId: string, paymentId: string, result: CheckoutResult, { tx }: { tx: Db }): Promise<PaymentRow> {
+    const payment = await this.base.lockPayment(tx, paymentId);
+    if (!payment || payment.tenantId !== tenantId) throw new LaunchwrightError('payments.not-found', 'This payment does not exist in this tenant.');
+    if (!result.providerRef.trim()) throw referenceConflict();
+    if (payment.providerRef !== null) {
+      if (payment.providerRef !== result.providerRef) throw referenceConflict();
+      return payment;
+    }
+    const holder = await this.base.findPayment(tx, payment.driver, result, { lock: false });
+    if (holder) throw referenceConflict();
+    return transition(tx, 'payment', payment, 'created', 'pending', {
+      providerRef: result.providerRef, checkout: storedOf(result), expiresAt: result.kind === 'store' ? null : (result.expiresAt ?? null),
+    });
+  }
+
   async start(
     driver: PaymentDriver,
     name: string,
@@ -141,35 +205,9 @@ export class PaymentCheckout {
     periodDays: number | null,
     call: (input: CheckoutInput) => Promise<CheckoutResult>,
   ): Promise<CheckoutStarted> {
-    const { order, payment: created } = await this.base.deps.db.transaction(async (tx) => {
-      const [o] = await scopedQuery(tx, orders, tenantScope(req.subject.tenantId)).insert({
-        subjectType: req.subject.type,
-        subjectId: req.subject.id,
-        mode,
-        driver: name,
-        amount: amount.minor,
-        currency: amount.currency,
-        title: req.title,
-        features: req.features ?? [],
-        periodDays,
-        planRef: req.planRef ?? null,
-        metadata: req.metadata ?? null,
-      });
-      if (!o) throw new LaunchwrightError('payments.order.insert', 'The insert of an order returned no row.');
-      const [p] = await scopedQuery(tx, payments, tenantScope(req.subject.tenantId)).insert({
-        orderId: o.id,
-        driver: name,
-        amount: amount.minor,
-        currency: amount.currency,
-        method: req.method ?? null,
-        seller: req.seller ?? null,
-        createdAt: this.base.now(),
-      });
-      if (!p) throw new LaunchwrightError('payments.payment.insert', 'The insert of a payment returned no row.');
-      const payload: CheckoutStartedPayload = { orderId: o.id, paymentId: p.id, driver: name, amount: moneyJson(amount), subject: { type: req.subject.type, id: req.subject.id }, mode };
-      await writeOutbox(tx, { name: checkoutStarted.name, tenantId: req.subject.tenantId, payload });
-      return { order: o, payment: p };
-    });
+    await this.base.checkDirect(name);
+    const { order, payment: created } = await this.base.deps.db.transaction((tx) => this.insert(tx, req, name, amount, mode, periodDays));
+
     const input: CheckoutInput = {
       orderId: order.id,
       idempotencyKey: created.id,
@@ -180,6 +218,7 @@ export class PaymentCheckout {
       customer: req.customer ?? {},
       ...(req.returnUrls ? { returnUrls: req.returnUrls } : {}),
       ...(req.planRef ? { planRef: req.planRef } : {}),
+      ...(req.offer ? { offer: { ...req.offer, title: req.title, buyer: req.subject.id } } : {}),
       ...(req.metadata ? { metadata: req.metadata } : {}),
       ...(req.ui ? { ui: req.ui } : {}),
       ...(req.seller ? { seller: req.seller } : {}),
@@ -201,8 +240,14 @@ export class PaymentCheckout {
     try {
       result = await call(input);
     } catch (cause) {
-      await transition(this.base.deps.db, 'payment', payment, 'created', 'failed', { lastError: messageOf(cause).slice(0, 300) });
-      throw new LaunchwrightError('payments.checkout.failed', `Driver "${name}" could not start the checkout of order ${order.id}: ${messageOf(cause)}`, {
+      if (uncertainWrite(cause, driver.name)) {
+        throw new LaunchwrightError('payments.checkout.uncertain', 'The checkout result is unknown. Check the original operation before retrying.', {
+          cause, context: { driver: name, orderId: order.id, paymentId: payment.id },
+        });
+      }
+      const lastError = cause instanceof LaunchwrightError ? cause.code : messageOf(cause).slice(0, 300);
+      await transition(this.base.deps.db, 'payment', payment, 'created', 'failed', { lastError });
+      throw new LaunchwrightError('payments.checkout.failed', `Driver "${name}" could not start the checkout of order ${order.id}.`, {
         cause,
         context: { driver: name, orderId: order.id, paymentId: payment.id },
       });
@@ -210,7 +255,7 @@ export class PaymentCheckout {
     if (result.kind === 'store' && !driver.supports('storePurchase')) {
       throw new LaunchwrightError('payments.capability', `Driver "${name}" gave a store checkout without storePurchase.`, { context: { driver: name } });
     }
-    const started = await transition(this.base.deps.db, 'payment', payment, 'created', 'pending', { providerRef: result.providerRef, checkout: storedOf(result), expiresAt: result.kind === 'store' ? null : (result.expiresAt ?? null) });
+    const started = await this.base.deps.db.transaction((tx) => this.complete(order.tenantId, payment.id, result, { tx }));
     return { payment: started, result };
   }
 }

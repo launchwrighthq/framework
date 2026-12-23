@@ -2,7 +2,7 @@
 import type { AuditLog } from '@launchwrighthq/audit';
 import type { Db } from '@launchwrighthq/db';
 import type { Clock, Logger } from '@launchwrighthq/kernel';
-import type { RbacService } from '@launchwrighthq/rbac';
+import type { Actor, RbacService } from '@launchwrighthq/rbac';
 import type { CheckoutResult, Customer } from '../drivers/payment/contract.mts';
 import type { FeatureGrant, OrderRow, PaymentRow, StoredCheckout } from '../schema.mts';
 import type { EntitlementService, Subject } from './entitlements.mts';
@@ -18,6 +18,22 @@ export interface PaymentDeps {
   readonly log?: Logger;
   /** The time source. Default: `systemClock`. The provider binds `CLOCK`. */
   readonly clock?: Clock;
+}
+
+export interface RelayOperations {
+  detail(tenantId: string, orderId: string): Promise<{ store: string; delivery: string } | undefined>;
+  refund(actor: Actor, paymentId: string, amount?: bigint | number, reason?: string): Promise<{ status: 'succeeded' | 'pending'; payment: PaymentRow }>;
+  cancel(actor: Actor, orderId: string, atPeriodEnd: boolean): Promise<void>;
+}
+
+export interface MerchantIdentity {
+  account: string;
+  environment: string;
+}
+
+export interface CheckoutReservation {
+  order: OrderRow;
+  payment: PaymentRow;
 }
 
 /** Stored provider events (config `payments.events`). */
@@ -54,6 +70,8 @@ export interface CheckoutRequest {
   customer?: Customer;
   returnUrls?: { success: string; cancel: string };
   planRef?: string;
+  /** Logical offer keys for the payment relay client. The buyer is the subject of the order. */
+  offer?: { product: string; plan: string };
   metadata?: Record<string, string>;
   /** `embed` gives a widget in the page, from a driver with `embeddedCheckout`. Default `redirect`. */
   ui?: 'redirect' | 'embed';

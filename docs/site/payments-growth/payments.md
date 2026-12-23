@@ -17,6 +17,14 @@ sources:
   - modules/payments/ts/src/services/payment-events.mts
   - modules/payments/ts/src/services/payment-lookups.mts
   - modules/payments/ts/src/services/payment-settlement.mts
+  - modules/payments/ts/src/services/payment-writes.mts
+  - modules/payments/ts/src/services/payment-types.mts
+  - modules/payments/ts/src/services/payment-rules.mts
+  - modules/payments/ts/src/services/stored-events.mts
+  - modules/payments/ts/src/console/http/orders.mts
+  - modules/payments/ts/src/services/managers.mts
+  - modules/payments/ts/src/services/merchant-migration.mts
+  - modules/payments/ts/src/services/stripe-invoices.mts
   - modules/payments/ts/src/services/payment-webhooks.mts
   - modules/payments/ts/src/services/payment-reconcile.mts
   - modules/payments/ts/src/services/proof-credits.mts
@@ -31,6 +39,8 @@ sources:
   - modules/payments/ts/src/console/index.mts
   - modules/payments/ts/src/drivers/payment/contract.mts
   - modules/payments/ts/src/drivers/payment/fake.mts
+  - modules/payments/ts/src/drivers/payment/stripe.mts
+  - modules/payments/ts/src/drivers/payment/whop.mts
   - modules/payments/ts/src/testing/index.mts
   - modules/payments/ts/src/testing/contract.mts
   - modules/payments/ts/src/services/fx.mts
@@ -41,8 +51,8 @@ sources:
   - modules/payments/ts/src/jobs/fx-refresh.job.mts
   - modules/payments/ts/src/testing/fx-contract.mts
 synced:
-  commit: 45cf97413
-  hash: sha256:ef12fbb24aec6bafb8f43a93a939fcee0fc7c964fc13b9437752715de62ba505
+  commit: 216e1fa50
+  hash: sha256:1a81342e50df7732456764363c09b131574168beef12d7800169d8e73c095bf2
 ---
 
 # Payments
@@ -50,6 +60,7 @@ synced:
 - [Introduction](#introduction)
 - [Adding the Module](#adding-the-module)
   - [Choosing a Driver](#choosing-a-driver)
+  - [Choosing a Merchant](#choosing-a-merchant)
   - [Creating the Tables](#creating-the-tables)
 - [Receiving Webhooks](#receiving-webhooks)
 - [Taking a Payment](#taking-a-payment)
@@ -151,10 +162,67 @@ other driver gets 404 or the error `payments.driver.unknown`. The module has the
 
 The [driver reference](../reference/drivers/payments-payment.md) lists the keys of each driver.
 
+### Choosing a Merchant {#choosing-a-merchant}
+
+Use an alias for each account. For example, `podcasts` can offer Stripe in one region and Whop
+in another. You can also give two aliases the same driver. Set the provider account ID and
+environment on every connection when you use several merchants. Give each alias separate
+credentials and a separate webhook secret.
+
+```ts
+const payments = {
+  default: 'east',
+  drivers: {
+    east: {
+      driver: 'stripe', accountId: 'acct_east', environment: 'sandbox',
+      secretKey: eastSecret, webhookSecret: eastWebhook,
+    },
+    west: {
+      driver: 'whop', accountId: 'biz_west', environment: 'sandbox',
+      apiKey: westKey, webhookSecret: westWebhook,
+    },
+  },
+};
+```
+
+Pass `driver: 'west'` to `checkout` or `subscribe` and give Whop the path
+`/payments/webhooks/west`. The service verifies the provider account and saves the association.
+Refunds, cancellations and retries use the original alias even after you change the default.
+Use `customerPortalUrl(actor, order.id, customerRef, returnUrl)` with a trusted customer reference
+and return URL. It requires `payments.refund` and verifies the merchant of the order.
+
+Single-account projects can keep the names `stripe` and `whop`. After the schema migration,
+pause writes from old replicas. Use a system actor to preview each direct alias. The preview
+checks the account, checkout, charge and subscription references with the provider.
+It returns the payment IDs of missing or conflicting records.
+
+```ts
+const service = app.get(PAYMENTS);
+const merchant = { account: 'acct_east', environment: 'sandbox' };
+const preview = await service.migrateMerchant(systemActor, 'stripe', merchant);
+```
+
+Compare the preview with the original merchant records. Resolve every conflict before you apply
+the assignment. A change to the records requires a new preview. The migration only adds the
+assignment and its audit row. It preserves the old request keys and event history.
+
+```ts
+await service.migrateMerchant(systemActor, 'stripe', merchant, {
+  expected: preview.digest,
+  reason: 'Reviewed the original Stripe transactions',
+});
+```
+
+An unverified alias with earlier orders throws `payments.merchant.unverified`. A changed account
+or environment throws `payments.merchant.conflict`. Keep the old alias available for earlier orders.
+The optional payment relay owns its own aliases. Direct checkout, retry and webhook calls cannot
+use those aliases. The `relay` driver still takes crypto deposits.
+
 ### Creating the Tables {#creating-the-tables}
 
-The module adds six tables: `payments_orders`, `payments_payments`, `payments_credits`,
-`payments_entitlements`, `payments_events` and `payments_reversals`. Generate the migration with
+The module stores orders, payment attempts, credits, entitlements, events, reversals and exchange rates.
+`payments_merchant_pins` saves merchant identities. `payments_write_claims` tracks refunds and cancellations.
+Generate the migration with
 the schema merge of the project, then apply it. [Migrations](../database/migrations.md) shows both steps:
 
 ```bash
@@ -169,6 +237,11 @@ payment that settled before. It needs the table, so an upgrade from an older rel
 Without the table the backfill stops with `payments.credits.missing` and writes nothing.
 
 ## Receiving Webhooks {#receiving-webhooks}
+
+For Stripe subscriptions, enable `invoice.paid` for the first invoice and each renewal.
+The driver checks one complete PaymentIntent and the paid period on one subscription line.
+For Whop, the driver uses a known charge or searches the payment pages for the exact checkout.
+Several buyers can use the same variant.
 
 A provider tells you that a payment succeeded with a webhook. `paymentsRoutes` is the route table
 that receives it. Mount it next to the routes of the project:
@@ -267,6 +340,9 @@ An order takes at most `quotes.perOrderPerHour` attempts in one hour (default 10
 `payments.quote.limit`. A paid order throws `payments.order.not_payable`. In the request or job of
 a tenant, an order of another tenant throws `payments.not-found`. An earlier payment of the order still
 settles it.
+
+If a checkout request times out, the payment stays in `created`. A retry throws
+`payments.checkout.uncertain`. Check the original operation with the merchant before you try again.
 
 ## Selling a Subscription {#selling-a-subscription}
 
@@ -500,6 +576,10 @@ outbox.on(paymentSettled, async (event) => {
 
 ## Refunds and Disputes {#refunds-and-disputes}
 
+The service reserves the amount before it contacts the merchant. A second request for the same
+payment throws `payments.write.pending` until the first refund has a confirmed result.
+For `payments.write.uncertain`, check the original request with the merchant.
+
 `refund(actor, paymentId, amount?, reason?)` refunds all of the rest of a payment, or `amount` minor
 units. It needs the permission `payments.refund`. A refund that the provider confirms at once is
 applied at once, in one transaction with its audit row. A failed audit row throws
@@ -553,6 +633,9 @@ const consoleTable = consoleRoutes(app, { extensions: [paymentsConsole] });
 | `console.payments.list` | `GET /v1/console/payments` | `payments.read` |
 | `console.payments.refund` | `POST /v1/console/payments/:id/refund` | `payments.refund` |
 | `console.payments.entitlements.list` | `GET /v1/console/payments/entitlements` | `payments.read` |
+
+For a relay order, the order detail includes `relay.store`, `relay.connection` and `relay.delivery`.
+The endpoint only returns orders from the tenant of the actor.
 
 The refund goes through `PaymentService.refund`, so the audit row and the outbox event stay in the
 service. Give the two permissions to a role as [Authorization](../security/authorization.md)

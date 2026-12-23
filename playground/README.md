@@ -11,6 +11,15 @@ payment, edge, GPU and Bot API drivers), so its gate needs no credential and no 
 | `apps/console` | The React console: the module shell and generic pages, plus `notes.page.tsx`. |
 | `apps/ai` | Python: FastAPI on `launchwright.http`, a worker over the shared job table, the generated tables, the prompt files. |
 
+## Sample Store
+
+Run `node --import tsx examples/storefront.mts` in this folder. Open the printed loopback URL.
+Review Product X and select **Continue to payment**. The second tab simulates payment with
+the fake driver. The first tab checks the result. No account, merchant key or database is required.
+
+Change `productX` in `examples/storefront.mts` to replace the text, artwork, plan or return path.
+Put the image under `examples/`. Restart the preview to load the new settings.
+
 ## Gate
 
 ```bash

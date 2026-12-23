@@ -52,6 +52,8 @@ export interface Customer {
 
 /** One payment attempt for one order. */
 export interface CheckoutInput {
+  /** Logical offer and buyer of a remote checkout. No merchant identifiers. */
+  offer?: { product: string; plan: string; buyer: string; title: string };
   orderId: string;
   /** The payment id. A driver sends it as the idempotency key, so a retry gives the same checkout. */
   idempotencyKey: string;
@@ -150,6 +152,8 @@ export interface SubscriptionUpdate {
  * for example a subscription renewal or a membership update.
  */
 export interface PaymentEvent {
+  /** The original consumer payment ID in a signed relay delivery. */
+  paymentId?: string;
   /** The provider's event id. The webhook route drops a second delivery of it. */
   eventId?: string;
   /** The ref that `createCheckout` gave (session, checkout configuration, deposit address, invoice payload). */
@@ -204,6 +208,8 @@ export interface SettlementProof {
 }
 
 export interface RefundRequest {
+  paymentId?: string;
+  reason?: string;
   providerRef: string;
   chargeRef?: string | null;
   /** The account that sold the payment (`CheckoutInput.seller`). */
@@ -225,6 +231,7 @@ export type WebhookHeaders = Readonly<Record<string, string>>;
 
 /** How a subscription stops: at the end of the paid period, or at once. `seller` is the seller of its first payment. */
 export interface CancelOptions {
+  paymentId?: string;
   atPeriodEnd: boolean;
   seller?: string | null;
 }

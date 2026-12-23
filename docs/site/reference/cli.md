@@ -318,6 +318,16 @@ The commands of the `lw` CLI, grouped by module.
 | `lw ops cost` | module ops: lw ops status\|cost |
 | `lw ops status` | module ops: lw ops status\|cost |
 
+## payment-relay {#payment-relay}
+
+| Command | Summary |
+|---|---|
+| `lw payment-relay plans` | module payment-relay: lw payment-relay plans\|routes\|status\|recover\|replay |
+| `lw payment-relay recover` | module payment-relay: lw payment-relay plans\|routes\|status\|recover\|replay |
+| `lw payment-relay replay` | module payment-relay: lw payment-relay plans\|routes\|status\|recover\|replay |
+| `lw payment-relay routes` | module payment-relay: lw payment-relay plans\|routes\|status\|recover\|replay |
+| `lw payment-relay status` | module payment-relay: lw payment-relay plans\|routes\|status\|recover\|replay |
+
 ## perf {#perf}
 
 | Command | Summary |

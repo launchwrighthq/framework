@@ -1,0 +1,9 @@
+{
+  "kind": "storefront-product",
+  "specVersion": "1",
+  "cases": [
+    { "name": "declares how it obtains the catalogue" },
+    { "name": "quotes the exact terms of an available plan" },
+    { "name": "refuses a plan outside the catalogue" }
+  ]
+}

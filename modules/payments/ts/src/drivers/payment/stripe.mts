@@ -3,6 +3,7 @@
 // with the `whsec_` secret, within the tolerance (docs.stripe.com/webhooks/signature).
 import { BaseDriver, LaunchwrightError, systemClock, z } from '@launchwrighthq/kernel';
 import { money } from '../../services/money.mts';
+import { stripeSubscriptionCharge } from '../../services/stripe-invoices.mts';
 import { type DriverDeps, expectAnswer, type FetchFn, formEncode, requestJson } from '../../services/provider-http.mts';
 import { hexMatches, requireFresh, timedSignatures } from '../../services/signatures.mts';
 import {
@@ -28,8 +29,11 @@ import {
 export const stripePaymentConfig = z.strictObject({
   /** The secret API key, `sk_live_` or `sk_test_`. */
   secretKey: z.string().min(1),
+  accountId: z.string().min(1).optional(),
+  environment: z.enum(['sandbox', 'production']).optional(),
   /** The webhook endpoint secret, `whsec_`. */
   webhookSecret: z.string().min(1),
+  previousWebhook: z.strictObject({ secret: z.string().min(1), expires: z.iso.datetime() }).optional(),
   /** The pinned API version, sent as `Stripe-Version`. */
   apiVersion: z.string().min(1).default('2026-10-28.endive'),
   apiUrl: z.url().default('https://api.stripe.com'),
@@ -84,11 +88,44 @@ export class StripePaymentDriver extends BaseDriver implements PaymentDriver {
     return this.cfg.methods.map((m) => ({ id: m.id, label: m.label, kind: 'card' as const }));
   }
 
+  async merchantIdentity(): Promise<{ account: string; environment: 'sandbox' | 'production' }> {
+    const account = await this.call('GET', '/v1/account', 'account.read');
+    expectAnswer(!!str(account.id) && (!this.cfg.accountId || account.id === this.cfg.accountId), this.name, 'account.read', 'matching account');
+    const balance = await this.call('GET', '/v1/balance', 'balance.read');
+    const environment = balance.livemode ? 'production' : 'sandbox';
+    expectAnswer(typeof balance.livemode === 'boolean' && (!this.cfg.environment || environment === this.cfg.environment), this.name, 'balance.read', 'matching mode');
+    return { account: account.id, environment };
+  }
+
+  async readResource(kind: 'products' | 'prices' | 'checkout/sessions' | 'payment_intents' | 'subscriptions', id: string): Promise<Json> {
+    const expand = kind === 'checkout/sessions' ? '?expand[]=line_items' : '';
+    const value = await this.call('GET', `/v1/${kind}/${encodeURIComponent(id)}${expand}`, `${kind}.read`);
+    expectAnswer(value.id === id, this.name, `${kind}.read`, 'matching resource');
+    return value;
+  }
+
+  async writeCatalogue(kind: 'products' | 'prices', fields: Json, key: string, id?: string): Promise<string> {
+    const path = id ? `/v1/${kind}/${encodeURIComponent(id)}` : `/v1/${kind}`;
+    const result = await this.call('POST', path, `${kind}.write`, fields, key);
+    expectAnswer(!!str(result.id) && (!id || id === result.id), this.name, `${kind}.write`, 'resource id');
+    return result.id;
+  }
+
+  async cataloguePage(cursor?: string) {
+    const query = new URLSearchParams({ active: 'true', limit: '100' });
+    if (cursor) query.set('starting_after', cursor);
+    const page = await this.call('GET', '/v1/prices?' + query.toString(), 'prices.list');
+    expectAnswer(Array.isArray(page.data) && typeof page.has_more === 'boolean', this.name, 'prices.list', 'price page');
+    const next = page.has_more ? str(page.data.at(-1)?.id) : undefined;
+    expectAnswer(!page.has_more || !!next, this.name, 'prices.list', 'page cursor');
+    return { items: page.data as Json[], next };
+  }
+
   async createCheckout(input: CheckoutInput): Promise<RedirectCheckout> {
     const session = await this.call('POST', '/v1/checkout/sessions', 'checkout.create', {
       mode: 'payment',
       ...this.sessionFields(input),
-      payment_intent_data: { metadata: { order_id: input.orderId } },
+      payment_intent_data: { metadata: { ...input.metadata, order_id: input.orderId } },
     }, input.idempotencyKey);
     return this.redirectOf(session);
   }
@@ -97,7 +134,7 @@ export class StripePaymentDriver extends BaseDriver implements PaymentDriver {
     const session = await this.call('POST', '/v1/checkout/sessions', 'subscription.create', {
       mode: 'subscription',
       ...this.sessionFields(input, { interval: 'day', interval_count: input.periodDays }),
-      subscription_data: { metadata: { order_id: input.orderId } },
+      subscription_data: { metadata: { ...input.metadata, order_id: input.orderId } },
     }, input.idempotencyKey);
     return this.redirectOf(session);
   }
@@ -118,8 +155,8 @@ export class StripePaymentDriver extends BaseDriver implements PaymentDriver {
   async refund(input: RefundRequest): Promise<RefundResult> {
     let intent = input.chargeRef ?? undefined;
     if (!intent) {
-      const session = await this.session(input.providerRef);
-      intent = idOf(session.payment_intent);
+      const event = await this.fetchStatus(input.providerRef);
+      if (event.status === 'succeeded') intent = event.chargeRef;
     }
     if (!intent) {
       throw new LaunchwrightError('payments.refund.unpaid', `Stripe session ${input.providerRef} has no payment intent to refund.`, { context: { driver: this.name } });
@@ -136,20 +173,48 @@ export class StripePaymentDriver extends BaseDriver implements PaymentDriver {
     return { status: refund.status === 'succeeded' ? 'succeeded' : 'pending', ...(ref ? { ref } : {}), ...(amount ? { amount } : {}) };
   }
 
-  async verifyWebhook(raw: Uint8Array, headers: WebhookHeaders): Promise<PaymentEvent | null> {
+  verifyReceipt(raw: Uint8Array, headers: WebhookHeaders, verifiedAt?: Date): PaymentEvent | null {
     const value = header(headers, 'stripe-signature');
     if (value === '') throw signatureError(this.name, 'header Stripe-Signature is missing');
     const { t, v1 } = timedSignatures(value);
     if (!/^\d+$/.test(t) || v1.length === 0) throw signatureError(this.name, 'header Stripe-Signature has no t or v1');
-    if (!v1.some((sig) => hexMatches(this.cfg.webhookSecret, [`${t}.`, raw], sig))) throw signatureError(this.name, 'no v1 signature matches the body');
-    requireFresh(this.name, t, this.now(), this.cfg.toleranceSec, 'the timestamp is outside the tolerance');
+    const received = verifiedAt ?? this.now();
+    const previous = this.cfg.previousWebhook;
+    const keys = [this.cfg.webhookSecret];
+    if (previous && Date.parse(previous.expires) > +received) keys.push(previous.secret);
+    if (!keys.some(key => v1.some(sig => hexMatches(key, [`${t}.`, raw], sig)))) throw signatureError(this.name, 'no v1 signature matches the body');
+    requireFresh(this.name, t, received, this.cfg.toleranceSec, 'the timestamp is outside the tolerance');
     const event = parseJsonBody(this.name, raw);
+    if (event.api_version && event.api_version !== this.cfg.apiVersion) throw signatureError(this.name, 'unsupported API version');
+    if (this.cfg.accountId && event.account && event.account !== this.cfg.accountId) throw signatureError(this.name, 'account mismatch');
+    if (this.cfg.environment && event.livemode !== (this.cfg.environment === 'production')) throw signatureError(this.name, 'environment mismatch');
+    if (event.data?.object?.livemode !== undefined && event.livemode !== event.data.object.livemode) throw signatureError(this.name, 'mode mismatch');
     return this.mapEvent(event);
+  }
+
+  async verifyWebhook(raw: Uint8Array, headers: WebhookHeaders, verifiedAt?: Date): Promise<PaymentEvent | null> {
+    const event = this.verifyReceipt(raw, headers, verifiedAt);
+    if (!event) return null;
+    const body = event.raw as Json;
+    return this.resolveCharge(event, body.data.object, body.type);
+  }
+
+  private async resolveCharge(event: PaymentEvent, object: Json, type: string): Promise<PaymentEvent> {
+    const read = (path: string) => this.call('GET', path, 'invoice.read');
+    if (type === 'invoice.paid') return stripeSubscriptionCharge(read, event, object);
+    if (type.startsWith('checkout.session.') && event.status === 'succeeded' && (object.mode === 'subscription' || event.subscription)) {
+      return stripeSubscriptionCharge(read, event, object.invoice, object);
+    }
+    if (type.startsWith('checkout.session.') && event.status === 'succeeded') {
+      expectAnswer(!!event.providerRef && !!event.chargeRef && !!event.amount && event.amount.minor > 0n, this.name, 'checkout.read', 'paid checkout with payment intent');
+    }
+    return event;
   }
 
   async fetchStatus(providerRef: string): Promise<PaymentEvent> {
     const session = await this.session(providerRef);
-    return { ...this.sessionEvent(session, this.sessionStatus(session)), raw: session };
+    expectAnswer(session.id === providerRef, this.name, 'checkout.read', 'matching session id');
+    return this.resolveCharge({ ...this.sessionEvent(session, this.sessionStatus(session)), raw: session }, session, 'checkout.session.read');
   }
 
   /** A Stripe event in one shape, or null for an event type this driver does not read. */
@@ -157,10 +222,20 @@ export class StripePaymentDriver extends BaseDriver implements PaymentDriver {
     const object = (event.data?.object ?? {}) as Json;
     const base = { eventId: str(event.id) as string, occurredAt: at(event.created) ?? this.now(), raw: event };
     switch (event.type) {
+      case 'invoice.paid':
+        return object.billing_reason === 'subscription_create' || object.billing_reason === 'subscription_cycle' ? base : null;
+      case 'charge.dispute.created':
+      case 'charge.dispute.closed': {
+        const chargeRef = idOf(object.payment_intent) ?? idOf(object.charge?.payment_intent);
+        const ref = str(object.id);
+        const state = event.type === 'charge.dispute.created' ? 'open' : object.status;
+        if (!chargeRef || !ref || !['open', 'won', 'lost'].includes(state)) return null;
+        return { ...base, status: 'disputed', chargeRef, dispute: { ref, state } };
+      }
       case 'checkout.session.completed':
         return { ...this.sessionEvent(object, this.sessionStatus(object)), ...base };
       case 'checkout.session.async_payment_succeeded':
-        return { ...this.sessionEvent(object, 'succeeded'), ...base };
+        return { ...this.sessionEvent(object, object.payment_status === 'paid' ? 'succeeded' : 'confirming'), ...base };
       case 'checkout.session.async_payment_failed':
         return { ...this.sessionEvent(object, 'failed'), ...base };
       case 'checkout.session.expired':
@@ -188,11 +263,14 @@ export class StripePaymentDriver extends BaseDriver implements PaymentDriver {
 
   private sessionStatus(session: Json): PaymentEventStatus {
     if (session.status === 'expired') return 'expired';
-    if (session.status === 'complete') return session.payment_status === 'unpaid' ? 'confirming' : 'succeeded';
+    if (session.status === 'complete') return session.payment_status === 'paid' ? 'succeeded' : 'confirming';
     return 'pending';
   }
 
   private sessionEvent(session: Json, status: PaymentEventStatus): Omit<PaymentEvent, 'raw'> {
+    if (session.metadata?.order_id && session.client_reference_id) {
+      expectAnswer(session.metadata.order_id === session.client_reference_id, this.name, 'checkout.read', 'consistent order');
+    }
     const providerRef = str(session.id);
     const chargeRef = idOf(session.payment_intent);
     const orderId = str(session.metadata?.order_id) ?? str(session.client_reference_id);

@@ -22,10 +22,17 @@ import { money, moneyJson } from './money.mts';
 import type { PaymentLookups } from './payment-lookups.mts';
 import { addDays, REFUNDABLE, SETTLED, subjectOf } from './payment-rules.mts';
 import type { ApplyOutcome } from './payment-types.mts';
+import { finishRefund } from './payment-writes.mts';
 import { claimProof, type ProofCredit, recordCredits } from './proof-credits.mts';
 import { canTransition, type OrderState, type PaymentState, transition } from './transition.mts';
 
 export { PROOF_LOCK } from './proof-credits.mts';
+
+function paidThrough(order: OrderRow, now: Date, periodEnd?: Date): Date {
+  if (periodEnd) return periodEnd;
+  if (order.periodDays === null) throw new LaunchwrightError('payments.period.missing', 'A calendar subscription needs a verified period end.');
+  return addDays(now, order.periodDays);
+}
 
 export class PaymentSettlement {
   constructor(private readonly base: PaymentLookups) {}
@@ -172,7 +179,11 @@ export class PaymentSettlement {
       this.base.deps.log?.error('payments.refund.currency', { driver: name, paymentId: payment.id, currency: refund.amount.currency });
       return 'ignored';
     }
-    const total = payment.refunded + refund.amount.minor >= payment.amount ? payment.amount : payment.refunded + refund.amount.minor;
+    if (refund.amount.minor <= 0n || refund.amount.minor > remaining) {
+      throw new LaunchwrightError('payments.refund.amount', 'The refund must be positive and within the remaining amount.');
+    }
+    const total = payment.refunded + refund.amount.minor;
+    await finishRefund(tx, payment.id, refund);
     const full = total >= payment.amount;
     const after = await transition(tx, 'payment', payment, payment.state as PaymentState, full ? 'refunded' : 'partially_refunded', { refunded: total, refunds: [...applied, refund.ref] });
     const order = await this.base.lockOrder(tx, after.orderId);
@@ -200,18 +211,20 @@ export class PaymentSettlement {
     const order = await this.base.findSubscriptionOrder(tx, name, event, payment, { lock: true });
     if (!order) return 'unknown';
     if (order.mode !== 'subscription') return 'ignored';
+    if (order.subscriptionUpdatedAt && event.occurredAt < order.subscriptionUpdatedAt) return 'ignored';
+    if (this.base.relays.has(name) && sub.state === 'active' && sub.periodEnd && order.subscriptionPeriodEnd && sub.periodEnd < order.subscriptionPeriodEnd) return 'ignored';
     await scopedQuery(tx, orders, tenantScope(order.tenantId)).update(
-      { subscriptionRef: order.subscriptionRef ?? sub.ref, subscriptionState: sub.state, ...(sub.periodEnd ? { subscriptionPeriodEnd: sub.periodEnd } : {}) },
+      { subscriptionRef: order.subscriptionRef ?? sub.ref, subscriptionState: sub.state, subscriptionUpdatedAt: event.occurredAt, ...(sub.periodEnd ? { subscriptionPeriodEnd: sub.periodEnd } : {}) },
       eq(orders.id, order.id),
     );
     if (order.state === 'paid') {
       const features = (order.features ?? []).map((f) => f.feature);
       const now = this.base.now();
       if (sub.state === 'active' || sub.state === 'trialing') {
-        const until = sub.periodEnd ?? addDays(now, order.periodDays ?? 30);
+        const until = paidThrough(order, now, sub.periodEnd);
         await this.base.deps.entitlements.setUntil(tx, subjectOf(order), features, 'subscription', order.id, until, { extendOnly: true });
       } else if (sub.state === 'canceled') {
-        const end = sub.periodEnd && sub.periodEnd.getTime() < now.getTime() ? sub.periodEnd : (sub.periodEnd ?? now);
+        const end = sub.periodEnd ?? (sub.cancelAtPeriodEnd ? order.subscriptionPeriodEnd : null) ?? now;
         await this.base.deps.entitlements.endSource(tx, order.tenantId, order.id, end);
       }
     }
@@ -270,7 +283,7 @@ export class PaymentSettlement {
     const subject = subjectOf(order);
     const now = this.base.now();
     if (order.mode === 'subscription') {
-      const until = periodEnd ?? addDays(now, order.periodDays ?? 30);
+      const until = paidThrough(order, now, periodEnd);
       await this.base.deps.entitlements.setUntil(tx, subject, features.map((f) => f.feature), 'subscription', order.id, until, { extendOnly: true });
       return;
     }

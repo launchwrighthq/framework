@@ -45,13 +45,14 @@ export const orders = table(
     currency: col.currency(),
     title: col.text(),
     features: col.json<FeatureGrant[]>().default(sql`'[]'::jsonb`),
-    /** The days of one subscription period. Null for a one-time order. */
+    /** Null for a one-time order or a calendar period that the provider supplies. */
     periodDays: col.integer().nullable(),
     planRef: col.text().nullable(),
     /** The provider's subscription id, once an event names it. */
     subscriptionRef: col.text().nullable(),
     /** `active`, `trialing`, `past_due` or `canceled`. */
     subscriptionState: col.text().nullable(),
+    subscriptionUpdatedAt: col.timestamp().nullable(),
     subscriptionPeriodEnd: col.timestamp().nullable(),
     paidPaymentId: col.text().nullable(),
     metadata: col.json<Record<string, string>>().nullable(),
@@ -223,8 +224,38 @@ export const fxRates = table(
   (t) => [primaryKey({ columns: [t.currency, t.day] })],
 );
 
+/** The merchant behind an alias cannot change when a project rotates credentials. */
+export const merchantPins = table(
+  'payments',
+  'merchant_pins',
+  {
+    driver: col.text(),
+    provider: col.text(),
+    account: col.text(),
+    environment: col.text(),
+    usage: col.text(),
+    createdAt: col.createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.driver] }), uniqueIndex().on(t.provider, t.environment, t.account)],
+);
+
+/** An outstanding provider write prevents another request until the first result is known. */
+export const writeClaims = table(
+  'payments',
+  'write_claims',
+  {
+    paymentId: col.ref(() => payments.id, { onDelete: 'cascade' }),
+    kind: col.text(),
+    operationId: col.text(),
+    amount: amount(),
+    reference: col.text().nullable(),
+    createdAt: col.createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.paymentId, t.kind] }), uniqueIndex().on(t.operationId)],
+);
+
 /** The tables of the module, in creation order. */
-export const paymentsTables = [orders, payments, credits, entitlements, providerEvents, reversals, fxRates];
+export const paymentsTables = [orders, payments, credits, entitlements, providerEvents, reversals, fxRates, merchantPins, writeClaims];
 
 export type OrderRow = typeof orders.$inferSelect;
 export type PaymentRow = typeof payments.$inferSelect;

@@ -41,13 +41,14 @@ export const whopPaymentConfig = z.strictObject({
   apiKey: z.string().min(1),
   /** The webhook secret, `ws_`. */
   webhookSecret: z.string().startsWith('ws_', 'is not a Whop webhook secret (ws_...)'),
+  previousWebhook: z.strictObject({ secret: z.string().startsWith('ws_'), expires: z.iso.datetime() }).optional(),
   /** The account (company) id, `biz_`. */
   accountId: z.string().min(1),
   /** The product of the inline variants, `prod_`. Absent: Whop picks the account default. */
   productId: z.string().min(1).optional(),
   environment: z.enum(['production', 'sandbox']).default('production'),
   /** Pins the API version (`Api-Version-Date`), for example `2026-11-10-1`. */
-  apiVersionDate: z.string().min(1).optional(),
+  apiVersionDate: z.string().min(1).default('2026-11-10-1'),
   toleranceSec: z.number().int().positive().default(300),
   timeoutMs: z.number().int().positive().default(15_000),
 });
@@ -98,17 +99,26 @@ export function whopMoney(value: unknown, currency: unknown): Money | undefined 
     const v = value as Json;
     const code = str(v.currency);
     if (!code || (typeof v.amount !== 'string' && typeof v.amount !== 'number')) return undefined;
-    const decimals = typeof v.decimals === 'number' ? v.decimals : currencyDecimals(code);
-    return money(code, toMinor(v.amount, decimals));
+    const decimals = currencyDecimals(code);
+    const currencyCode = str(currency)?.toUpperCase();
+    if ((v.decimals !== undefined && v.decimals !== decimals) || (currencyCode && currencyCode !== code.toUpperCase())) {
+      throw new LaunchwrightError('payments.money.invalid', 'Whop returned inconsistent currency units.');
+    }
+    return money(code, toMinor(String(v.amount), decimals));
   }
   const code = str(currency);
   if (!code || (typeof value !== 'number' && typeof value !== 'string')) return undefined;
-  return money(code, toMinor(value, currencyDecimals(code)));
+  return money(code, toMinor(String(value), currencyDecimals(code)));
 }
 
 /** Minor units as the number in major units that Whop's price fields take. */
 function major(amount: Money): number {
-  return Number(toMajor(amount.minor, currencyDecimals(amount.currency)));
+  const digits = currencyDecimals(amount.currency);
+  const value = Number(toMajor(amount.minor, digits));
+  if (!Number.isFinite(value) || toMinor(String(value), digits) !== amount.minor) {
+    throw new LaunchwrightError('payments.money.invalid', 'Whop cannot represent this amount exactly.');
+  }
+  return value;
 }
 
 export class WhopPaymentDriver extends BaseDriver implements PaymentDriver {
@@ -127,6 +137,36 @@ export class WhopPaymentDriver extends BaseDriver implements PaymentDriver {
 
   async listMethods(): Promise<PayMethod[]> {
     return [{ id: 'whop', label: 'Whop checkout', kind: 'card' }];
+  }
+
+  async merchantIdentity(): Promise<{ account: string; environment: 'sandbox' | 'production' }> {
+    const account = await this.call('GET', `/accounts/${encodeURIComponent(this.cfg.accountId)}`, 'account.read');
+    expectAnswer(account.id === this.cfg.accountId, this.name, 'account.read', 'matching account');
+    return { account: this.cfg.accountId, environment: this.cfg.environment };
+  }
+
+  async readResource(kind: 'products' | 'variants' | 'checkout_configurations' | 'payments' | 'memberships', id: string): Promise<Json> {
+    const value = await this.call('GET', `/${kind}/${encodeURIComponent(id)}`, `${kind}.read`);
+    const accounts = [value.account?.id, value.account_id];
+    expectAnswer(value.id === id && accounts.every(v => !v || v === this.cfg.accountId), this.name, `${kind}.read`, 'matching resource');
+    return value;
+  }
+
+  async writeCatalogue(kind: 'products' | 'variants', fields: Json, key: string, id?: string): Promise<string> {
+    const path = id ? `/${kind}/${encodeURIComponent(id)}` : `/${kind}`;
+    const result = await this.call(id ? 'PATCH' : 'POST', path, `${kind}.write`, id ? fields : { ...fields, account_id: this.cfg.accountId }, key);
+    expectAnswer(!!str(result.id) && (!id || id === result.id), this.name, `${kind}.write`, 'resource id');
+    return result.id;
+  }
+
+  async cataloguePage(cursor?: string) {
+    const query = new URLSearchParams({ account_id: this.cfg.accountId, first: '50' });
+    if (cursor) query.set('after', cursor);
+    const page = await this.call('GET', '/variants?' + query.toString(), 'variants.list');
+    expectAnswer(Array.isArray(page.data) && typeof page.page_info?.has_next_page === 'boolean', this.name, 'variants.list', 'variant page');
+    const next = page.page_info.has_next_page ? str(page.page_info.end_cursor) : undefined;
+    expectAnswer(!page.page_info.has_next_page || !!next, this.name, 'variants.list', 'page cursor');
+    return { items: page.data as Json[], next };
   }
 
   async createCheckout(input: CheckoutInput): Promise<RedirectCheckout | EmbedCheckout> {
@@ -156,7 +196,8 @@ export class WhopPaymentDriver extends BaseDriver implements PaymentDriver {
 
   /** The refund id arrives later in `refund.created`, so the answer is `pending`. */
   async refund(input: RefundRequest): Promise<RefundResult> {
-    const paymentId = input.chargeRef ?? (await this.latestPayment(input.providerRef))?.id;
+    const payment = input.chargeRef ? undefined : await this.checkoutPayment(input.providerRef);
+    const paymentId = input.chargeRef ?? (payment?.status === 'paid' ? payment.id : undefined);
     if (!str(paymentId)) {
       throw new LaunchwrightError('payments.refund.unpaid', `Whop checkout ${input.providerRef} has no payment to refund.`, { context: { driver: this.name } });
     }
@@ -164,7 +205,7 @@ export class WhopPaymentDriver extends BaseDriver implements PaymentDriver {
     return { status: 'pending', ...(input.amount ? { amount: input.amount } : {}) };
   }
 
-  async verifyWebhook(raw: Uint8Array, headers: WebhookHeaders): Promise<PaymentEvent | null> {
+  async verifyWebhook(raw: Uint8Array, headers: WebhookHeaders, verifiedAt?: Date): Promise<PaymentEvent | null> {
     const id = header(headers, 'webhook-id');
     const timestamp = header(headers, 'webhook-timestamp');
     const signatures = header(headers, 'webhook-signature');
@@ -172,19 +213,24 @@ export class WhopPaymentDriver extends BaseDriver implements PaymentDriver {
     if (!/^\d+$/.test(timestamp)) throw signatureError(this.name, 'webhook-timestamp is not Unix seconds');
     const parts = [`${id}.${timestamp}.`, raw];
     const v1 = parseSignatureHeader(signatures).get('v1') ?? [];
-    if (!v1.some((sig) => base64Matches(this.cfg.webhookSecret, parts, sig))) throw signatureError(this.name, 'no v1 signature matches the body');
-    requireFresh(this.name, timestamp, this.now(), this.cfg.toleranceSec, 'webhook-timestamp is outside the tolerance');
+    const received = verifiedAt ?? this.now();
+    const previous = this.cfg.previousWebhook;
+    const keys = [this.cfg.webhookSecret];
+    if (previous && Date.parse(previous.expires) > +received) keys.push(previous.secret);
+    if (!keys.some(key => v1.some(sig => base64Matches(key, parts, sig)))) throw signatureError(this.name, 'no v1 signature matches the body');
+    requireFresh(this.name, timestamp, received, this.cfg.toleranceSec, 'webhook-timestamp is outside the tolerance');
     const body = parseJsonBody(this.name, raw);
+    if ((body.api_version && body.api_version !== 'v1') || (body.api_version_date && body.api_version_date !== this.cfg.apiVersionDate)) {
+      throw signatureError(this.name, 'unsupported API version');
+    }
+    const owners = [body.account_id, body.data?.account_id, body.data?.account?.id, body.data?.payment?.account_id];
+    if (owners.some((owner) => owner && owner !== this.cfg.accountId)) throw signatureError(this.name, 'account mismatch');
     // Each retry keeps the same webhook-id, so it is the event id.
     return this.mapEvent(body, id);
   }
 
-  /**
-   * The checkout configuration names its variant. The newest payment of that variant is the
-   * payment of the checkout, because each checkout gets its own inline variant.
-   */
-  async fetchStatus(providerRef: string): Promise<PaymentEvent> {
-    const payment = await this.latestPayment(providerRef);
+  async fetchStatus(providerRef: string, known?: { chargeRef?: string | null; seller?: string | null }): Promise<PaymentEvent> {
+    const payment = await this.checkoutPayment(providerRef, known?.chargeRef);
     if (!payment) return { providerRef, status: 'pending', occurredAt: this.now(), raw: null };
     return { ...this.paymentEvent(payment, PAYMENT_STATES[String(payment.status)] ?? 'pending'), providerRef, raw: payment };
   }
@@ -195,6 +241,7 @@ export class WhopPaymentDriver extends BaseDriver implements PaymentDriver {
     const base = { eventId, occurredAt: date(body.timestamp) ?? this.now(), raw: body };
     switch (body.type) {
       case 'payment.succeeded':
+        expectAnswer(data.status === 'paid' && !!str(data.id), this.name, 'payment.read', 'paid charge');
         return { ...this.paymentEvent(data, 'succeeded'), ...base };
       case 'payment.pending':
         return { ...this.paymentEvent(data, 'confirming'), ...base };
@@ -205,7 +252,7 @@ export class WhopPaymentDriver extends BaseDriver implements PaymentDriver {
         if (data.status !== 'succeeded') return null;
         const ref = str(data.id);
         const amount = whopMoney(data.amount, data.currency ?? data.payment?.currency);
-        const chargeRef = str(data.payment?.id);
+        const chargeRef = str(data.payment?.id) ?? str(data.payment_id);
         if (!ref || !amount) return null;
         const orderId = str(data.payment?.metadata?.order_id);
         return { ...base, status: 'refunded', refund: { ref, amount }, ...(chargeRef ? { chargeRef } : {}), ...(orderId ? { orderId } : {}) };
@@ -218,6 +265,7 @@ export class WhopPaymentDriver extends BaseDriver implements PaymentDriver {
         if (!ref || !chargeRef || !state) return null;
         return { ...base, status: 'disputed', chargeRef, dispute: { ref, state } };
       }
+      case 'membership.deactivated':
       case 'membership.activated':
       case 'membership.updated': {
         const ref = str(data.id);
@@ -251,12 +299,12 @@ export class WhopPaymentDriver extends BaseDriver implements PaymentDriver {
    * failed one a subscription update. The amount is `subtotal`, else `total`.
    */
   private paymentEvent(data: Json, status: PaymentEventStatus): Omit<PaymentEvent, 'raw'> {
-    const providerRef = str(data.checkout_configuration_id);
+    const providerRef = str(data.checkout_configuration_id) ?? str(data.checkout_configuration?.id);
     const chargeRef = str(data.id);
     const orderId = str(data.metadata?.order_id);
     const membership = str(data.membership_id) ?? str(data.membership?.id);
     const amount = whopMoney(data.subtotal ?? data.total, data.currency);
-    const renewal = providerRef === undefined && membership !== undefined;
+    const renewal = membership !== undefined && (providerRef === undefined || data.billing_reason === 'subscription_cycle');
     if (renewal) {
       if (status === 'succeeded' && chargeRef) {
         return { chargeRef, status, renewal: true, ...(amount ? { amount } : {}), subscription: { ref: membership as string, state: 'active' }, occurredAt: date(data.paid_at) ?? this.now() };
@@ -308,17 +356,39 @@ export class WhopPaymentDriver extends BaseDriver implements PaymentDriver {
     return { kind: 'redirect', providerRef: providerRef as string, url: url as string };
   }
 
-  private async latestPayment(checkoutId: string): Promise<Json | undefined> {
-    const configuration = await this.call('GET', `/checkout_configurations/${encodeURIComponent(checkoutId)}`, 'checkout.read');
-    const variantId = str(configuration.variant?.id);
+  private async checkoutPayment(checkoutId: string, chargeRef?: string | null): Promise<Json | undefined> {
+    const configuration = await this.readResource('checkout_configurations', checkoutId);
+    const variantId = str(configuration.variant?.id ?? configuration.variant_id);
     if (!variantId) return undefined;
     const query = new URLSearchParams({ account_id: this.cfg.accountId, variant_id: variantId, first: '10' });
-    const page = await this.call('GET', `/payments?${query.toString()}`, 'payments.list');
-    const list = Array.isArray(page.data) ? (page.data as Json[]) : [];
-    return list.find((p) => p.status === 'paid') ?? list[0];
+    const visited = new Set<string>();
+    let found: Json | undefined;
+    for (;;) {
+      const page = await this.call('GET', `/payments?${query.toString()}`, 'payments.list');
+      expectAnswer(Array.isArray(page.data), this.name, 'payments.list', 'payment list');
+      for (const row of page.data) {
+        const refs = [row.checkout_configuration_id, row.checkout_configuration?.id];
+        if (!refs.includes(checkoutId) && (!chargeRef || chargeRef !== row.id)) continue;
+        const order = row.metadata?.order_id;
+        const owners = [row.account_id, row.account?.id];
+        const valid = owners.every((v) => !v || v === this.cfg.accountId) && refs.every((v) => !v || v === checkoutId)
+          && (!order || !configuration.metadata?.order_id || order === configuration.metadata.order_id)
+          && (!row.variant_id || row.variant_id === variantId) && (!chargeRef || row.id === chargeRef);
+        expectAnswer(valid && !!str(row.id), this.name, 'payments.list', 'consistent checkout identity');
+        if (found?.status === 'paid' && row.status === 'paid' && row.id !== found.id) {
+          throw new LaunchwrightError('payments.whop.ambiguous', 'Several payments claim this checkout.');
+        }
+        if (!found || row.status === 'paid') found = row;
+      }
+      if (!page.page_info?.has_next_page) return found;
+      const cursor = str(page.page_info.end_cursor);
+      expectAnswer(cursor !== undefined && !visited.has(cursor), this.name, 'payments.list', 'new page cursor');
+      visited.add(cursor);
+      query.set('after', cursor);
+    }
   }
 
-  private call(method: 'GET' | 'POST', path: string, operation: string, body?: Json, idempotencyKey?: string): Promise<Json> {
+  private call(method: 'GET' | 'POST' | 'PATCH', path: string, operation: string, body?: Json, idempotencyKey?: string): Promise<Json> {
     return requestJson<Json>(this.fetchFn, {
       driver: this.name,
       operation,
@@ -326,7 +396,7 @@ export class WhopPaymentDriver extends BaseDriver implements PaymentDriver {
       url: `${WHOP_API_URLS[this.cfg.environment]}${path}`,
       headers: {
         authorization: `Bearer ${this.cfg.apiKey}`,
-        ...(this.cfg.apiVersionDate ? { 'api-version-date': this.cfg.apiVersionDate } : {}),
+        'api-version-date': this.cfg.apiVersionDate,
         ...(body ? { 'content-type': 'application/json' } : {}),
         ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}),
       },

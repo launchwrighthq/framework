@@ -1,0 +1,48 @@
+{
+  "id": "in_1Qsub",
+  "object": "invoice",
+  "billing_reason": "subscription_create",
+  "status": "paid",
+  "currency": "usd",
+  "amount_paid": 1500,
+  "subtotal": 1500,
+  "total": 1500,
+  "parent": {
+    "type": "subscription_details",
+    "subscription_details": {
+      "subscription": "sub_1QxyzABC",
+      "metadata": {
+        "order_id": "0190f0f0-0000-7000-8000-00000000a002"
+      }
+    }
+  },
+  "payments": {
+    "has_more": false,
+    "data": [
+      {
+        "status": "paid",
+        "currency": "usd",
+        "amount_paid": 1500,
+        "payment": {
+          "type": "payment_intent",
+          "payment_intent": "pi_1Qpaid"
+        }
+      }
+    ]
+  },
+  "lines": {
+    "has_more": false,
+    "data": [
+      {
+        "period": {
+          "end": 1797076800
+        },
+        "pricing": {
+          "price_details": {
+            "price": "price_1Monthly"
+          }
+        }
+      }
+    ]
+  }
+}

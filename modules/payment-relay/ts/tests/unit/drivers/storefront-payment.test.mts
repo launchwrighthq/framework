@@ -1,0 +1,59 @@
+import { hmacBase64, hmacHex } from '@launchwrighthq/kernel/crypto';
+import { money, StripePaymentDriver, WhopPaymentDriver } from '@launchwrighthq/payments';
+import { fakeClock, recordedFetch } from '@launchwrighthq/testing';
+import { expect, it } from 'vitest';
+import { StripeStorefrontPayment } from '../../../src/drivers/storefront-payment/storefront-stripe.mts';
+import { WhopStorefrontPayment } from '../../../src/drivers/storefront-payment/storefront-whop.mts';
+
+const scope = { account: 'biz_fixture', environment: 'sandbox' as const, installation: 'demo' };
+const clock = fakeClock('2026-12-22T00:00:00Z');
+const metadata = { order_id: 'order', relay_installation_id: 'demo', relay_checkout_id: 'checkout' };
+const amount = money('USD', 1200);
+const tagged = { amount, gross: money('USD', 1300), tax: money('USD', 100), checkoutId: 'checkout', installation: 'demo', orderId: 'order' };
+
+function stripe() {
+  const fetch = recordedFetch(new URL('../../../../fixtures/stripe/hosted.json', import.meta.url));
+  const payment = new StripePaymentDriver({ secretKey: 'fixture', webhookSecret: 'whsec_fixture' }, { fetch, clock });
+  return new StripeStorefrontPayment(payment, scope);
+}
+
+function whop() {
+  const fetch = recordedFetch(new URL('../../../../fixtures/whop/hosted.json', import.meta.url));
+  const payment = new WhopPaymentDriver({ apiKey: 'fixture', webhookSecret: 'ws_fixture', accountId: scope.account, environment: scope.environment }, { fetch, clock });
+  return new WhopStorefrontPayment(payment, scope);
+}
+
+function stripeReceipt(payment_status: string, livemode = false) {
+  const object = { id: 'cs_test', metadata, amount_subtotal: 1200, amount_total: 1300, currency: 'usd', payment_status,
+    status: 'complete', total_details: { amount_tax: 100 }, mode: 'payment', payment_intent: 'pi_test' };
+  const raw = Buffer.from(JSON.stringify({ type: 'checkout.session.completed', id: 'evt', livemode, data: { object } }));
+  const time = String(clock.now() / 1000);
+  const mac = hmacHex('whsec_fixture', [time + '.', raw]);
+  return { raw, headers: { 'stripe-signature': 't=' + time + ',v1=' + mac } };
+}
+
+it('keeps an unpaid session confirming and separates tax after payment', async () => {
+  const pending = stripeReceipt('unpaid');
+  expect(await stripe().resolveReceipt(pending.raw, pending.headers)).toMatchObject({ status: 'confirming' });
+  const paid = stripeReceipt('paid');
+  expect(await stripe().resolveReceipt(paid.raw, paid.headers)).toMatchObject({ ...tagged, chargeRef: 'pi_test' });
+  const live = stripeReceipt('paid', true);
+  await expect(stripe().verifyReceipt(live.raw, live.headers)).rejects.toMatchObject({ code: 'payment-relay.evidence' });
+});
+
+it('checks Whop totals and preserves the exact native plan', async () => {
+  const data = { id: 'pay_test', metadata, account_id: scope.account, status: 'paid', variant_id: 'plan_v1',
+    checkout_configuration_id: 'config', subtotal: 12, total: 13, net_amount: 11, currency: 'usd' };
+  const raw = Buffer.from(JSON.stringify({ type: 'payment.succeeded', id: 'evt', data }));
+  const time = String(clock.now() / 1000);
+  const mac = hmacBase64('ws_fixture', ['evt.' + time + '.', raw]);
+  const headers = { 'webhook-id': 'evt', 'webhook-timestamp': time, 'webhook-signature': 'v1,' + mac };
+  expect(await whop().resolveReceipt(raw, headers)).toMatchObject({ ...tagged, providerRef: 'config', planRef: 'plan_v1', net: money('USD', 1100) });
+});
+
+it('keeps calendar periods distinct from day intervals', async () => {
+  const offer = { title: 'Sample', productKey: 'sample', revision: 'v2', amount, billing: { kind: 'recurring' as const, unit: 'month' as const, count: 1 } };
+  expect(await stripe().inspectOffer(offer)).toBe('create');
+  expect(await whop().inspectOffer(offer)).toBe('blocked');
+  expect(await whop().inspectOffer({ ...offer, billing: { kind: 'recurring', unit: 'day', count: 30 } })).toBe('create');
+});

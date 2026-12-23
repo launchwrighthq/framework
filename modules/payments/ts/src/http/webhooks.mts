@@ -17,12 +17,11 @@ const STATUS: Record<string, number> = {
  * is still unread), lets the driver check them, and applies the event. The answer is
  * `200 { ok: true, outcome }`, also for a replay, so the provider stops its retries.
  */
-export async function receiveWebhook({ ctx }: HandlerArgs): Promise<{ ok: true; outcome: string }> {
+export async function receiveWebhook({ ctx }: HandlerArgs): Promise<{ ok: true; outcome: string; eventId?: string }> {
   const driver = ctx.params.driver ?? '';
   const raw = new Uint8Array(await ctx.req.arrayBuffer());
   try {
-    const outcome = await ctx.get(PAYMENTS).handleWebhook(driver, raw, ctx.req.headers);
-    return { ok: true, outcome };
+    return await ctx.get(PAYMENTS).webhookResponse(driver, raw, ctx.req.headers);
   } catch (error) {
     const status = error instanceof LaunchwrightError ? STATUS[error.code] : undefined;
     if (status === undefined || !(error instanceof LaunchwrightError)) throw error;

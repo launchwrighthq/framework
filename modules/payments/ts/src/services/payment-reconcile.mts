@@ -2,7 +2,7 @@
 // stale ones and the stale orders. Job `payments.reconcile` runs it under a leader lock.
 import { tenantScope } from '@launchwrighthq/db';
 import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
-import { and, asc, desc, eq, gt, inArray, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, lte, notInArray, sql } from 'drizzle-orm';
 import type { PaymentDriver } from '../drivers/payment/contract.mts';
 import { orders, type PaymentRow, payments } from '../schema.mts';
 import type { PaymentEvents } from './payment-events.mts';
@@ -33,6 +33,7 @@ export class PaymentReconcile {
     const since = new Date(now.getTime() - reconcile.maxAgeMs);
     const lateSince = new Date(now.getTime() - (reconcile.lateFillMaxAgeMs ?? reconcile.maxAgeMs));
     for (const name of this.base.deps.drivers.configured()) {
+      if (this.base.relays.has(name)) continue;
       const driver = this.base.deps.drivers.driver(name);
       if (!driver.supports('needsPolling')) continue;
       const deposit = driver.supports('depositAddress');
@@ -51,7 +52,7 @@ export class PaymentReconcile {
     const pending = await this.base.deps.db
       .select()
       .from(orders)
-      .where(and(eq(orders.state, 'pending'), lte(orders.createdAt, orderCutoff)))
+      .where(and(eq(orders.state, 'pending'), lte(orders.createdAt, orderCutoff), notInArray(orders.driver, [...this.base.relays.keys()])))
       .limit(reconcile.batch);
     for (const row of pending) summary.expiredOrders += (await this.base.expire('order', row, ['pending'])) ? 1 : 0;
     return summary;
@@ -86,6 +87,7 @@ export class PaymentReconcile {
         .update(payments)
         .set({ checkedAt: now, updatedAt: sql`${payments.updatedAt}` })
         .where(and(tenantScope(row.tenantId).of(payments), eq(payments.id, row.id)));
+      await this.base.checkDirect(name);
       const outcome = await this.events.apply(name, await driver.fetchStatus(row.providerRef as string, { chargeRef: row.chargeRef, seller: row.seller }));
       if (outcome === 'settled' || outcome === 'updated' || outcome === 'refunded') summary.changed += 1;
     } catch (error) {

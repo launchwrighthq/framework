@@ -1,0 +1,375 @@
+{
+  "format": 1,
+  "driver": "stripe",
+  "recorded": "2026-12-22",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/account",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "biz_fixture"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/balance",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "livemode": false
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.stripe.com/v1/products",
+        "headers": {},
+        "body": "name=Sample&metadata%5Brelay_installation_id%5D=demo&metadata%5Brelay_product%5D=sample"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.stripe.com/v1/prices",
+        "headers": {},
+        "body": "product=prod_fixture&unit_amount=1200&currency=usd&metadata%5Brelay_installation_id%5D=demo&metadata%5Brelay_product%5D=sample&metadata%5Brelay_revision%5D=v1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "plan_v1"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "livemode": false,
+          "active": true,
+          "name": "Sample",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/prices/plan_v1",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "plan_v1",
+          "livemode": false,
+          "active": true,
+          "product": "prod_fixture",
+          "unit_amount": 1200,
+          "currency": "usd",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample",
+            "relay_revision": "v1"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "livemode": false,
+          "active": true,
+          "name": "Sample",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/prices/plan_v1",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "plan_v1",
+          "livemode": false,
+          "active": true,
+          "product": "prod_fixture",
+          "unit_amount": 1200,
+          "currency": "usd",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample",
+            "relay_revision": "v1"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.stripe.com/v1/checkout/sessions",
+        "headers": {},
+        "body": "mode=payment&line_items%5B0%5D%5Bprice%5D=plan_v1&line_items%5B0%5D%5Bquantity%5D=1&client_reference_id=order&metadata%5Brelay_installation_id%5D=demo&metadata%5Brelay_checkout_id%5D=checkout&metadata%5Brelay_operation_id%5D=operation&metadata%5Border_id%5D=order&success_url=https%3A%2F%2Fstore.test%2Freturn&cancel_url=https%3A%2F%2Fstore.test%2Freturn&payment_intent_data%5Bmetadata%5D%5Brelay_installation_id%5D=demo&payment_intent_data%5Bmetadata%5D%5Brelay_checkout_id%5D=checkout&payment_intent_data%5Bmetadata%5D%5Brelay_operation_id%5D=operation&payment_intent_data%5Bmetadata%5D%5Border_id%5D=order"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "cs_test",
+          "url": "https://checkout.stripe.com/c/pay/cs_test"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/checkout/sessions/cs_test?expand[]=line_items",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "cs_test",
+          "url": "https://checkout.stripe.com/c/pay/cs_test",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_checkout_id": "checkout",
+            "relay_operation_id": "operation",
+            "order_id": "order"
+          },
+          "client_reference_id": "order",
+          "livemode": false,
+          "mode": "payment",
+          "status": "open",
+          "line_items": {
+            "has_more": false,
+            "data": [
+              {
+                "quantity": 1,
+                "price": {
+                  "id": "plan_v1"
+                }
+              }
+            ]
+          },
+          "success_url": "https://store.test/return",
+          "cancel_url": "https://store.test/return",
+          "amount_subtotal": 1200,
+          "currency": "usd"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/checkout/sessions/cs_test?expand[]=line_items",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "cs_test",
+          "url": "https://checkout.stripe.com/c/pay/cs_test",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_checkout_id": "checkout",
+            "relay_operation_id": "operation",
+            "order_id": "order"
+          },
+          "client_reference_id": "order",
+          "livemode": false,
+          "mode": "payment",
+          "status": "open",
+          "line_items": {
+            "has_more": false,
+            "data": [
+              {
+                "quantity": 1,
+                "price": {
+                  "id": "plan_v1"
+                }
+              }
+            ]
+          },
+          "success_url": "https://store.test/return",
+          "cancel_url": "https://store.test/return",
+          "amount_subtotal": 1200,
+          "currency": "usd"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/prices?active=true&limit=100",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "data": [
+            {
+              "id": "other",
+              "metadata": {}
+            }
+          ],
+          "has_more": true
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/prices?active=true&limit=100&starting_after=other",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "data": [
+            {
+              "id": "plan_v1",
+              "livemode": false,
+              "active": true,
+              "product": "prod_fixture",
+              "unit_amount": 1200,
+              "currency": "usd",
+              "metadata": {
+                "relay_installation_id": "demo",
+                "relay_product": "sample",
+                "relay_revision": "v1"
+              }
+            }
+          ],
+          "has_more": false
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/products/prod_fixture",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "prod_fixture",
+          "livemode": false,
+          "active": true,
+          "name": "Sample",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/prices/plan_v1",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "plan_v1",
+          "livemode": false,
+          "active": true,
+          "product": "prod_fixture",
+          "unit_amount": 1200,
+          "currency": "usd",
+          "metadata": {
+            "relay_installation_id": "demo",
+            "relay_product": "sample",
+            "relay_revision": "v1"
+          }
+        }
+      }
+    }
+  ]
+}

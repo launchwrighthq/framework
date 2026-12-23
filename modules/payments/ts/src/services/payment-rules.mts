@@ -30,6 +30,14 @@ export function unknownDriver(name: string): LaunchwrightError {
   return new LaunchwrightError('payments.driver.unknown', `No payment driver "${name}" is configured.`, { context: { driver: name } });
 }
 
+/** Network failure and an unreadable response can both follow a successful provider write. */
+export function uncertainWrite(cause: unknown, driver?: string): boolean {
+  if (!(cause instanceof LaunchwrightError)) return ['stripe', 'whop', 'payment-relay'].includes(driver ?? '');
+  if (cause.code !== 'payments.provider.status') return ['payments.provider.request', 'payments.provider.answer', 'payments.checkout.uncertain', 'payment-relay.evidence'].includes(cause.code);
+  const status = cause.context.status;
+  return typeof status !== 'number' || status >= 500 || status === 408 || status === 409;
+}
+
 export function addDays(at: Date, days: number): Date {
   return new Date(at.getTime() + days * DAY_MS);
 }
@@ -40,7 +48,8 @@ export function subjectOf(order: OrderRow): Subject {
 
 /** A row in a JSON-safe form, for audit rows: a bigint becomes a decimal string. */
 export function jsonRow<T extends object>(row: T): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === 'bigint' ? v.toString() : v]));
+  const privateFields = new Set(['checkout', 'metadata', 'lastError', 'proof']);
+  return Object.fromEntries(Object.entries(row).filter(([k]) => !privateFields.has(k)).map(([k, v]) => [k, typeof v === 'bigint' ? v.toString() : v]));
 }
 
 /** Header names in lower case, one value each. */

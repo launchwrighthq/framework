@@ -53,6 +53,7 @@
     "@launchwrighthq/notify": "workspace:*",
     "@launchwrighthq/observe": "workspace:*",
     "@launchwrighthq/ops": "workspace:*",
+    "@launchwrighthq/payment-relay": "workspace:*",
     "@launchwrighthq/payments": "workspace:*",
     "@launchwrighthq/perf": "workspace:*",
     "@launchwrighthq/proxy": "workspace:*",

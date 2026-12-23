@@ -1,5 +1,6 @@
 // The webhook part of `PaymentService`: the checked webhook request, and the stored provider
 // events of `payments_events` that job `payments.events.retry` applies again with a step backoff.
+import { isDeepStrictEqual } from 'node:util';
 import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel';
 import { stepBackoffMs } from '@launchwrighthq/queue';
 import { and, asc, eq, lte } from 'drizzle-orm';
@@ -23,13 +24,58 @@ export class PaymentWebhooks {
    * the event id, so a second delivery of the same event changes nothing.
    */
   async handleWebhook(name: string, raw: Uint8Array, headers: Headers | Record<string, string | string[] | undefined>): Promise<ApplyOutcome> {
+    return (await this.accept(name, raw, headers)).outcome;
+  }
+
+  async response(name: string, raw: Uint8Array, headers: Headers): Promise<{ ok: true; outcome: string; eventId?: string }> {
+    const { outcome, eventId } = await this.accept(name, raw, headers);
+    if (this.base.deps.drivers.factoryName(name) !== 'payment-relay') return { ok: true, outcome };
+    if (!eventId) {
+      throw new LaunchwrightError('payments.not_settled', 'The callback still needs its payment.');
+    }
+    const status = outcome === 'duplicate' || outcome === 'already' ? 'duplicate' : outcome === 'ignored' ? 'ignored' : 'applied';
+    return { ok: true, eventId, outcome: status };
+  }
+
+  private async accept(name: string, raw: Uint8Array, headers: Headers | Record<string, string | string[] | undefined>): Promise<{ outcome: ApplyOutcome; eventId?: string }> {
     const driver = this.base.driver(name);
-    if (!driver.supports('webhooks')) throw unknownDriver(name);
+    if (this.base.relays.has(name) || !driver.supports('webhooks')) throw unknownDriver(name);
     const event = await driver.verifyWebhook(raw, normalizeHeaders(headers));
-    if (event === null) return 'ignored';
+    if (event === null) return { outcome: 'ignored' };
+    if (this.base.deps.drivers.factoryName(name) === 'payment-relay' && !event.eventId) {
+      throw new LaunchwrightError('payments.webhook.invalid', 'A relay callback needs a delivery identifier.');
+    }
+    await this.base.checkDirect(name);
     const eventId = event.eventId ?? `body:${bodyDigest(raw)}`;
-    if (!this.storedEvents().store || event.precheck) return this.events.apply(name, event, { eventId });
-    return this.receiveStored(name, event, eventId);
+    if (this.base.deps.drivers.factoryName(name) === 'payment-relay') {
+      return { outcome: await this.receiveRelay(name, event, eventId), eventId };
+    }
+    if (!this.storedEvents().store || event.precheck) {
+      return { outcome: await this.events.apply(name, event, { eventId }), eventId };
+    }
+    return { outcome: await this.receiveStored(name, event, eventId), eventId };
+  }
+
+  /** A callback commits its normalized evidence and payment effects together before acknowledgement. */
+  private receiveRelay(name: string, event: PaymentEvent, eventId: string): Promise<ApplyOutcome> {
+    return this.base.deps.db.transaction(async (tx) => {
+      const evidence = eventJson(event);
+      const [saved] = await tx.insert(providerEvents).values({ driver: name, eventId, event: evidence }).onConflictDoNothing().returning();
+      if (!saved) {
+        const [prior] = await tx.select().from(providerEvents).where(and(eq(providerEvents.driver, name), eq(providerEvents.eventId, eventId)));
+        if (prior?.state !== 'processed' || !isDeepStrictEqual(prior.event, evidence)) {
+          throw new LaunchwrightError('payments.reference.conflict', 'A relay delivery identifier refers to different evidence.');
+        }
+        return 'duplicate';
+      }
+      const outcome = await this.events.apply(name, event, { tx, eventId });
+      if (!['settled', 'updated', 'refunded', 'disputed', 'already', 'duplicate', 'ignored'].includes(outcome)) {
+        throw new LaunchwrightError('payments.not_settled', 'The callback still needs its payment.');
+      }
+      if (event.status && outcome === 'ignored') throw new LaunchwrightError('payments.reference.conflict', 'The payment cannot accept this delivery.');
+      await tx.update(providerEvents).set({ state: 'processed', outcome, attempts: 1, processedAt: this.base.now() }).where(eq(providerEvents.id, saved.id));
+      return outcome;
+    });
   }
 
   /**
@@ -85,6 +131,7 @@ export class PaymentWebhooks {
     const event = eventFromJson(row.event);
     const attempts = row.attempts + 1;
     try {
+      if (!opts.rethrow) await this.base.checkDirect(row.driver);
       const outcome = await this.events.apply(row.driver, event, { eventId: row.eventId });
       await this.base.deps.db
         .update(providerEvents)

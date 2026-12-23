@@ -93,6 +93,7 @@ export const paymentsProvider = provider({
   },
   boot(app) {
     app.get(PAYMENT_DRIVERS).checkDrivers();
+    app.get(PAYMENT_DRIVERS).checkMerchants();
     app.get(FX_SOURCES).checkDrivers();
     // After the check, so a boot that refuses its sources leaves no refresh schedule behind.
     const fx = app.get(CONFIG).section<PaymentsConfig>('payments').fx;
