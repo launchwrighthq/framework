@@ -9,7 +9,7 @@ export const FORM_CSS = `
 .lw-console-chip-picker .lw-toggle-group__item--on, .lw-console-chip-picker .lw-toggle-group__item--on:hover { border-color: var(--lw-color-primary); background: color-mix(in srgb, var(--lw-color-primary) 8%, transparent); color: var(--lw-color-primary); }
 .lw-console-chip-picker .lw-toggle-group__item--on:active { background: color-mix(in srgb, var(--lw-color-primary) 16%, transparent); }
 .lw-console-form-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
-.lw-console-form-layout[data-aside="true"] { grid-template-columns: minmax(0, 1fr) minmax(280px, 440px); }
+.lw-console-form-layout[data-aside="true"] { grid-template-columns: minmax(0, 1fr) clamp(280px, 40%, 440px); }
 .lw-console-form-main { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 .lw-console-form-aside { position: sticky; top: 88px; min-width: 0; }
 .lw-console-form-section { border-radius: var(--lw-console-card-radius); box-shadow: var(--lw-console-card-shadow); }

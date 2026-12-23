@@ -73,6 +73,7 @@ button.lw-console-share:focus-visible { box-shadow: var(--lw-focus-ring); }
 .lw-console-counters[data-look="cards"] .lw-console-counter-rows > * + * { border-top: 0; }
 
 .lw-console-range { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.lw-console-range > .lw-checkbox { min-height: 36px; }
 .lw-console-range[data-variant="ghost"] { gap: 4px; align-items: center; }
 .lw-console-range-field { position: relative; display: inline-flex; flex-wrap: wrap; gap: 6px 8px; align-items: flex-end; min-width: 0; }
 .lw-console-range[data-variant="ghost"] .lw-console-range-field { flex-wrap: nowrap; gap: 0; align-items: center; }

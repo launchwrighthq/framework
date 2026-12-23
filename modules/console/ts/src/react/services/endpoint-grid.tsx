@@ -25,22 +25,22 @@ export interface EndpointGridProps<R> extends Omit<DataGridSourceProps<R>, 'sour
   path: string;
   /** Turns the answer into a page. Default: the answer is `{ rows, total?, nextCursor? }`. */
   read?: (answer: unknown) => GridPage<R>;
-  /** More query keys. */
+  /** More query keys. A change of `path` or `query` reads again. */
   query?: Query;
 }
 
 export function EndpointGrid<R>({ module, path, read, query, ...grid }: EndpointGridProps<R>): ReactNode {
   const { client } = useConsole();
-  const [missing, setMissing] = useState(false);
-  if (missing) return <PendingModule module={module} path={`/v1/console${path}`} />;
+  const [missing, setMissing] = useState<string | null>(null);
+  if (missing === path) return <PendingModule module={module} path={`/v1/console${path}`} />;
   const source = async (q: GridQuery, signal: AbortSignal): Promise<GridPage<R>> => {
     try {
       const answer = await client.get<unknown>(path, { ...gridQuery(q), ...query }, signal);
       return read ? read(answer) : (answer as GridPage<R>);
     } catch (err) {
-      if (isMissingEndpoint(err)) setMissing(true);
+      if (isMissingEndpoint(err)) setMissing(path);
       throw err;
     }
   };
-  return <DataGrid {...grid} source={source} />;
+  return <DataGrid {...grid} source={source} refreshKey={JSON.stringify([path, query ?? null, grid.refreshKey ?? null])} />;
 }

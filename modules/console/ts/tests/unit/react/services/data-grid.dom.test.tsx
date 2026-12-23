@@ -358,6 +358,36 @@ describe('DataGrid with rows', () => {
   });
 });
 
+describe('EndpointGrid read', () => {
+  const routes: Route = (c) => (c.path === '/keys' ? { body: { rows: [{ id: 'k1', name: `Key of ${c.search.get('owner')}`, email: '' }], total: 1 } } : undefined);
+
+  const history = createMemoryHistory('/');
+
+  function grid(client: ReturnType<typeof fakeApi>['client'], path: string, owner: string) {
+    return (
+      <WithConsole me={meOf(['console.enter'])} client={client} history={history}>
+        <EndpointGrid<Row> id="keys" label="Keys" module="apikeys" path={path} query={{ owner }} rowKey={(r) => r.id} columns={[{ key: 'name', label: 'Name' }]} />
+      </WithConsole>
+    );
+  }
+
+  it('reads again when only the fixed query changes', async () => {
+    const { client } = fakeApi([routes, preferenceRoutes]);
+    const view = render(grid(client, '/keys', 'ann'));
+    await screen.findByText('Key of ann');
+    view.rerender(grid(client, '/keys', 'bob'));
+    expect(await screen.findByText('Key of bob')).toBeTruthy();
+  });
+
+  it('drops the pending notice of a missing endpoint when the path changes', async () => {
+    const { client } = fakeApi([routes, preferenceRoutes]);
+    const view = render(grid(client, '/absent', 'ann'));
+    await screen.findByText(/\/v1\/console\/absent/);
+    view.rerender(grid(client, '/keys', 'ann'));
+    expect(await screen.findByText('Key of ann')).toBeTruthy();
+  });
+});
+
 describe('EndpointGrid empty state', () => {
   function mountEmpty(path: string) {
     const rows: Route = (c) => (c.path === '/keys' ? { body: { rows: [], total: 0 } } : undefined);

@@ -20,6 +20,8 @@ export interface ChartMark {
 }
 
 const MARGIN = { top: 8, right: 8, bottom: 0, left: 0 };
+/** The top margin of a chart with a mark: the label of the mark sits over the plot, clear of the bars. */
+const MARK_LABEL_HEIGHT = 20;
 const GRID = 'var(--lw-console-line, var(--lw-color-outline-variant))';
 const INK = 'var(--lw-color-on-surface-variant)';
 
@@ -120,7 +122,7 @@ export function CartesianChart(p: CartesianChartProps): ReactNode {
   return (
     <ChartFrame label={p.label} height={p.height} loading={p.loading} shape={p.shape} legendCount={p.series.length} empty={p.empty} {...(p.emptyText === undefined ? {} : { emptyText: p.emptyText })} legend={p.legend} kind="cartesian">
       {(width) => (
-        <Chart width={width} height={p.height} data={p.rows as ChartRow[]} margin={MARGIN} accessibilityLayer aria-label={p.label}>
+        <Chart width={width} height={p.height} data={p.rows as ChartRow[]} margin={p.mark === undefined ? MARGIN : { ...MARGIN, top: MARK_LABEL_HEIGHT }} accessibilityLayer aria-label={p.label}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={GRID} />
           <XAxis dataKey="at" tickLine={false} axisLine={false} tick={axisTick('x', tick)} {...(p.xTicks ? { ticks: [...p.xTicks], interval: 0 } : { minTickGap: 16 })} />
           <YAxis
@@ -139,7 +141,7 @@ export function CartesianChart(p: CartesianChartProps): ReactNode {
               {...(p.markAtEnd ? { position: 'end' as const } : {})}
               stroke={INK}
               strokeDasharray="4 4"
-              label={{ value: p.mark.label, position: 'insideTopLeft', fill: INK, fontSize: 11 }}
+              label={{ value: p.mark.label, position: 'top', fill: INK, fontSize: 11 }}
             />
           )}
           {p.children}

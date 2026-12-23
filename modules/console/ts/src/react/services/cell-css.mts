@@ -17,7 +17,7 @@ export const CELL_CSS = `
 .lw-console-person { display: inline-flex; gap: 10px; align-items: center; min-width: 0; max-width: 100%; }
 .lw-console-person-avatar { flex: none; width: 28px; height: 28px; background: var(--lw-color-surface-container); color: var(--lw-console-ink); font-size: 11px; font-weight: 600; }
 .lw-console-person .lw-console-lines > .lw-console-cut:first-child { font-weight: 500; }
-.lw-console-time-cell { display: inline-flex; }
+.lw-console-time-cell { display: inline-flex; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lw-console-pill { height: 22px; padding: 0 9px; font-weight: 500; }
 .lw-console-pill[data-tone="primary"] { background: var(--lw-color-primary); color: var(--lw-color-on-primary); }
 .lw-console-pill[data-tone="warning"] { background: var(--lw-color-warning); color: var(--lw-color-on-warning); }
