@@ -96,6 +96,14 @@ describe('syncTargets', () => {
     expect(syncTargets(root, cfg).content).not.toContain('DEVBOX_SETUP_OUTPUTS');
   });
 
+  it('writes DEVBOX_GIT_OBJECTS only when testing.targets.devbox.gitObjects is set', async () => {
+    const root = await workspace();
+    const own = testingConfig.parse({ targets: { devbox: { gitObjects: 'head' } } });
+    expect(syncTargets(root, own).content).toContain('DEVBOX_GIT_OBJECTS=head\n');
+    expect(syncTargets(root, cfg).content).not.toContain('DEVBOX_GIT_OBJECTS');
+    expect(testingConfig.safeParse({ targets: { devbox: { gitObjects: 'all' } } }).success).toBe(false);
+  });
+
   it('writes the setup command, the setup inputs, the forwarded names and a config service', async () => {
     const root = await workspace();
     const own = testingConfig.parse({
