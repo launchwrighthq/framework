@@ -1,0 +1,12 @@
+/* GENERATED from content-swap.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
+@layer theme, base, components.lw-kit, components.lw-console, utilities;
+@layer components.lw-kit {
+.lw-content-swap { box-sizing: border-box; min-width: 0; }
+.lw-content-swap[data-swap="out"] > .lw-content-swap__content { opacity: 0; transition: opacity 120ms var(--lw-ease, ease); }
+.lw-content-swap[data-swap="in"] > .lw-content-swap__content, .lw-content-swap__placeholder { animation: lw-content-swap-in 200ms var(--lw-ease-out, ease-out); }
+@keyframes lw-content-swap-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .lw-content-swap[data-swap="out"] > .lw-content-swap__content { transition: none; }
+  .lw-content-swap[data-swap="in"] > .lw-content-swap__content, .lw-content-swap__placeholder { animation: none; }
+}
+}

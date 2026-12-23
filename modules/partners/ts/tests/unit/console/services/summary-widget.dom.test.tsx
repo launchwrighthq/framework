@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 // The partner summary widget on a dashboard board in jsdom: the claims, the confirmed claims and
 // the sums per currency of one range.
-import { ConsoleApp, consolePage, createConsoleClient, createMemoryHistory, WidgetBoard } from '@launchwrighthq/console/react';
+import { ConsoleApp, consolePage, createConsoleClient, createMemoryHistory } from '@launchwrighthq/console/react';
+import { WidgetBoard } from '@launchwrighthq/console/react/board';
 import { createToastStore } from '@launchwrighthq/ui/react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';

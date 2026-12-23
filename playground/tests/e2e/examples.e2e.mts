@@ -21,6 +21,8 @@ const PUBLISH = join(REPO, 'tools', 'docs', 'examples-publish.mts');
 const KIT_GROUPS = ['Content', 'Controls', 'Feedback', 'Inputs', 'Navigation', 'Overlays'];
 /** The count of the tests that share the routes of one example. */
 const ROUTE_TESTS = 4;
+/** The count of the tests that share the story groups of one kit. */
+const STORY_TESTS = 3;
 
 let scratch = '';
 let site: PagesSite | undefined;
@@ -91,11 +93,33 @@ async function expectedCases(kit: 'react' | 'solid'): Promise<Map<string, { grou
 }
 
 /** The story ids and their case counts on the UI elements page that `page` shows. */
-async function shownCases(page: Page): Promise<Record<string, number>> {
-  const cards = page.locator('[data-story]');
-  const out: Record<string, number> = {};
-  for (const card of await cards.all()) out[(await card.getAttribute('data-story')) as string] = await card.locator('[data-preset]').count();
-  return out;
+function shownCases(page: Page): Promise<Record<string, number>> {
+  return page.locator('[data-story]').evaluateAll((cards) => Object.fromEntries(cards.map((card) => [card.getAttribute('data-story') ?? '', card.querySelectorAll('[data-preset]').length])));
+}
+
+type StoryCases = Awaited<ReturnType<typeof expectedCases>>;
+
+/**
+ * Tests that open the UI elements page of each story group of `kit`, in `STORY_TESTS` parts so no
+ * test runs past the test time limit. `groupsOf` gives the label and the path of each group.
+ */
+function storyTests(name: string, kit: 'react' | 'solid', groupsOf: (page: Page, expected: StoryCases) => Promise<string[][]>): void {
+  let expected: StoryCases;
+  test.beforeAll(async () => {
+    expected = await expectedCases(kit);
+  });
+  for (let part = 0; part < STORY_TESTS; part += 1) {
+    test(`shows part ${part + 1} of the stories of the ${name} kit at each preset in the UI elements pages`, async ({ page }) => {
+      const groups = await groupsOf(page, expected);
+      expect(groups.map(([label]) => label)).toEqual(expect.arrayContaining(KIT_GROUPS));
+      for (const [label, href] of groups.filter((_, i) => i % STORY_TESTS === part)) {
+        await page.goto(`${origin()}${href}`);
+        await expect(page.locator('[data-story]').first()).toBeVisible();
+        const want = Object.fromEntries([...expected].filter(([, s]) => s.group === label).map(([id, s]) => [id, s.cases]));
+        expect(await shownCases(page), label).toEqual(want);
+      }
+    });
+  }
 }
 
 test.beforeAll(async () => {
@@ -138,19 +162,12 @@ test.describe('the built Admin example app', () => {
     await expect(operator).toHaveText(['Demo Operator', 'demo.operator@example.com']);
   });
 
-  test('shows each story of the admin kit at each preset in the UI elements pages', async ({ page }) => {
-    const expected = await expectedCases('react');
+  storyTests('admin', 'react', async (_page, expected) => {
     // The sidebar links of the UI elements pages: one per story group, at `/ui-elements/<kebab group>`.
     const slugs = new Set((await routesOf('admin')).filter((r) => r.startsWith('/ui-elements/')).map((r) => r.slice('/ui-elements/'.length)));
     const groups = [...new Set([...expected.values()].map((s) => s.group))].filter((g) => slugs.has(kebab(g))).map((g) => [g, `${base}ui-elements/${kebab(g)}`]);
-    expect(groups.map(([label]) => label)).toEqual(expect.arrayContaining(KIT_GROUPS));
     expect(groups).toHaveLength(slugs.size);
-    for (const [label, href] of groups) {
-      await page.goto(`${origin()}${href}`);
-      await expect(page.locator('[data-story]').first()).toBeVisible();
-      const want = Object.fromEntries([...expected].filter(([, s]) => s.group === label).map(([id, s]) => [id, s.cases]));
-      expect(await shownCases(page), label).toEqual(want);
-    }
+    return groups;
   });
 
   routeTests('admin', '', '.lw-console-demo-banner');
@@ -174,17 +191,9 @@ test.describe('the built Client example app', () => {
     });
   }
 
-  test('shows each story of the client kit at each preset in the UI elements pages', async ({ page }) => {
-    const expected = await expectedCases('solid');
+  storyTests('client', 'solid', async (page) => {
     await page.goto(`${origin()}${entry.base}ui-elements?platform=web`);
-    const groups = await page.locator('nav.lw-demo-ui__groups a').evaluateAll((links) => links.map((a) => [a.textContent?.trim() ?? '', a.getAttribute('href') ?? '']));
-    expect(groups.map(([label]) => label)).toEqual(expect.arrayContaining(KIT_GROUPS));
-    for (const [label, href] of groups) {
-      await page.goto(`${origin()}${href}`);
-      await expect(page.locator('[data-story]').first()).toBeVisible();
-      const want = Object.fromEntries([...expected].filter(([, s]) => s.group === label).map(([id, s]) => [id, s.cases]));
-      expect(await shownCases(page), label).toEqual(want);
-    }
+    return page.locator('nav.lw-demo-ui__groups a').evaluateAll((links) => links.map((a) => [a.textContent?.trim() ?? '', a.getAttribute('href') ?? '']));
   });
 
   routeTests('client', '?platform=web', '[data-lw-demo-banner]');

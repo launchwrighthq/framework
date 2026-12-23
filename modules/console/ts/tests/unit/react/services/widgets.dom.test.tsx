@@ -2,21 +2,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ConsoleApp, consolePage, createMemoryHistory, defineWidget, type PageEntry, WidgetBoard, widgetChoice, type WidgetProps } from '../../../../src/react/index.mts';
-import { fakeApi, meOf, preferenceRoutes, type Route, WithConsole } from '../../../support/dom.tsx';
+import { ConsoleApp, consolePage, createMemoryHistory, defineWidget, type PageEntry, widgetChoice, type WidgetProps } from '../../../../src/react/index.mts';
+import { WidgetBoard } from '../../../../src/react/services/board.tsx';
+import { fakeApi, meOf, preferenceRoutes, preferenceStore, type Route, WithConsole } from '../../../support/dom.tsx';
 
 afterEach(() => cleanup());
-
-/** A preference store that keeps each saved value, so a second mount reads what the first one saved. */
-function keptPreferences(): Route {
-  const kept = new Map<string, unknown>();
-  return (c) => {
-    if (!c.path.startsWith('/preferences/')) return undefined;
-    const key = decodeURIComponent(c.path.slice('/preferences/'.length));
-    if (c.method === 'PUT') kept.set(key, (c.body as { value: unknown }).value);
-    return { body: { key, value: kept.get(key) ?? null } };
-  };
-}
 
 function Shows({ range, filters }: WidgetProps): ReactNode {
   return <p data-shows>{`${range ?? 'none'} ${Object.values(filters).join(',')}`}</p>;
@@ -55,7 +45,7 @@ const shown = (id: string): string | null | undefined => document.querySelector(
 
 describe('WidgetBoard', () => {
   it('passes a new range to one widget and keeps the range of the other', async () => {
-    mount(keptPreferences());
+    mount(preferenceStore());
     await waitFor(() => expect(shown('jobs.finished')).toBe('30d '));
     fireEvent.change(screen.getByRole('combobox', { name: 'Jobs finished: Range' }), { target: { value: '7d' } });
     await waitFor(() => expect(shown('jobs.finished')).toBe('7d '));
@@ -63,26 +53,24 @@ describe('WidgetBoard', () => {
   });
 
   it('keeps the range and the filter of a widget through a reload', async () => {
-    const store = keptPreferences();
+    const store = preferenceStore();
     const api = mount(store);
     await waitFor(() => expect(shown('jobs.finished')).toBe('30d '));
     fireEvent.change(screen.getByRole('combobox', { name: 'Jobs finished: Range' }), { target: { value: 'today' } });
     fireEvent.change(screen.getByRole('combobox', { name: 'Jobs finished: Action' }), { target: { value: 'login' } });
     await waitFor(() => expect(shown('jobs.finished')).toBe('today login'));
-    const last = api.calls.filter((c) => c.method === 'PUT' && c.path === '/preferences/dashboard.layout').at(-1);
-    expect(last?.body).toEqual({ value: { order: ['jobs.finished', 'accounts.total'], hidden: [], widgets: { 'jobs.finished': { range: 'today', filters: { action: 'login' } } } } });
     cleanup();
+    const last = api.calls.filter((c) => c.method === 'PUT' && c.path === '/preferences/dashboard.layout').at(-1);
+    expect(last?.body).toEqual({ value: { widgets: { 'jobs.finished': { range: 'today', filters: { action: 'login' } } } } });
     mount(store);
     await waitFor(() => expect(shown('jobs.finished')).toBe('today login'));
     expect(shown('accounts.total')).toBe('all ');
   });
 
-  it('hides a widget from its menu', async () => {
-    mount(keptPreferences());
+  it('draws no menu, grip or corner outside edit mode', async () => {
+    mount(preferenceStore());
     await waitFor(() => expect(shown('accounts.total')).toBe('all '));
-    fireEvent.click(screen.getByRole('button', { name: 'Accounts: menu' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Hide' }));
-    await waitFor(() => expect(document.querySelector('[data-widget="accounts.total"]')).toBeNull());
+    expect(screen.getAllByRole('button').map((el) => el.textContent)).toEqual(['Edit layout']);
   });
 });
 
@@ -96,9 +84,11 @@ describe('WidgetBoard in the shell', () => {
     await screen.findByRole('heading', { level: 1, name: 'Board' });
     const edit = await within(row()).findByRole('button', { name: 'Edit layout' });
     expect(document.querySelector('.lw-console-board .lw-console-actions')).toBeNull();
+    await waitFor(() => expect(edit).toHaveProperty('disabled', false));
     fireEvent.click(edit);
-    expect(within(row()).getByRole('button', { name: 'Done' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('list', { name: 'Widgets' })).toBeTruthy();
+    expect(within(row()).getAllByRole('button').map((el) => el.getAttribute('aria-label') ?? el.textContent)).toEqual(['Add a widget', 'Done']);
+    fireEvent.click(within(row()).getByRole('button', { name: 'Done' }));
+    expect(within(row()).getByRole('button', { name: 'Edit layout' })).toBeTruthy();
   });
 });
 
@@ -117,7 +107,28 @@ describe('widgetChoice', () => {
   });
 });
 
+describe('widgetChoice with a custom range', () => {
+  const custom = '2026-12-01T00:00:00.000Z/2026-12-08T00:00:00.000Z';
+
+  it('keeps a custom range for a widget with ranges', () => {
+    expect(widgetChoice(JOBS, { range: custom }).range).toBe(custom);
+  });
+
+  it('gives the default range to a widget that takes no custom one', () => {
+    const fixed = defineWidget({ id: 'fixed', title: 'Fixed', ranges: ['7d', '30d'], customRange: false, component: Shows });
+    expect(widgetChoice(fixed, { range: custom }).range).toBe('7d');
+  });
+});
+
 describe('defineWidget', () => {
+  it.each([
+    [{ span: 5 }, /span/],
+    [{ h: 1 }, /h 1 is not/],
+    [{ h: 25 }, /h 25 is not/],
+  ])('refuses a size outside the board: %j', (size, message) => {
+    expect(() => defineWidget({ id: 'x', title: 'X', component: Shows, ...(size as object) })).toThrow(message);
+  });
+
   it('refuses a default range outside the ranges', () => {
     expect(() => defineWidget({ id: 'x', title: 'X', ranges: ['7d'], defaultRange: '30d', component: Shows })).toThrow(/defaultRange "30d" is not in ranges/);
   });

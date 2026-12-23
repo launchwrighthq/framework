@@ -16,8 +16,11 @@ export interface ToggleItem extends ChoiceItem {
   unavailable?: string | undefined;
 }
 
-/** `bar`: 32 px, for a filter bar. `field`: 36 px, as tall as an input. `compact`: 28 px items in one frame, for icons. */
-export type ToggleLook = 'bar' | 'field' | 'compact';
+/**
+ * `bar`: 32 px, for a filter bar. `field`: 36 px, as tall as an input. `compact`: 28 px items in one
+ * frame, for icons. `segmented`: items of one width on a 36 px track, for two to five views.
+ */
+export type ToggleLook = 'bar' | 'field' | 'compact' | 'segmented';
 
 export interface ToggleGroupProps {
   /** The name of the group for assistive technology. */
@@ -29,6 +32,8 @@ export interface ToggleGroupProps {
   look?: ToggleLook;
   /** Shows one select in place of the row when the row does not fit. Without it the items wrap. */
   fold?: boolean;
+  /** Gives the `segmented` look the full width of its place. */
+  fullWidth?: boolean | undefined;
   class?: string;
 }
 
@@ -80,7 +85,7 @@ function Row(props: ToggleGroupProps): JSX.Element {
       ref={root}
       role={folded() ? undefined : 'group'}
       aria-label={folded() ? undefined : props.label}
-      class={cx(k('root', !folded() && look() !== 'bar' && look(), props.fold && 'fold'), props.class)}
+      class={cx(k('root', !folded() && look() !== 'bar' && look(), !folded() && look() === 'segmented' && props.fullWidth && 'full', props.fold && 'fold'), props.class)}
     >
       <Show
         when={folded()}

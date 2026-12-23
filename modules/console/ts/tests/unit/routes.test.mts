@@ -22,6 +22,16 @@ describe('preferences', () => {
     expect(await (await t.call(OWNER.userId, '/v1/console/preferences/grid.audit')).json()).toEqual({ key: 'grid.audit', value: null });
   });
 
+  it('deletes the saved value when a console saves null', async () => {
+    t = await bootConsole();
+    await t.call(VIEWER.userId, '/v1/console/preferences/grid.audit', json('PUT', { value: { order: ['at'], hidden: [] } }));
+    const reset = await t.call(VIEWER.userId, '/v1/console/preferences/grid.audit', json('PUT', { value: null }));
+    expect(reset.status).toBe(200);
+    expect(await reset.json()).toEqual({ key: 'grid.audit', value: null });
+    expect(await (await t.call(VIEWER.userId, '/v1/console/preferences/grid.audit')).json()).toEqual({ key: 'grid.audit', value: null });
+    expect((await t.call(VIEWER.userId, '/v1/console/preferences/grid.audit', json('PUT', { value: null }))).status).toBe(200);
+  });
+
   it('refuses a bad key with 400 and a value over the size limit with 400', async () => {
     t = await bootConsole({ config: { console: { preferences: { maxBytes: 256 } } } });
     const bad = await t.call(VIEWER.userId, '/v1/console/preferences/Bad%20Key');

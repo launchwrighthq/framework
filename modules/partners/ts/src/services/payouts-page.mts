@@ -3,6 +3,7 @@
 // ledger and the payouts.
 import type { Db } from '@launchwrighthq/db';
 import type { PartnerRow, PayoutRow } from '../schema.mts';
+import type { Window } from './facts-range.mts';
 import { type Balance, balanceOf, type EarningGroup, earnedOf, earningsOf, type EarningsRow, type ShareBases, shareBasesOf, withdrawnOf } from './ledger-read.mts';
 import { waitingOf } from './ledger-waiting.mts';
 import { type PayoutService, payoutsVisible } from './payouts.mts';
@@ -53,8 +54,8 @@ export interface SettlementsQuery {
   /** The window of the Earned tile; null is all time. */
   earnedIn: { from: Date; to: Date } | null;
   group: EarningGroup;
-  /** The first day of the earnings table; null is all time. */
-  earningsFrom: Date | null;
+  /** The window of the earnings table. */
+  earningsIn: Window;
   now: Date;
 }
 
@@ -85,7 +86,7 @@ export async function settlementsPage(db: Db, p: PartnerRow, q: SettlementsQuery
     earnedOf(db, p.id, q.earnedIn),
     withdrawnOf(db, p.id),
     deps.payouts.list(p.id),
-    earningsOf(db, p.id, { group: q.group, from: q.earningsFrom, now: q.now }),
+    earningsOf(db, p.id, { group: q.group, ...q.earningsIn, now: q.now }),
     shareBasesOf(db, p),
     waitingOf(db, p),
   ]);

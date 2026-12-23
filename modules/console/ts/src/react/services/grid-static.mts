@@ -1,6 +1,8 @@
 // The page of a DataGrid that holds its rows (`rows` instead of `source`): the filters, the search,
 // the sort and the page run on the client. Pure functions, so each rule has a unit test.
+import { multiValues, rangeKeysOf } from './grid-filter-values.mts';
 import type { GridState } from './grid-state.mts';
+import type { GridFilterType } from './grid-types.mts';
 
 /** The URL key of the search box. */
 export const SEARCH_KEY = 'q';
@@ -9,8 +11,11 @@ export const SEARCH_KEY = 'q';
 export const STATIC_ROWS_WARN = 1000;
 
 export interface StaticOptions {
-  /** The type of each filter key. A `select` or `chips` filter matches the whole value, a `text` filter a part. */
-  filterTypes: Readonly<Record<string, 'text' | 'select' | 'chips'>>;
+  /**
+   * The type of each filter key. A `select` or `chips` filter matches the whole value, a `text`
+   * filter a part, and a `multi` filter one of its values. A range filter holds its two ends.
+   */
+  filterTypes: Readonly<Record<string, GridFilterType>>;
   /** The keys the search box reads. */
   searchKeys: readonly string[];
 }
@@ -23,18 +28,38 @@ export function valueText(value: unknown): string {
 }
 
 const field = (row: unknown, key: string): unknown => (row as Record<string, unknown>)[key];
+const blank = (value: unknown): boolean => value === null || value === undefined || value === '';
+
+/** The milliseconds of a date value, for a compare with an instant. */
+const timeOf = (value: unknown): number => (typeof value === 'number' ? value : value instanceof Date ? value.getTime() : Date.parse(String(value)));
+
+/** Checks the two ends of a range filter. The last instant is outside a `date-range`, and the last number inside a `number-range`. */
+function inRange(value: unknown, type: 'date-range' | 'number-range', from: string | undefined, to: string | undefined): boolean {
+  if (from === undefined && to === undefined) return true;
+  if (blank(value)) return false;
+  if (type === 'date-range') {
+    const at = timeOf(value);
+    return (from === undefined || at >= Date.parse(from)) && (to === undefined || at < Date.parse(to));
+  }
+  const n = Number(value);
+  return (from === undefined || n >= Number(from)) && (to === undefined || n <= Number(to));
+}
 
 function matches(row: unknown, filters: Readonly<Record<string, string>>, opts: StaticOptions): boolean {
+  const ranges = Object.entries(opts.filterTypes).flatMap(([key, type]) => (type === 'date-range' || type === 'number-range' ? [{ key, type, ends: rangeKeysOf(key) }] : []));
+  const ends = new Set(ranges.flatMap((range) => [range.ends.from, range.ends.to]));
+  if (!ranges.every((range) => inRange(field(row, range.key), range.type, filters[range.ends.from], filters[range.ends.to]))) return false;
   return Object.entries(filters).every(([key, value]) => {
+    if (ends.has(key)) return true;
     const want = value.toLowerCase();
     if (key === SEARCH_KEY) return opts.searchKeys.some((k) => valueText(field(row, k)).toLowerCase().includes(want));
     const text = valueText(field(row, key)).toLowerCase();
     const type = opts.filterTypes[key];
+    if (type === 'multi') return multiValues(want).includes(text);
+    if (type === 'boolean') return (text === 'true') === (want === 'true');
     return type === 'select' || type === 'chips' ? text === want : text.includes(want);
   });
 }
-
-const blank = (value: unknown): boolean => value === null || value === undefined || value === '';
 
 /** Numbers compare as numbers, other values as text in the order of the locale. */
 function compare(a: unknown, b: unknown): number {

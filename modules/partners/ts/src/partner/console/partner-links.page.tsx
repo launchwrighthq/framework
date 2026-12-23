@@ -7,7 +7,7 @@ import { DataGrid, type GridColumn, PrimaryAction, RangeSelect, type RowAction, 
 import { Alert, Button, Checkbox, Dialog } from '@launchwrighthq/ui/react';
 import { type ReactNode, useState } from 'react';
 import type { LinkView } from '../../http/links.mts';
-import { count, money, partnerRange, PARTNER_RANGES } from './figures.tsx';
+import { count, money, PARTNER_RANGES, usePageRange } from './figures.tsx';
 import { Addresses, FirstAddress } from './link-addresses.tsx';
 import { LinkDialog, type LinkOptions } from './link-dialog.tsx';
 import { LinkPage } from './link-page.tsx';
@@ -105,7 +105,7 @@ export function LinksPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
   const { client } = useConsole();
   const scope = usePartnerScope();
   const [params] = useSearchParams();
-  const [range, setRange] = useState(partnerRange(params.get('range')));
+  const [range, setRange] = usePageRange();
   const [deleted, setDeleted] = useState(false);
   const [editing, setEditing] = useState<LinkView | 'new' | null>(null);
   const [faces, setFaces] = useState<LinkView | null>(null);
@@ -149,7 +149,7 @@ export function LinksPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
         rowActions={(l) => rowActions(l)}
         toolbar={
           <>
-            <RangeSelect variant="ghost" label="Range of the figures" ranges={PARTNER_RANGES} value={range} onChange={(r) => setRange(partnerRange(r))} />
+            <RangeSelect variant="ghost" label="Range of the figures" ranges={PARTNER_RANGES} value={range} onChange={setRange} />
             <TagFilter tags={tags.data?.rows ?? []} value={tag} onChange={setTag} />
             <Checkbox label="Show deleted" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} />
             {scope.canWrite('links.write') ? (

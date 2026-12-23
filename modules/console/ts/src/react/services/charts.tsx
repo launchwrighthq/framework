@@ -12,4 +12,4 @@ export { Sparkline, type SparklineProps } from './chart-sparkline.tsx';
 export { type ChartLine, StackedBars, type StackedBarsProps } from './chart-stacked-bars.tsx';
 export { TimeSeries, type TimeSeriesProps } from './chart-time-series.tsx';
 export { type TooltipNote } from './chart-tooltip.tsx';
-export { FUNNEL_VERTICAL_BELOW, FunnelChart, type FunnelChartProps, type FunnelStep } from './funnel-chart.tsx';
+export { FUNNEL_VERTICAL_BELOW, FunnelChart, type FunnelChartProps, type FunnelOption, FunnelPicker, type FunnelPickerProps, type FunnelStep } from './funnel-chart.tsx';

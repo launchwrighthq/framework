@@ -10,6 +10,7 @@ interface CheckStoryProps {
   disabled: boolean;
   invalid: boolean;
   indeterminate?: boolean;
+  haptic?: boolean;
   onChange: (checked: boolean) => void;
 }
 
@@ -20,7 +21,7 @@ function CheckboxStory(props: CheckStoryProps): ReactNode {
 
 function ToggleStory(props: CheckStoryProps): ReactNode {
   const [checked, flip] = useControlled({ value: props.checked, onChange: props.onChange });
-  return <Toggle label={props.label} checked={checked} disabled={props.disabled} invalid={props.invalid} onChange={flip} />;
+  return <Toggle label={props.label} checked={checked} disabled={props.disabled} invalid={props.invalid} haptic={props.haptic} onChange={flip} />;
 }
 
 export const checkInputsStories: Story[] = [
@@ -51,6 +52,7 @@ export const checkInputsStories: Story[] = [
       checked: boolean(false, { about: 'The state when the parent owns it.' }),
       invalid: boolean(false, { about: 'Marks the switch invalid (aria-invalid).' }),
       disabled: boolean(false, { about: 'Turns the switch off.' }),
+      haptic: boolean(false, { about: 'Fires the selection haptic of the host on a change. It needs a KitProvider with a platform.' }),
       onChange: action('onChange', { about: 'Called with the new state.' }),
     },
     presets: { on: { checked: true }, invalid: { invalid: true }, disabled: { disabled: true } },

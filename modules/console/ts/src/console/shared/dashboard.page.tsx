@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
+import { WidgetBoard } from '../../react/services/board.tsx';
 import type { StatStripCell } from '../../react/services/chart-stat-strip.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll } from '../../react/services/data.mts';
 import { HeaderCounter } from '../../react/services/header-items.tsx';
 import { HeaderSlot } from '../../react/services/page-actions.tsx';
-import { WidgetBoard } from '../../react/services/widgets.tsx';
 import { useOnlineCount, UserFigures } from './user-figures.tsx';
 import { GENERIC_WIDGETS } from './widgets.tsx';
 

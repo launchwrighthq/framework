@@ -8,7 +8,8 @@ import { defaultValue, type ValueFormat } from './chart-format.mts';
 import { useT } from './chart-frame.tsx';
 import { RangeSelect } from './chart-range.tsx';
 import { StatStrip, type StatStripCell } from './chart-stat-strip.tsx';
-import type { ConsoleRange } from './ranges.mts';
+import type { Translate } from './i18n.mts';
+import { type ConsoleRange, customSpan } from './ranges.mts';
 import './css/chart.css';
 
 export interface Counter {
@@ -105,12 +106,20 @@ function Failure({ error, onRetry }: { error: string; onRetry: (() => void) | un
   );
 }
 
+/** The sentence of a change over `range`. A custom range names its length in days. */
+function priorSentence(range: ConsoleRange, t: Translate): (change: string) => string {
+  const span = customSpan(range);
+  if (span === null) return (change) => t(`console.counters.vsPrior.${range}`, { change });
+  const days = Math.max(1, Math.round((span.to - span.from) / 86_400_000));
+  return (change) => (days === 1 ? t('console.counters.vsPrior.yesterday', { change }) : t('console.counters.vsPrior.custom', { change, days }));
+}
+
 /** Rows of counters with a shared range, a period compare and per-counter changes. */
 export function CounterGroup(props: CounterGroupProps): ReactNode {
   const t = useT();
   const { range, onRangeChange, onCompareChange } = props;
   const compare = (props.compare ?? true) && range !== 'all';
-  const sentence = (change: string) => t(`console.counters.vsPrior.${range}`, { change });
+  const sentence = priorSentence(range, t);
   const sets = props.rows ?? [props.counters ?? []];
   const look = props.appearance ?? 'cells';
   const titled = props.title !== undefined && props.title !== null;

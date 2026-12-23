@@ -78,6 +78,11 @@ describe('storyCode', () => {
     expect(storyCode('List', { items: [1], label: 'Say "hi"' }, controls)).toBe('<List label={"Say \\"hi\\""} items={[1]} />');
   });
 
+  it('leaves out a control of the sample, which is no prop of the component', () => {
+    const withSample = { label: text('Name'), outcome: select(['rows', 'failed'], 'rows', { sample: true }) };
+    expect(storyCode('List', { label: 'Invoices', outcome: 'failed' }, withSample)).toBe('<List label="Invoices" />');
+  });
+
   it('breaks a long prop list onto one line per prop', () => {
     const code = storyCode('Button', { variant: 'danger', disabled: true, loading: true, label: 'A long label for this button', items: [1, 2, 3] }, controls);
     expect(code.split('\n')).toEqual(['<Button', '  variant="danger"', '  disabled', '  loading', '  label="A long label for this button"', '  items={[1,2,3]}', ' />']);

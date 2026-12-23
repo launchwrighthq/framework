@@ -1,11 +1,9 @@
 // The column layout of a DataGrid: the order, the hidden columns and the widths, saved per operator
-// as preference `grid.<id>`, the column menu that changes them, and the column widths on screen.
-import { Button, Checkbox, Input } from '@launchwrighthq/ui/react';
-import { type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
-import type { GridColumn } from './data-grid.tsx';
-import { applyLayout, clampWidth, type ColumnLayout, isColumnLayout, withWidth } from './grid-state.mts';
-import { columnWidths, headerEstimate, SORT_MARK_WIDTH, type WidthSpec } from './grid-widths.mts';
-import type { Translate } from './i18n.mts';
+// as preference `grid.<id>`, and the column widths on screen.
+import { type PointerEvent as ReactPointerEvent, type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { applyLayout, clampWidth, type ColumnLayout, DEFAULT_LAYOUT, hiddenAfter, isChangedLayout, isColumnLayout, movedKey, withWidth } from './grid-state.mts';
+import type { GridColumn, GridTotalRow } from './grid-types.mts';
+import { columnWidths, headerEstimate, HINT_MARK_WIDTH, SORT_MARK_WIDTH, type WidthSpec } from './grid-widths.mts';
 import { usePreference } from './preferences.mts';
 import './css/grid.css';
 
@@ -15,12 +13,17 @@ export interface ColumnLayoutState<R> {
   /** The visible columns in the saved order. */
   shown: Array<GridColumn<R> & { visible: boolean }>;
   savedWidths: Record<string, number> | undefined;
+  /** True when the operator changed the order, the visibility or a width. */
+  changed: boolean;
+  /** Shows or hides a column. The last visible column stays. */
   toggle(key: string, visible: boolean): void;
-  move(key: string, by: -1 | 1): void;
+  /** Moves the column at the index `from` to the index `to`. */
+  move(from: number, to: number): void;
   /** The width while a drag runs, else the saved width, else the column default. */
   widthOf(c: GridColumn<R>): number | undefined;
   setWidth(c: GridColumn<R>, width: number | null): void;
-  resetWidths(): void;
+  /** Drops the saved order, visibility and widths. */
+  restore(): void;
   /** Drags the right edge of a header: the width follows the pointer and saves on release. */
   startResize(c: GridColumn<R>, event: ReactPointerEvent<HTMLElement>): void;
 }
@@ -38,21 +41,15 @@ export function useColumnLayout<R>(id: string, columns: GridColumn<R>[]): Column
     all,
     shown: all.filter((c) => c.visible),
     savedWidths,
-    toggle(key, visible) {
-      const hidden = all.filter((c) => (c.key === key ? !visible : !c.visible)).map((c) => c.key);
-      layout.save({ ...current(), hidden });
-    },
-    move(key, by) {
-      const order = all.map((c) => c.key);
-      const i = order.indexOf(key);
-      const j = i + by;
-      if (i < 0 || j < 0 || j >= order.length) return;
-      [order[i], order[j]] = [order[j] as string, order[i] as string];
-      layout.save({ ...current(), order });
+    changed: isChangedLayout(layout.value),
+    toggle: (key, visible) => layout.save({ ...current(), hidden: hiddenAfter(all, key, visible ? 'show' : 'hide') }),
+    move(from, to) {
+      if (from === to || to < 0 || to >= all.length) return;
+      layout.save({ ...current(), order: movedKey(current().order, from, to) });
     },
     widthOf,
     setWidth,
-    resetWidths: () => layout.save({ order: current().order, hidden: current().hidden }),
+    restore: () => layout.save(DEFAULT_LAYOUT),
     startResize(c, event) {
       event.preventDefault();
       event.stopPropagation();
@@ -84,11 +81,12 @@ export function fixedColumnLayout<R>(columns: GridColumn<R>[]): ColumnLayoutStat
     all,
     shown: all.filter((c) => c.visible),
     savedWidths: undefined,
+    changed: false,
     toggle: () => undefined,
     move: () => undefined,
     widthOf: (c) => c.width,
     setWidth: () => undefined,
-    resetWidths: () => undefined,
+    restore: () => undefined,
     startResize: () => undefined,
   };
 }
@@ -106,23 +104,27 @@ interface HeadSize {
   label: number;
   /** The left and right padding of the header cell together, from its computed style. */
   padding: number;
+  /** The width of the total of the column, or 0. */
+  total: number;
 }
 
 /** The label width and the padding of the header cells of `box`, by column key. A label that has no layout box (no CSS) is left out. */
 function measureHeads(box: HTMLElement | null): Record<string, HeadSize> {
   const out: Record<string, HeadSize> = {};
-  box?.querySelectorAll<HTMLElement>('th[data-key]').forEach((th) => {
+  if (box === null) return out;
+  box.querySelectorAll<HTMLElement>('th[data-key]').forEach((th) => {
     const label = th.querySelector<HTMLElement>('.lw-console-th-label');
     const key = th.dataset.key;
     if (key === undefined || label === null || label.offsetWidth === 0) return;
     const style = getComputedStyle(th);
-    out[key] = { label: label.offsetWidth, padding: parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) };
+    const total = [...box.querySelectorAll<HTMLElement>('[data-total]')].find((value) => value.dataset.total === key)?.offsetWidth ?? 0;
+    out[key] = { label: label.offsetWidth, total, padding: parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) };
   });
   return out;
 }
 
-/** The widths of the shown columns from the width rules, the measured header labels and the width of the scroll box. */
-export function useColumnSizing<R>(layout: ColumnLayoutState<R>, reserved: number): ColumnSizing {
+/** The widths of the shown columns from the width rules, the measured header labels and `totals`, and the width of the scroll box. */
+export function useColumnSizing<R>(layout: ColumnLayoutState<R>, reserved: number, totals: GridTotalRow['values'] | undefined): ColumnSizing {
   const box = useRef<HTMLDivElement | null>(null);
   const [available, setAvailable] = useState(0);
   const [heads, setHeads] = useState<Record<string, HeadSize>>({});
@@ -135,7 +137,7 @@ export function useColumnSizing<R>(layout: ColumnLayoutState<R>, reserved: numbe
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const names = layout.shown.map((c) => `${c.key}:${c.label}`).join('|');
+  const names = layout.shown.map((c) => `${c.key}:${c.label}:${String(totals?.[c.key] ?? '')}`).join('|');
   useLayoutEffect(() => {
     const next = measureHeads(box.current);
     setHeads((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
@@ -144,7 +146,7 @@ export function useColumnSizing<R>(layout: ColumnLayoutState<R>, reserved: numbe
     const width = layout.widthOf(c);
     const head = heads[c.key];
     return {
-      header: (head?.label ?? headerEstimate(c.label)) + (c.sortable ? SORT_MARK_WIDTH : 0),
+      header: Math.max(head?.total ?? 0, (head?.label ?? headerEstimate(c.label)) + (c.sortable ? SORT_MARK_WIDTH : 0) + (c.hint === undefined ? 0 : HINT_MARK_WIDTH)),
       ...(head !== undefined ? { padding: head.padding } : {}),
       ...(c.kind !== undefined ? { kind: c.kind } : {}),
       ...(width !== undefined ? { width } : {}),
@@ -154,58 +156,4 @@ export function useColumnSizing<R>(layout: ColumnLayoutState<R>, reserved: numbe
   });
   const { widths, total } = columnWidths(specs, available, reserved);
   return { box, widths: new Map(layout.shown.map((c, i) => [c.key, widths[i] as number])), total: available > 0 ? total : null };
-}
-
-/** One row of the column menu: show or hide, move up or down, and the width. */
-function ColumnMenuRow<R>({ layout, c, index, t }: { layout: ColumnLayoutState<R>; c: GridColumn<R> & { visible: boolean }; index: number; t: Translate }): ReactNode {
-  const saved = layout.savedWidths?.[c.key];
-  return (
-    <li>
-      <Checkbox label={c.label} checked={c.visible} onChange={(e) => layout.toggle(c.key, e.target.checked)} />
-      <Button variant="ghost" size="sm" aria-label={t('console.grid.moveUp', { column: c.label })} disabled={index === 0} onClick={() => layout.move(c.key, -1)}>
-        ↑
-      </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        aria-label={t('console.grid.moveDown', { column: c.label })}
-        disabled={index === layout.all.length - 1}
-        onClick={() => layout.move(c.key, 1)}
-      >
-        ↓
-      </Button>
-      <Input
-        key={`${c.key}:${saved ?? ''}`}
-        className="lw-console-grid-width"
-        label={t('console.grid.width', { column: c.label })}
-        type="number"
-        min={c.minWidth ?? 48}
-        defaultValue={saved ?? ''}
-        onBlur={(e) => {
-          const text = e.target.value.trim();
-          const width = text === '' ? null : Number(text);
-          if (width !== null && !Number.isFinite(width)) return;
-          if ((width === null ? undefined : clampWidth(width, c.minWidth)) !== saved) layout.setWidth(c, width);
-        }}
-      />
-    </li>
-  );
-}
-
-/** The column menu: one row per column, and a reset of the widths when any is saved. */
-export function ColumnMenu<R>({ id, layout, t }: { id: string; layout: ColumnLayoutState<R>; t: Translate }): ReactNode {
-  return (
-    <ul id={id} className="lw-console-grid-columns" aria-label={t('console.grid.columns')}>
-      {layout.all.map((c, i) => (
-        <ColumnMenuRow key={c.key} layout={layout} c={c} index={i} t={t} />
-      ))}
-      {layout.savedWidths ? (
-        <li>
-          <Button variant="ghost" size="sm" onClick={layout.resetWidths}>
-            {t('console.grid.resetWidths')}
-          </Button>
-        </li>
-      ) : null}
-    </ul>
-  );
 }

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The shared parts of the partner pages: money in minor units, dates, the ranges of the partner
 // pages, the bot filter of the Overview and the read of one Overview part.
-import { type ConsoleRange, type Poll, usePoll, useConsole } from '@launchwrighthq/console/react';
+import { type ConsoleRange, isCustomRange, type Poll, usePoll, useConsole, useRangeParam } from '@launchwrighthq/console/react';
 import { createContext, useContext } from 'react';
 import type { OverviewSection, OverviewView } from '../../http/overview.mts';
 import { usePartnerScope } from './scope.tsx';
@@ -11,8 +11,11 @@ export const PARTNER_RANGES: readonly ConsoleRange[] = ['all', 'today', 'yesterd
 /** The range of a widget or a page before the viewer picks one. */
 export const FIRST_RANGE: ConsoleRange = '30d';
 
-/** A range of the partner pages, else the first range. */
-export const partnerRange = (value: string | null | undefined): ConsoleRange => (PARTNER_RANGES.includes(value as ConsoleRange) ? (value as ConsoleRange) : FIRST_RANGE);
+/** A preset of the partner pages or a custom range, else the first range. */
+export const partnerRange = (value: string | null | undefined): ConsoleRange => (isCustomRange(value) || PARTNER_RANGES.includes(value as ConsoleRange) ? (value as ConsoleRange) : FIRST_RANGE);
+
+/** The range of a partner page in its URL. */
+export const usePageRange = (first: ConsoleRange = FIRST_RANGE, key = 'range'): [ConsoleRange, (range: ConsoleRange) => void] => useRangeParam(first, { key, ranges: PARTNER_RANGES });
 
 const digitsOf = (currency: string): number => new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
 

@@ -1,5 +1,5 @@
 // The rules of the card.
-import type { KitCssPart } from './shared.mts';
+import { EASE, type KitCssPart, MOTION } from './shared.mts';
 
 export const CARD_PART: KitCssPart = {
   name: 'card',
@@ -24,7 +24,7 @@ export const CARD_PART: KitCssPart = {
 .lw-card__body > * + * { margin-top: 16px; }
 /* A refetch: the last answer stays at 60 % under a 2 px bar at the top of the card. */
 .lw-card--refreshing { position: relative; }
-.lw-card--refreshing > .lw-card__body { opacity: 0.6; transition: opacity 150ms ease; }
+.lw-card--refreshing > .lw-card__body { opacity: 0.6; transition: opacity ${MOTION.base} ${EASE.both}; }
 /* The element covers the card inside its border, so the card curve clips the bar. The card itself never clips: a menu may leave it. */
 .lw-card__progress { position: absolute; inset: 0; overflow: hidden; pointer-events: none; border-radius: inherit; }
 .lw-card__progress::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: color-mix(in srgb, var(--lw-color-primary) 20%, transparent); }

@@ -4,6 +4,10 @@
 import { ConsoleApp, createConsoleClient, createMemoryHistory, type Me } from '@launchwrighthq/console/react';
 import { createToastStore } from '@launchwrighthq/ui/react';
 import { render } from '@testing-library/react';
+// The pages load here, because a dom test waits in fake time and a chunk arrives in real time.
+import '../../src/console/services/referrals.page.tsx';
+import '../../src/console/services/referrals-network.page.tsx';
+import '../../src/console/services/referrals-rates.page.tsx';
 import { REFERRALS_PAGES } from '../../src/console/services/pages.mts';
 
 export const TENANT = '0190f0f0-0000-7000-8000-000000000001';

@@ -75,6 +75,13 @@ describe('TimeCell', () => {
     expect(screen.getByRole('tooltip').textContent).toMatch(/2026/);
   });
 
+  it('shows one tooltip, in the time zone of the cell, when the pointer is on the text', () => {
+    const at = Date.UTC(2026, 11, 17, 20, 0);
+    render(<TimeCell at={at} now={() => at + 3_600_000} locale="en-US" timeZone="Asia/Tokyo" />);
+    fireEvent.mouseOver(screen.getByText('1 hour ago'));
+    expect(screen.getAllByRole('tooltip').map((tip) => tip.textContent?.replace(/\s/g, ' '))).toEqual(['Dec 18, 2026, 5:00:00 AM GMT+9']);
+  });
+
   it('shows a dash for no time', () => {
     render(<TimeCell at={null} />);
     expect(screen.getByText('-').className).toBe('lw-console-cell-blank');

@@ -1,11 +1,11 @@
 // The rules of the toasts and their region.
-import { FEEDBACK, FOCUS_RING, type KitCssPart, layer, RAISED } from './shared.mts';
+import { EASE, FEEDBACK, FOCUS_RING, type KitCssPart, layer, LAYER, MOTION, RAISED } from './shared.mts';
 
 export const TOASTER_PART: KitCssPart = {
   name: 'toaster',
   components: ['toast'],
   contexts: [],
-  css: `.lw-toast__region { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; width: min(360px, calc(100vw - 32px)); z-index: 60; }
+  css: `.lw-toast__region { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; width: min(360px, calc(100vw - 32px)); z-index: ${LAYER.toast}; }
 .lw-toast {
   box-sizing: border-box;
   display: flex;
@@ -19,14 +19,14 @@ export const TOASTER_PART: KitCssPart = {
   color: var(--lw-color-on-surface);
   box-shadow: var(--lw-shadow-3);
   font: 14px/20px var(--lw-font-sans);
-  animation: lw-toast-in 150ms ease-out;
+  animation: lw-toast-in ${MOTION.base} ${EASE.out};
 }
 /* The colour of the toast is the colour of its icon. The text and the buttons set their own. */
 .lw-toast--info { color: var(--lw-color-info); }
 .lw-toast--success { color: var(--lw-color-success); }
 .lw-toast--warning { color: var(--lw-color-warning); }
 .lw-toast--error { color: var(--lw-color-danger); }
-.lw-toast--leaving { pointer-events: none; animation: lw-toast-out 150ms ease-in forwards; }
+.lw-toast--leaving { pointer-events: none; animation: lw-toast-out ${MOTION.fast} ease-in forwards; }
 .lw-toast__icon { display: grid; place-items: center; flex: none; align-self: flex-start; width: 16px; height: 20px; margin-right: 12px; }
 .lw-toast__icon > svg { width: 16px; height: 16px; }
 .lw-toast__text { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }

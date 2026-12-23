@@ -66,4 +66,5 @@ async def test_refuses_a_rent_whose_first_hour_does_not_fit() -> None:
     with pytest.raises(LaunchwrightError) as info:
         await n.fleet.rent("chat")
     assert info.value.code == "gpu.limit.reached"
-    assert info.value.message.endswith("group chat at 0 of 39 USD minor units, no room for 40")
+    text = "group chat at 0 of 39 USD minor units, no room for 40 USD minor units"
+    assert info.value.message.endswith(text)

@@ -266,9 +266,10 @@ def _refuse_daily(row: _Row, price: int, currency: str) -> LimitRefusal | None:
     held = row.use.reserved.get(currency, 0)
     if cap is None or spent + held + price <= cap:
         return None
-    text = f"{row.text} at {spent} of {cap} {currency} minor units, "
-    text += f"{held} reserved for first hours, " if held else ""
-    text += f"no room for {price}"
+    unit = f"{currency} minor units"
+    text = f"{row.text} at {spent} of {cap} {unit}, "
+    text += f"{held} {unit} reserved for first hours, " if held else ""
+    text += f"no room for {price} {unit}"
     return LimitRefusal(row.level, row.name, "daily", text)
 
 
@@ -315,7 +316,7 @@ def _money_share_refusal(
 
 
 def _share_refusal(group: str, free: int, unit: str, held: Mapping[str, int]) -> LimitRefusal:
-    names = ", ".join(f"{name} ({amount})" for name, amount in held.items())
+    names = ", ".join(f"{name} ({amount} {unit})" for name, amount in held.items())
     text = f"group {group} has {free} {unit} left, the rest is kept for {names}"
     return LimitRefusal("share", group, "share", text, tuple(held))
 

@@ -21,7 +21,6 @@ import { Sheet } from '@launchwrighthq/ui/solid';
   side="right"
   size="md"
   closeLabel="Close"
-  fields={1}
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -39,7 +38,6 @@ import { Sheet } from '@launchwrighthq/ui/solid';
   side="right"
   size="md"
   closeLabel="Close"
-  fields={1}
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -57,7 +55,6 @@ import { Sheet } from '@launchwrighthq/ui/solid';
   side="right"
   size="3xl"
   closeLabel="Close"
-  fields={1}
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -75,8 +72,6 @@ import { Sheet } from '@launchwrighthq/ui/solid';
   side="right"
   size="md"
   closeLabel="Close"
-  fields={16}
-  search
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -94,7 +89,6 @@ import { Sheet } from '@launchwrighthq/ui/solid';
   side="left"
   size="md"
   closeLabel="Close"
-  fields={1}
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -112,7 +106,6 @@ import { Sheet } from '@launchwrighthq/ui/solid';
   side="top"
   size="md"
   closeLabel="Close"
-  fields={1}
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -130,7 +123,78 @@ import { Sheet } from '@launchwrighthq/ui/solid';
   side="bottom"
   size="md"
   closeLabel="Close"
-  fields={1}
+>Two reminders went out, the last on 14 Dec.</Sheet>
+```
+
+### Drag
+
+<KitExample kit="solid" story="sheet" preset="drag" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/solid';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="Northwind Studio, issued on 1 Dec 2026"
+  side="bottom"
+  size="md"
+  closeLabel="Close"
+  drag
+>Two reminders went out, the last on 14 Dec.</Sheet>
+```
+
+### Centred
+
+<KitExample kit="solid" story="sheet" preset="centred" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/solid';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="Northwind Studio, issued on 1 Dec 2026"
+  side="right"
+  size="md"
+  closeLabel="Close"
+  drag
+  centred
+>Two reminders went out, the last on 14 Dec.</Sheet>
+```
+
+### Steps
+
+<KitExample kit="solid" story="sheet" preset="steps" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/solid';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="Northwind Studio, issued on 1 Dec 2026"
+  side="right"
+  size="md"
+  closeLabel="Close"
+>Two reminders went out, the last on 14 Dec.</Sheet>
+```
+
+### Ground
+
+<KitExample kit="solid" story="sheet" preset="ground" />
+
+```tsx
+import { Sheet } from '@launchwrighthq/ui/solid';
+
+<Sheet
+  open
+  title="Invoice details"
+  description="Northwind Studio, issued on 1 Dec 2026"
+  side="bottom"
+  size="md"
+  closeLabel="Close"
+  drag
 >Two reminders went out, the last on 14 Dec.</Sheet>
 ```
 
@@ -147,8 +211,9 @@ import { Sheet } from '@launchwrighthq/ui/solid';
 | `size` | `SheetSize` | `"md"` | The width of a left or right sheet: 384, 448, 512, 576, 672 or 768 px. |
 | `exclusive` | `boolean` | `false` | Closes every other open overlay before the sheet opens. |
 | `closeLabel` | `string` | `"Close"` | The label of the close button. |
-| `fields` | `number` | `1` | Of the sample: the count of the fields in the SheetBody. Many fields make the body scroll. |
-| `search` | `boolean` | `false` | Of the sample: a search field in a SheetHeader, which stays under the title. |
+| `drag` | `boolean` | `false` | Closes the sheet with a drag to its edge, and with a swipe from the leading screen edge. |
+| `centred` | `boolean` | `false` | Puts the sheet in the middle of the screen from 640 px on. Under it the sheet comes from the bottom. |
+| `onBack` | `function` |  | Goes one step back. It draws a back button, and the back button of the host calls it. |
 
 ## Links
 

@@ -58,6 +58,17 @@ function mount(path: string, opts: { paging?: 'offset' | 'cursor'; routes?: Rout
 const search = (history: ReturnType<typeof createMemoryHistory>): Record<string, string> => Object.fromEntries(new URLSearchParams(history.location().search));
 
 describe('DataGrid', () => {
+  it('never shows the empty state between the saved page size and the first read', async () => {
+    const seen: Array<string | null> = [];
+    const observer = new MutationObserver((records) => seen.push(...records.map((r) => r.oldValue)));
+    observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-state'], attributeOldValue: true });
+    restores.push(() => observer.disconnect());
+    mount('/people');
+    await screen.findByText('Name 0');
+    expect(seen).toContain('loading');
+    expect(seen).not.toContain('empty');
+  });
+
   it('reads its first query from the URL', async () => {
     const { queries } = mount('/people?page=2&size=25&sort=-name&state=open&q=ann');
     await screen.findByRole('table', { name: 'People' });
@@ -138,7 +149,7 @@ describe('DataGrid', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Id' }));
     expect(await within(table).findByRole('columnheader', { name: 'Id' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Move Email down' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Move Email, place 2' }), { key: 'ArrowDown' });
     await waitFor(() => expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Name', 'Id', 'Email']));
     const puts = api.calls.filter((c) => c.method === 'PUT' && c.path === '/preferences/grid.people');
     expect(puts.at(-1)?.body).toEqual({ value: { order: ['name', 'id', 'email'], hidden: [] } });
@@ -165,7 +176,7 @@ describe('DataGrid', () => {
     expect(table.style.tableLayout).toBe('fixed');
     const puts = api.calls.filter((c) => c.method === 'PUT' && c.path === '/preferences/grid.people');
     expect(puts.at(-1)?.body).toEqual({ value: { order: ['name', 'email', 'id'], hidden: ['id'], widths: { email: 48 } } });
-    fireEvent.click(screen.getByRole('button', { name: 'Reset the column widths' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restore the default columns' }));
     await waitFor(() => expect(table.querySelector('col[data-key="email"]')?.getAttribute('style')).toBe(`width: ${KIND_MIN_WIDTH.text}px;`));
   });
 
@@ -355,6 +366,36 @@ describe('DataGrid with rows', () => {
     cleanup();
     mountRows([], true);
     expect(await screen.findByText('Nobody here.')).toBeTruthy();
+  });
+});
+
+describe('EndpointGrid read', () => {
+  const routes: Route = (c) => (c.path === '/keys' ? { body: { rows: [{ id: 'k1', name: `Key of ${c.search.get('owner')}`, email: '' }], total: 1 } } : undefined);
+
+  const history = createMemoryHistory('/');
+
+  function grid(client: ReturnType<typeof fakeApi>['client'], path: string, owner: string) {
+    return (
+      <WithConsole me={meOf(['console.enter'])} client={client} history={history}>
+        <EndpointGrid<Row> id="keys" label="Keys" module="apikeys" path={path} query={{ owner }} rowKey={(r) => r.id} columns={[{ key: 'name', label: 'Name' }]} />
+      </WithConsole>
+    );
+  }
+
+  it('reads again when only the fixed query changes', async () => {
+    const { client } = fakeApi([routes, preferenceRoutes]);
+    const view = render(grid(client, '/keys', 'ann'));
+    await screen.findByText('Key of ann');
+    view.rerender(grid(client, '/keys', 'bob'));
+    expect(await screen.findByText('Key of bob')).toBeTruthy();
+  });
+
+  it('drops the pending notice of a missing endpoint when the path changes', async () => {
+    const { client } = fakeApi([routes, preferenceRoutes]);
+    const view = render(grid(client, '/absent', 'ann'));
+    await screen.findByText(/\/v1\/console\/absent/);
+    view.rerender(grid(client, '/keys', 'ann'));
+    expect(await screen.findByText('Key of ann')).toBeTruthy();
   });
 });
 

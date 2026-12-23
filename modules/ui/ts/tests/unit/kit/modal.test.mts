@@ -43,9 +43,9 @@ describe.each(serverKits(solidCases, reactCases))('%s kit', (_kit, render) => {
 });
 
 describe('the motion of a modal', () => {
-  it('takes 150 ms and stops under reduced motion', () => {
+  it('takes the motion of the theme and stops under reduced motion', () => {
     for (const name of ['dialog', 'sheet']) {
-      expect(KIT_CSS).toContain(`animation: lw-${name}-fade 150ms ease-out`);
+      expect(KIT_CSS).toContain(`animation: lw-${name}-fade var(--lw-motion, 200ms) var(--lw-ease-out, ease-out)`);
       const off = KIT_CSS.split('\n').find((line) => line.startsWith(`  .lw-${name}__backdrop, .lw-${name},`));
       expect(off).toContain(`.lw-${name}__backdrop[data-state="closed"] > .lw-${name} { animation: none; }`);
     }

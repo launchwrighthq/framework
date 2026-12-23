@@ -139,7 +139,8 @@ def test_marks_a_group_that_used_up_what_the_other_shares_leave() -> None:
     )
     chat = limit_row(make_state(resolved, [make_host("a")]), "group", "chat")
     assert chat["reached"] == "share"
-    assert chat["text"] == "group chat has 0 USD minor units left, the rest is kept for video (100)"
+    unit = "USD minor units"
+    assert chat["text"] == f"group chat has 0 {unit} left, the rest is kept for video (100 {unit})"
 
 
 def test_shows_what_the_pass_did_for_a_pool() -> None:

@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpDir } from '@launchwrighthq/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultVersion, moduleNames, packAll, packModule, pyprojectVersion, releaseRange, ROOT, themeNames } from '../../../release/pack.mjs';
-import { HOST_STORE_CACHE, installTarballs } from '../../../release/registry.mjs';
+import { installTarballs } from '../../../release/registry.mjs';
 import { touchCliSources } from '../../../repo/cli-sources.mts';
 
 // The output sits under the ignored `tools/.lw/` folder, so the packed `ci` and `harness` sources
@@ -148,16 +148,21 @@ describe('packed tarballs installed with npm', () => {
   const dir = join(work, 'install');
   let packed: Packed;
   /**
-   * Packs every module, the CLI and the themes, and installs all tarballs together, once for the
-   * tests of this block. The CLI package needs `cli/dist`: run `pnpm --dir cli build` first. The
-   * pack skips the slow tsup build of kernel and llm: compiled.test.mts installs and runs that build.
-   * The install cache outlives the run, so a later run reuses the store tarballs and the npm cache.
+   * Packs every module, the CLI and the themes, once for the tests of this block. The CLI package
+   * needs `cli/dist`: run `pnpm --dir cli build` first. The pack skips the slow tsup build of kernel
+   * and llm: compiled.test.mts installs and runs that build.
    */
-  beforeAll(async () => {
+  beforeAll(() => {
     // The pack copies the ignored cli/dist, so the sources of that build go into the read trace.
     touchCliSources(ROOT);
     packed = packAll({ version, out: join(work, 'pack'), wheels: false, dryRun: false, tarballs: true, compile: false }) as Packed;
-    install = installTarballs({ tarballs: packed.npm.map((p) => p.tarball as string), dir, cacheDir: INSTALL_CACHE, storeCacheDir: HOST_STORE_CACHE, signal: stop.signal });
+  });
+  /**
+   * Installs all tarballs together. The install cache outlives the run, so a later run reuses the
+   * store tarballs and the npm cache.
+   */
+  beforeAll(async () => {
+    install = installTarballs({ tarballs: packed.npm.map((p) => p.tarball as string), dir, cacheDir: INSTALL_CACHE, runtimeOnly: true, signal: stop.signal });
     await install;
   });
 

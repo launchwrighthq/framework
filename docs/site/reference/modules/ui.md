@@ -24,17 +24,19 @@ Seed colour token pipeline, theme plugin API, and Solid and React kits on one to
 | `@launchwrighthq/ui/brand` | Node | theme package load, theme CSS write and check, the theme skeleton |
 | `@launchwrighthq/ui/solid` | browser and SSR | Solid kit and `createToastStore`; compile it with `vite-plugin-solid` |
 | `@launchwrighthq/ui/react` | browser and SSR | React 19 kit and `createToastStore` (no kernel import, so a browser bundle takes the store from here) |
+| `@launchwrighthq/ui/html` | browser | `bind`, which gives plain markup with `data-lw` attributes the kit machines, and `window.lw.toast`; no UI library import |
 | `@launchwrighthq/ui/stories` | Node and browser | the story format of the Lab Kit section: `defineStory`, the controls (`text`, `number`, `boolean`, `select`, `multi`, `color`, `date`, `json`, `action`), `presetProps`, `checkStories`; no UI library import |
 | `@launchwrighthq/ui/solid/stories`, `@launchwrighthq/ui/react/stories` | browser | `stories`: one story per kit component, for the Lab Kit section; no runtime export imports them |
 | Group | Components |
 |---|---|
-| Controls | `Button`, `Input`, `Textarea`, `NumberField` (step buttons and a unit), `Select`, `Checkbox`, `Toggle`, `Field` (label, hint and error around any control), `FormSection` (a titled group of fields) |
-| Choice | `SearchableSelect` (a combobox that filters by every word, without case and accents, for one value or for several as chips), `MultiSelect` (chips and a list of check boxes), `ToggleGroup` (`aria-pressed` buttons, with icons), `RadioGroup` (native radios in a `fieldset`), `CodeInput` (one-time code) |
+| Controls | `Button`, `Input`, `Textarea`, `NumberField` (step buttons and a unit), `Select`, `Checkbox`, `Toggle`, `Field` (label, hint and error around any control), `FormSection` (a titled group of fields), `Slider` (a native range input), `PickerField` (a value that opens its list) |
+| Choice | `SearchableSelect` (a combobox that filters by every word, without case and accents, for one value or for several as chips), `MultiSelect` (chips and a list of check boxes), `ToggleGroup` (`aria-pressed` buttons, with icons), `RadioGroup` (native radios in a `fieldset`), `CodeInput` (one-time code), `Chip`, `ChoiceTile` and `ChoiceTileRow`, `OptionRow` and `OptionRows` |
 | Dates | `Calendar` (one day or a range), `DateInput` (a typed date with a calendar, and a time with `withTime`), `DateRangeFilter` (presets, two typed ends and a calendar) |
-| Overlays | `Dialog`, `Sheet`, `Popover`, `ReasonDialog`, `ConfirmDialog`, `AlertDialog`, `Toaster`, `Guarded`, `Tooltip`, `InfoTooltip`, `OverflowText` |
-| Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `Count`, `TagChip`, `Avatar`, `RelativeTime`, `CountUp`, `CodePanel`, `CopyButton`, `QrCode`, `DetailHead`, `DetailList`, `ListGroup`, `Separator`, `PhoneFrame`, `DesktopFrame`, `DeviceToggle` |
-| Loading | `ListSkeleton`, `ChartSkeleton`, `TableSkeleton`, `MapSkeleton`, `BlockSkeleton`, `StatCard` with `loading`; `Skeleton` and `Spinner` for the kit and the app start screen |
+| Overlays | `Dialog`, `Sheet`, `FullScreen`, `Popover`, `ReasonDialog`, `ConfirmDialog`, `AlertDialog`, `Toaster`, `Guarded`, `Tooltip`, `InfoTooltip`, `OverflowText` |
+| Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `Count`, `TagChip`, `Avatar`, `RelativeTime`, `CountUp`, `CodePanel`, `CopyButton`, `QrCode`, `DetailHead`, `DetailList`, `ListGroup`, `Separator`, `PhoneFrame`, `DesktopFrame`, `DeviceToggle`, `Countdown`, `CheckMark`, `FitText`, `Divider`, `ListRow`, `Accordion` |
+| Loading | `ListSkeleton`, `ChartSkeleton`, `TableSkeleton`, `MapSkeleton`, `BlockSkeleton`, `StatCard` with `loading`; `Skeleton` and `Spinner` for the kit and the app start screen; `AppLoader`, the one loader of an app |
 | Navigation | `Tabs`, `Menu`, `Breadcrumb`, `Pager`, `Stepper` |
+| Client | `BackButton`, `BottomNav`, `TopBar`, `PageIndicator`, `ScrollRow`, `ScrollToTop`, `Carousel`, `Image`, `ContentSwap` |
 | Rule | Behavior |
 |---|---|
 | Escape | Closes the newest overlay only (`isTopOverlay`). A dialog over a sheet closes first. |
@@ -55,12 +57,28 @@ Seed colour token pipeline, theme plugin API, and Solid and React kits on one to
 | `offline()`, `online()` | persistent `error`, key `lw.offline` |
 | `network()`, `reachable()` | persistent `error`, key `lw.network` |
 | `error(err)` | `network` for status 0 or no status, `rateLimited` for 429 (reads `retryAfter`), else `failed` with the message |
+| Rule | Behavior |
+|---|---|
+| Kinds | `dialog`, `sheet`, `menu`, `tabs`, `tooltip`, `popover`, `collapsible` and `date-range`. |
+| Markup | The classes and the order of the React kit. The binding adds ids, roles and drawn marks. |
+| Dialog content | It moves from the `<dialog>` into the kit panel on open and back after the close, with its handlers and typed text. |
+| Date range | The input holds `from/to` as ISO instants. Under 640 px the presets are a native select. |
+| Toasts | One region and one store per page. `window.lw.toast({ tone, text })` exists while a root is bound. |
+| Wrong markup | `bind` throws a `KitMarkupError` and takes off what it wired in that call. |
 | Call | Behavior |
 |---|---|
 | `reload()` | Once per session: sets the `sessionStorage` flag `key` and loads `staleReloadUrl(location, now())` with `navigate` (default `location.replace`). False when the flag is set. |
 | `available()` | True while a reload is still possible or under way. |
 | `arm({ target?, settledMs?, setTimer?, clearTimer? })` | Removes `b` from the address bar with `history.replaceState`, clears the flag after `settledMs` (default `STALE_SETTLED_MS`, 15 s) unless a reload is under way, and reloads on `vite:preloadError`. It returns the stop call. |
 | `staleReloadUrl(location, now)` | `pathname + search + b=<now> + hash`. An earlier `b` goes, and the other query keys stay as they are. |
+| Variables | Default |
+|---|---|
+| `--lw-motion-fast`, `--lw-motion`, `--lw-motion-slow` | 120, 200 and 320 ms, and 0 under `prefers-reduced-motion` |
+| `--lw-ease`, `--lw-ease-out` | The curve of a change in place, and of a part that comes in |
+| `--lw-layer-nav`, `--lw-layer-sheet`, `--lw-layer-toast` | 40, 50 and 60 |
+| `--lw-hit` | 44 px, the smallest side of a touch target |
+| `--lw-inset-top`, `--lw-inset-bottom` | `env(safe-area-inset-*)`, and the bars of the host with a `KitPlatform` |
+| `--lw-text-xs`, `-sm`, `-md`, `-lg`, `-xl`, `-display` | 11, 12, 14, 18 and 24 px, and `clamp(28px, 8vw, 40px)` |
 
 ## Config keys {#config-keys}
 

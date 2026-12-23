@@ -1,6 +1,6 @@
 // The place of a floating panel at its anchor: a menu, a popover, a tooltip, a list box or a date panel.
 // The top layer replaces a portal: no parent clips the panel, it sits above a modal dialog, and it stays in the theme root and in the focus trap.
-import { autoUpdate, computePosition, flip, offset, type Placement, shift } from '@floating-ui/dom';
+import { autoUpdate, computePosition, flip, offset, type Placement, type ReferenceElement, shift } from '@floating-ui/dom';
 
 /** The space between the anchor and the panel, in px. */
 export const PLACEMENT_GAP = 4;
@@ -34,8 +34,23 @@ function devicePixel(value: number): number {
   return Math.round(value * ratio) / ratio;
 }
 
+/** An anchor at a point of `area`, such as the place of a right click. It moves with `area`. */
+export function pointAnchor(area: Element, point: { x: number; y: number }): ReferenceElement {
+  const start = area.getBoundingClientRect();
+  const x = point.x - start.left;
+  const y = point.y - start.top;
+  return {
+    contextElement: area,
+    getBoundingClientRect: () => {
+      const { left, top } = area.getBoundingClientRect();
+      const at = { x: left + x, y: top + y };
+      return { ...at, width: 0, height: 0, left: at.x, right: at.x, top: at.y, bottom: at.y };
+    },
+  };
+}
+
 /** Writes the place of `panel` once. `live` is false after the cleanup, and then nothing moves. */
-async function place(anchor: Element, panel: HTMLElement, options: PlacementOptions, live: () => boolean): Promise<void> {
+async function place(anchor: ReferenceElement, panel: HTMLElement, options: PlacementOptions, live: () => boolean): Promise<void> {
   const { side = 'bottom', align = 'start', gap = PLACEMENT_GAP, alignOffset = 0, matchWidth = false } = options;
   if (matchWidth) {
     panel.style.boxSizing = 'border-box';
@@ -69,7 +84,7 @@ async function place(anchor: Element, panel: HTMLElement, options: PlacementOpti
  * `above`, `left` or `right`) and `data-align` for the sides it took. The returned call stops the
  * moves and takes the panel out of the top layer.
  */
-export function placePanel(anchor: Element, panel: HTMLElement, options: PlacementOptions = {}): () => void {
+export function placePanel(anchor: ReferenceElement, panel: HTMLElement, options: PlacementOptions = {}): () => void {
   // From the corner of the viewport, a focus call before the first place scrolls nothing.
   Object.assign(panel.style, { position: 'fixed', top: '0px', left: '0px', right: 'auto', bottom: 'auto', margin: '0px' });
   // jsdom applies the `[popover]` style without the API, which hides the panel. So the API sets the attribute.

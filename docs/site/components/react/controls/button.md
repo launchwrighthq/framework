@@ -128,6 +128,48 @@ import { Button } from '@launchwrighthq/ui/react';
 <Button icon="plus" variant="primary" size="md">New item</Button>
 ```
 
+### Icon shape
+
+<KitExample kit="react" story="button" preset="icon shape" />
+
+```tsx
+import { Button } from '@launchwrighthq/ui/react';
+
+<Button
+  icon="more"
+  variant="secondary"
+  size="lg"
+  shape="icon"
+  aria-label="More actions"
+ />
+```
+
+### Circle
+
+<KitExample kit="react" story="button" preset="circle" />
+
+```tsx
+import { Button } from '@launchwrighthq/ui/react';
+
+<Button
+  icon="plus"
+  variant="primary"
+  size="lg"
+  shape="circle"
+  aria-label="Add"
+ />
+```
+
+### Full width
+
+<KitExample kit="react" story="button" preset="full width" />
+
+```tsx
+import { Button } from '@launchwrighthq/ui/react';
+
+<Button variant="primary" size="lg" fullWidth>Continue</Button>
+```
+
 ### Icon only
 
 <KitExample kit="react" story="button" preset="icon only" />
@@ -166,6 +208,10 @@ import { Button } from '@launchwrighthq/ui/react';
 | `icon` | `ReactNode` | `""` | A leading lucide icon, such as the plus icon of a create action. |
 | `variant` | `ButtonVariant` | `"primary"` | The weight of the action. Danger is for a destructive action. |
 | `size` | `ButtonSize` | `"md"` | The height and the text size. An icon size is a square for one icon. |
+| `shape` | `'' \| 'icon' \| 'circle'` | `""` | One icon in a box as wide as it is high. The circle is round. On a touch screen the press area is 44 px. |
+| `fullWidth` | `boolean` | `false` | Fills the width of its parent. |
+| `haptic` | `boolean` | `false` | Fires the selection haptic of the host on a click. It needs a KitProvider with a platform. |
+| `skin` | `string` | `""` | Adds the class lw-button--&lt;skin> of a look that the theme draws. The kit has no skin of its own. |
 | `loading` | `boolean` | `false` | Marks the button busy (aria-busy) and blocks clicks. The spinner shows after 200 ms and stays 400 ms at least. |
 | `disabled` | `boolean` | `false` | Turns the button off. |
 | `href` | `string` | `""` | Renders a link to this address. |

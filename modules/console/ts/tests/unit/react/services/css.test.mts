@@ -131,7 +131,7 @@ describe('CONSOLE_CSS', () => {
   });
 
   it('gives each console button a pressed state, a hover and a transition that reduced motion stops', () => {
-    const buttons = ['.lw-console-icon-button', '.lw-console-theme button', '.lw-console-row-menu .lw-menu__trigger', '.lw-console-rail-button', '.lw-console-chips .lw-toggle-group__item', '.lw-console-calendar-day', '.lw-console-chip-remove'];
+    const buttons = ['.lw-console-icon-button', '.lw-console-theme button', '.lw-console-row-menu .lw-menu__trigger', '.lw-console-rail-button', '.lw-console-chips .lw-toggle-group__item', '.lw-console-chip-remove'];
     const lines = CONSOLE_CSS.split('\n');
     const has = (selector: string, state: string): boolean => lines.some((l) => l.split(' {')[0]?.split(', ').some((s) => s.trim() === `${selector}:${state}`));
     expect(buttons.filter((selector) => !has(selector, 'active'))).toEqual([]);

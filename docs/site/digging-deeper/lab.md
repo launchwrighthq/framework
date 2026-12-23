@@ -725,7 +725,8 @@ link back to the experiments.
 
 The overview shows each group as a grid of live tiles, one per component, in the theme of the
 project. A click on a tile opens the component. The nav on the left lists the groups of the kit
-first (Controls, Inputs, Overlays, Content, Navigation, Feedback), then the groups of the project.
+first (Controls, Inputs, Overlays, Content, Navigation, Feedback, Client), then the groups of the
+console parts (Charts, Dashboard, Grid) in a React kit, then the groups of the project.
 
 A component page has four tabs:
 
@@ -774,7 +775,10 @@ export default defineStory({
 - `render` takes a component that wraps the story component, for a component that needs state, a
   trigger or children. The wrapper gets the props of the panel.
 - The framework stories of the kit load from `@launchwrighthq/ui/solid/stories` and
-  `@launchwrighthq/ui/react/stories`. No runtime export imports a story, so a product bundle never
+  `@launchwrighthq/ui/react/stories`. When the app or the project lists `@launchwrighthq/console`, the
+  React kit also loads `@launchwrighthq/console/react/stories`: one story per visual part of the
+  console, such as the charts, the grid and the dashboard board. Those stories answer their reads
+  from sample data and call no server. No runtime export imports a story, so a product bundle never
   holds one.
 - The folder `lab/kit/` is not an experiment. `lw lab new kit` fails with `lab.slug.reserved`.
 
@@ -800,7 +804,9 @@ that no app renders fails with a line that names `lab.apps`.
 | `action(name)` | No field. Each call shows in the action log. | A function |
 
 Each control takes `about`, the line of the props table, and `type`, the type that the table
-prints. A preset is a named set of props. Picking one gives the control defaults with the preset
+prints. `sample: true` marks a control that sets up the sample and is no prop of the component, such
+as the answer of a fake endpoint. The panel shows it. The code view and the component pages leave it
+out. A preset is a named set of props. Picking one gives the control defaults with the preset
 over them. Reset goes back to the defaults.
 
 ### Apps That Render Stories {#apps-that-render-stories}

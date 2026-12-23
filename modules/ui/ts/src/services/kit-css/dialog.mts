@@ -1,12 +1,12 @@
 // The rules of the dialog.
 import { MODAL_GROUND, modalBox } from './modal-box.mts';
-import type { KitCssPart } from './shared.mts';
+import { EASE, type KitCssPart, LAYER, MOTION } from './shared.mts';
 
 export const DIALOG_PART: KitCssPart = {
   name: 'dialog',
   components: ['dialog'],
   contexts: [],
-  css: `.lw-dialog__backdrop { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 16px; background: var(--lw-scrim); z-index: 50; animation: lw-dialog-fade 150ms ease-out; }
+  css: `.lw-dialog__backdrop { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 16px; background: var(--lw-scrim); z-index: ${LAYER.sheet}; animation: lw-dialog-fade ${MOTION.base} ${EASE.out}; }
 .lw-dialog {
   position: relative;
   display: flex;
@@ -24,15 +24,15 @@ export const DIALOG_PART: KitCssPart = {
   font: 14px/1.5 var(--lw-font-sans);
   text-align: start;
   white-space: normal;
-  animation: lw-dialog-rise 150ms ease-out;
+  animation: lw-dialog-rise ${MOTION.base} ${EASE.out};
 }
 .lw-dialog--sm { width: min(384px, 100%); }
 .lw-dialog--md { width: min(448px, 100%); }
 .lw-dialog--xl { width: min(576px, 100%); }
 .lw-dialog--2xl { width: min(672px, 100%); }
 ${modalBox('.lw-dialog', 'transparent')}
-.lw-dialog__backdrop[data-state="closed"] { animation: lw-dialog-fade 150ms ease-in reverse forwards; }
-.lw-dialog__backdrop[data-state="closed"] > .lw-dialog { animation: lw-dialog-rise 150ms ease-in reverse forwards; }
+.lw-dialog__backdrop[data-state="closed"] { animation: lw-dialog-fade ${MOTION.base} ease-in reverse forwards; }
+.lw-dialog__backdrop[data-state="closed"] > .lw-dialog { animation: lw-dialog-rise ${MOTION.base} ease-in reverse forwards; }
 @keyframes lw-dialog-fade { from { opacity: 0; } }
 @keyframes lw-dialog-rise { from { transform: translateY(8px); } }
 @media (min-width: 640px) {

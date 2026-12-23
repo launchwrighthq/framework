@@ -72,6 +72,18 @@ describe('lw theme', () => {
     expect((await run(['build', '--check'], pkgDir)).code).toBe(0);
   });
 
+  it('build: writes the aliases of theme.json, and --check sees a change of them', async () => {
+    const dir = project();
+    await run(['new', 'acme', '--dir', 'pkg'], dir);
+    const pkgDir = join(dir, 'pkg');
+    writeFileSync(join(pkgDir, 'theme.json'), JSON.stringify({ aliases: { '--bg': '--lw-color-surface' } }));
+    expect((await run(['build', '--check'], pkgDir)).out).toEqual([`${join(pkgDir, 'css/theme.css')}: differs; run lw theme build`]);
+    expect((await run(['build'], pkgDir)).code).toBe(0);
+    expect(readFileSync(join(pkgDir, 'css/theme.css'), 'utf8')).toContain('  --bg: var(--lw-color-surface);');
+    writeFileSync(join(pkgDir, 'theme.json'), '{ "aliases": [] }');
+    expect(await run(['build'], pkgDir)).toMatchObject({ code: 1, err: [expect.stringContaining('theme.json must hold an object whose "aliases"')] });
+  });
+
   it('brand: an alias of the brand module that writes the brand files of the theme, and --check passes after', async () => {
     const dir = project();
     await run(['new', 'acme', '--dir', 'acme'], dir);

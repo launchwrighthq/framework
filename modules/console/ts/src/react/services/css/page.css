@@ -30,7 +30,8 @@
 .lw-console-table th.lw-console-cell-end, .lw-console-page th.lw-console-num { text-align: right; }
 .lw-console-empty { padding: 32px 16px; text-align: center; color: var(--lw-color-on-surface-variant); }
 .lw-console-grid-error, .lw-console-form-error { color: var(--lw-color-error); }
-.lw-console-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 16px; align-items: end; max-width: 640px; }
+.lw-console-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 16px; align-items: start; max-width: 640px; }
+.lw-console-form > .lw-checkbox, .lw-console-form > .lw-toggle { align-self: end; min-height: 36px; }
 .lw-card .lw-console-form, .lw-dialog .lw-console-form, .lw-sheet .lw-console-form { max-width: none; }
 .lw-console-form > .lw-console-textarea, .lw-console-form > .lw-textarea, .lw-console-form > fieldset, .lw-console-form > .lw-alert, .lw-console-form > .lw-console-actions, .lw-console-form > .lw-console-form-error, .lw-console-form > .lw-toggle, .lw-console-form > .lw-checkbox, .lw-console-form > .lw-radio-group, .lw-console-form > p, .lw-console-form > .lw-console-leaves { grid-column: 1 / -1; }
 .lw-console-textarea { display: grid; gap: 4px; font-weight: 500; }

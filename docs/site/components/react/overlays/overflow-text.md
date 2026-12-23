@@ -18,7 +18,6 @@ import { OverflowText } from '@launchwrighthq/ui/react';
 <OverflowText
   text="Website redesign for the spring campaign, second round"
   side="top"
-  width={200}
  />
 ```
 
@@ -32,7 +31,6 @@ import { OverflowText } from '@launchwrighthq/ui/react';
 <OverflowText
   text="Website redesign for the spring campaign, second round"
   side="bottom"
-  width={200}
  />
 ```
 
@@ -43,7 +41,7 @@ import { OverflowText } from '@launchwrighthq/ui/react';
 ```tsx
 import { OverflowText } from '@launchwrighthq/ui/react';
 
-<OverflowText text="Invoice 42" side="top" width={200} />
+<OverflowText text="Invoice 42" side="top" />
 ```
 
 ### Wide
@@ -56,7 +54,6 @@ import { OverflowText } from '@launchwrighthq/ui/react';
 <OverflowText
   text="Website redesign for the spring campaign, second round"
   side="top"
-  width={600}
  />
 ```
 
@@ -66,7 +63,6 @@ import { OverflowText } from '@launchwrighthq/ui/react';
 |---|---|---|---|
 | `text` | `string` | `"Website redesign for the spring campaign, second round"` | The text of the line. |
 | `side` | `'top' \| 'right' \| 'bottom' \| 'left'` | `"top"` | The side of the text to try first. |
-| `width` | `number` | `200` | The width of the box around the line in this story, in pixels. |
 
 ## Links
 

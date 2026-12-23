@@ -40,8 +40,8 @@ export const FRAMEWORK_TEST_CONFIG = {
         wantTokens: 6,
         // The release install test serves these store tarballs. Written in a test hook on a cold
         // host, they passed the 120 s hook limit in a full gate.
-        setup: 'node tools/release/warm-store.mjs',
-        setupOutputs: ['~/.cache/lw-release-install/store'],
+        setup: 'node tools/release/warm-stores.mjs',
+        setupOutputs: ['~/.cache/lw-release-install/store', '~/.cache/lw-release-install/runtime-store'],
         // memory is the peak of a step, and the peak of one worker of a test step. The workspace
         // slows every process above its soft limit, so a step that reserves less than it uses slows
         // the whole gate.

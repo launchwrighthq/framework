@@ -216,7 +216,7 @@ import { Input } from '@launchwrighthq/ui/react';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `label` | `string` | `"Email"` | The label above the field. |
-| `type` | `'text' \| 'email' \| 'password' \| 'number' \| 'search' \| 'url' \| 'tel'` | `"email"` | The native input type. |
+| `type` | `'text' \| 'email' \| 'password' \| 'number' \| 'search' \| 'url' \| 'tel'` | `"email"` | The native input type. A search with a text shows a clear button. |
 | `placeholder` | `string` | `"ada@example.com"` | The text in the empty field. |
 | `hint` | `string` | `""` | A line under the field. It describes the field for assistive technology. |
 | `error` | `string` | `""` | An error message in the place of the hint. It sets aria-invalid and is announced. |

@@ -3,6 +3,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+// The pages load here, because a dom test waits in fake time and a chunk arrives in real time.
+import '../../../../src/console/platform/online.page.tsx';
+import '../../../../src/console/shared/admins.page.tsx';
+import '../../../../src/console/shared/audit.page.tsx';
+import '../../../../src/console/shared/dashboard.page.tsx';
+import '../../../../src/console/shared/roles.page.tsx';
 import {
   buildRouteTable,
   ConsoleApp,

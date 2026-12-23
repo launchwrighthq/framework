@@ -55,6 +55,15 @@ describe('recordCaptures', () => {
     expect(captures.map((c) => `${c.path}?${c.query}`)).toEqual(['/v1/users?page=1', '/v1/users?page=2']);
   });
 
+  it('reads the last answer of a page before it opens the next route', async () => {
+    const browser = fakeBrowser({
+      [`${ORIGIN}/`]: [{ url: `${ORIGIN}/v1/online`, body: '{"count":1}' }],
+      [`${ORIGIN}/users`]: [{ url: `${ORIGIN}/v1/users`, body: '{"items":[]}' }],
+    });
+    const { captures } = await recordCaptures(options(browser, { entry: makeExampleEntry() }));
+    expect(captures.map((c) => c.body)).toEqual([{ count: 1 }, { items: [] }]);
+  });
+
   it('keeps a non-JSON API answer without a body', async () => {
     const browser = fakeBrowser({ [`${ORIGIN}/`]: [{ method: 'post', url: `${ORIGIN}/v1/ping`, status: 204, contentType: '' }] });
     const { captures } = await recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/'] }));

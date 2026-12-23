@@ -1,7 +1,7 @@
 // The cells of a DataGrid. A text cell stays on one line: a cut value ends with an ellipsis, and a
 // hover of `CUT_TOOLTIP_MS` shows the full value in the kit tooltip. The time, person and state
 // cells give a grid the relative time, the initials with the name and handle, and a coloured pill.
-import { Avatar, Badge, type BadgeTone, cx, RelativeTime, type StatusTone, Tooltip, useLocale, useTimeZone } from '@launchwrighthq/ui/react';
+import { Avatar, Badge, type BadgeTone, cx, relativeTime, type StatusTone, Tooltip, useLocale, useNow, useTimeZone } from '@launchwrighthq/ui/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import './css/cell.css';
 
@@ -100,11 +100,12 @@ function ExactTime({ ms, locale, timeZone, children }: { ms: number; locale: str
 export function TimeCell({ at, now, locale, timeZone }: TimeCellProps): ReactNode {
   const pageLocale = useLocale();
   const pageZone = useTimeZone();
+  const current = useNow({ tickMs: 60_000, ...(now === undefined ? {} : { clock: now }) });
   const ms = at === null || at === undefined || at === '' ? Number.NaN : new Date(at).getTime();
   if (Number.isNaN(ms)) return <span className="lw-console-cell-blank">-</span>;
   return (
     <ExactTime ms={ms} locale={locale ?? pageLocale} timeZone={timeZone ?? pageZone}>
-      <RelativeTime at={ms} {...(now === undefined ? {} : { now })} {...(locale === undefined ? {} : { locale })} />
+      <time dateTime={new Date(ms).toISOString()}>{relativeTime(ms, current, locale ?? pageLocale)}</time>
     </ExactTime>
   );
 }

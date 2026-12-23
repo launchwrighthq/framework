@@ -21,7 +21,7 @@ export interface SeenResponse {
 /** The members of a browser page that the recorder calls. */
 export interface RecorderPage {
   onResponse(listener: (response: SeenResponse) => void): void;
-  /** Opens `url` and waits until the network is idle. */
+  /** Opens `url` and waits until the network is idle and no region is busy. */
   visit(url: string): Promise<void>;
   /** Clicks the next-page control of a list when the page shows one, then waits until the network is idle. False when there is none. */
   nextPage(): Promise<boolean>;

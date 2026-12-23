@@ -10,7 +10,8 @@ export function RouteLoading({ label }: { label: string }): ReactNode {
   const waiting = useLoaderGrace();
   return (
     <div className="lw-console-route-loading" role="status" data-testid="console-route-loading" data-wait={waiting ? 'true' : undefined}>
-      <span className="lw-console-loader-ring" aria-hidden="true" />
+      {/* The busy mark sits on the ring, because a screen reader may hold back the text of a busy status. */}
+      <span className="lw-console-loader-ring" aria-hidden="true" aria-busy="true" />
       <p className="lw-console-loader-text">{label}</p>
     </div>
   );

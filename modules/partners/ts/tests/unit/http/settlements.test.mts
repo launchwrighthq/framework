@@ -74,6 +74,19 @@ describe('GET /v1/partner-console/settlements', () => {
     const op = await t.call('/v1/console/partners/acme/settlements?range=all&group=month', { token: await operator(['partners.read']) });
     expect(await op.json()).toEqual(body);
   });
+
+  it('keeps the earnings table inside a custom range', async () => {
+    const day = t.clock.date().toISOString().slice(0, 10);
+    const start = Date.parse(`${day}T00:00:00.000Z`);
+    const rows = async (from: number, to: number): Promise<unknown[]> => {
+      const range = `${new Date(from).toISOString()}/${new Date(to).toISOString()}`;
+      const res = await kind(`/settlements?${new URLSearchParams({ earnings: range })}`);
+      expect(res.status).toBe(200);
+      return (await res.json()).earnings.rows;
+    };
+    expect(await rows(start, start + 86_400_000)).toEqual([expect.objectContaining({ start: day, netMinor: 6_000 })]);
+    expect(await rows(start - 86_400_000, start)).toEqual([]);
+  });
 });
 
 describe('the waiting payments and the share base of the page', () => {

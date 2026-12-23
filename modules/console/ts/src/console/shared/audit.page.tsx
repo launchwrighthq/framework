@@ -1,4 +1,4 @@
-import { CodePanel, Dialog, type SelectOption } from '@launchwrighthq/ui/react';
+import { CodePanel, Dialog } from '@launchwrighthq/ui/react';
 import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import type { AuditFilterField, AuditFiltersView, AuditOrderView, AuditPageView, AuditRowView } from '../../audit/http/audit.mts';
 import { useConsole } from '../../react/services/context.tsx';
@@ -30,7 +30,7 @@ function orderOf(sort: GridSort | null): AuditOrderView {
   return s.dir === 'desc' ? (`-${field}` as const) : field;
 }
 
-/** The values of the three filter menus, read once per page view. While the read is out or after it failed, each menu has `Any` alone. */
+/** The values of the three filter menus, read once per page view. While the read is out or after it failed, each menu is empty. */
 function useMenuValues(): Partial<Record<AuditFilterField, string[]>> {
   const { client } = useConsole();
   const load = useCallback(
@@ -43,28 +43,27 @@ function useMenuValues(): Partial<Record<AuditFilterField, string[]>> {
   return usePoll(load, null).data ?? {};
 }
 
-/** The select filters: `Any`, the distinct values, and a value of the URL that the list lacks. */
-function menuFilters(values: Partial<Record<AuditFilterField, string[]>>, params: URLSearchParams, any: string): GridFilter[] {
+/** The select filters: the distinct values, and a value of the URL that the list lacks. */
+function menuFilters(values: Partial<Record<AuditFilterField, string[]>>, params: URLSearchParams): GridFilter[] {
   return MENUS.map((m) => {
     const list = values[m.key] ?? [];
     const current = params.get(m.key);
     const all = current !== null && current !== '' && !list.includes(current) ? [current, ...list] : list;
-    const options: SelectOption[] = [{ value: '', label: any }, ...all.map((v) => ({ value: v, label: v }))];
-    return { key: m.key, label: m.label, type: 'select', options };
+    return { key: m.key, label: m.label, type: 'select', options: all.map((v) => ({ value: v, label: v })) };
   });
 }
 
-/** The audit log of the tenant: page numbers, a sort on time, actor and action, select filters, and the changed keys of each write. */
+/** The audit log of the tenant: page numbers, a sort on time, actor and action, a time range, select filters, and the changed keys of each write. */
 export default function Audit(): ReactNode {
-  const { client, t, can, me } = useConsole();
+  const { client, can, me } = useConsole();
   const [params] = useSearchParams();
   const [open, setOpen] = useState<AuditRow | null>(null);
   const people = canReadPeople(me.modules, can);
   const values = useMenuValues();
-  const any = t('console.grid.any');
-  const filters = useMemo(() => [...menuFilters(values, params, any), { key: 'entityId', label: 'Entity id', type: 'text' as const }], [values, params, any]);
+  const filters = useMemo(() => [{ key: 'at', label: 'Time', type: 'date-range' as const }, ...menuFilters(values, params), { key: 'entityId', label: 'Entity id', type: 'text' as const }], [values, params]);
   const source = async (q: GridQuery, signal: AbortSignal) => {
-    const query = { limit: q.pageSize, offset: (q.page - 1) * q.pageSize, order: orderOf(q.sort), ...q.filters };
+    const { atFrom, atTo, ...filters } = q.filters;
+    const query = { limit: q.pageSize, offset: (q.page - 1) * q.pageSize, order: orderOf(q.sort), ...filters, ...(atFrom ? { from: atFrom } : {}), ...(atTo ? { to: atTo } : {}) };
     const page = await client.get<AuditPageView>('/audit', query, signal);
     return { rows: await withPeople(client, page.rows, (r) => r.actorId, { read: people, signal }) };
   };
@@ -78,7 +77,9 @@ export default function Audit(): ReactNode {
         defaultSort={DEFAULT_SORT}
         source={source}
         rowKey={(r) => r.id}
+        fill
         onRowClick={setOpen}
+        selectedRowId={open?.id ?? null}
         filters={filters}
         columns={[
           { key: 'at', label: 'Time', sortable: true, render: (r) => <TimeCell at={r.at} /> },

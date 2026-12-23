@@ -1,18 +1,17 @@
-// The toolbar of a DataGrid: the search box, one control per filter, the bulk bar, the project
-// controls and the column menu. A typed value reaches the URL `SEARCH_DEBOUNCE_MS` after the last
-// key press. Below 1024 px the search box and the filters fold into a "Filters" popover.
-import { Button, Input, Popover, Select, VIEWPORT_FROM } from '@launchwrighthq/ui/react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import type { GridFilter } from './data-grid.tsx';
-import { FilterChips } from './filter-chips.tsx';
-import { SEARCH_KEY } from './grid-static.mts';
-import { type GridState, withFilter } from './grid-state.mts';
+// The toolbar of a DataGrid: the filters, the project controls and the column menu, with the row of
+// the active filters under it. Below 1024 px the search box and the filters fold into a "Filters" popover.
+import { Popover, VIEWPORT_FROM } from '@launchwrighthq/ui/react';
+import { type ReactNode, useEffect, useState } from 'react';
+import { useFilterWords } from './grid-date-filter.tsx';
+import { activeFilters } from './grid-filter-values.mts';
+import { ActiveFilters, ApplyButtons, FilterControls, type FilterControlsProps, useFilterDraft } from './grid-filters.tsx';
+import type { GridState } from './grid-state.mts';
+import type { GridFilter } from './grid-types.mts';
 import type { Translate } from './i18n.mts';
 import { Icon } from './icons.tsx';
 import './css/grid.css';
 
-/** The wait after the last key press before a search or text filter value reaches the URL, in milliseconds. */
-export const SEARCH_DEBOUNCE_MS = 300;
+export { SEARCH_DEBOUNCE_MS } from './grid-filters.tsx';
 
 const NARROW_QUERY = `(max-width: ${VIEWPORT_FROM.desktop - 0.02}px)`;
 
@@ -30,107 +29,25 @@ export function useNarrow(): boolean {
   return narrow;
 }
 
-interface DebouncedInputProps {
-  label: string;
-  placeholder: string;
-  value: string;
-  className: string;
-  onCommit: (value: string) => void;
-}
-
-/** A search field that commits its value once typing stops. An unmount commits a pending value. */
-function DebouncedInput({ label, placeholder, value, className, onCommit }: DebouncedInputProps): ReactNode {
-  const [text, setText] = useState(value);
-  const pending = useRef<{ timer: ReturnType<typeof setTimeout>; value: string } | null>(null);
-  const commit = useRef(onCommit);
-  commit.current = onCommit;
-  useEffect(() => {
-    if (pending.current === null) setText(value);
-  }, [value]);
-  useEffect(
-    () => () => {
-      const left = pending.current;
-      if (left === null) return;
-      clearTimeout(left.timer);
-      commit.current(left.value);
-    },
-    [],
-  );
-  return (
-    <Input
-      className={className}
-      label={label}
-      placeholder={placeholder}
-      type="search"
-      value={text}
-      onChange={(e) => {
-        const next = e.target.value;
-        setText(next);
-        if (pending.current !== null) clearTimeout(pending.current.timer);
-        pending.current = {
-          value: next,
-          timer: setTimeout(() => {
-            pending.current = null;
-            commit.current(next);
-          }, SEARCH_DEBOUNCE_MS),
-        };
-      }}
-    />
-  );
-}
-
 export interface GridToolbarProps {
   filters: readonly GridFilter[];
   /** The noun of the search box, for example `users`. Absent: no search box. */
   search: string | undefined;
+  /** The control of the page after the filters. */
+  slot: ReactNode;
+  mode: 'change' | 'apply';
   state: GridState;
   go: (next: GridState) => void;
   t: Translate;
-  bulk: ReactNode;
   tools: ReactNode;
-  menu: { id: string; open: boolean; toggle: () => void; body: ReactNode };
-}
-
-/** The search box and one compact control per filter. A change goes back to page 1. */
-function FilterControls({ filters, search, state, go, t }: Pick<GridToolbarProps, 'filters' | 'search' | 'state' | 'go' | 't'>): ReactNode {
-  const commit = (key: string, value: string): void => {
-    if ((state.filters[key] ?? '') !== value) go(withFilter(state, key, value));
-  };
-  return (
-    <>
-      {search === undefined ? null : (
-        <DebouncedInput
-          className="lw-console-filter lw-console-filter-search lw-console-grid-search"
-          label={t('console.grid.search', { noun: search })}
-          placeholder={t('console.grid.search', { noun: search })}
-          value={state.filters[SEARCH_KEY] ?? ''}
-          onCommit={(value) => commit(SEARCH_KEY, value.trim())}
-        />
-      )}
-      {filters.map((f) =>
-        f.type === 'chips' ? (
-          <FilterChips key={f.key} className="lw-console-filter" label={f.label} options={f.options ?? []} value={state.filters[f.key] ?? ''} onChange={(value) => commit(f.key, value)} />
-        ) : f.type === 'select' ? (
-          <Select key={f.key} className="lw-console-filter" label={f.label} options={f.options ?? []} value={state.filters[f.key] ?? ''} onChange={(e) => commit(f.key, e.target.value)} />
-        ) : (
-          <DebouncedInput
-            key={f.key}
-            className="lw-console-filter lw-console-filter-search"
-            label={f.label}
-            placeholder={f.label}
-            value={state.filters[f.key] ?? ''}
-            onCommit={(value) => commit(f.key, value)}
-          />
-        ),
-      )}
-    </>
-  );
+  /** The content of the column menu. */
+  menu: ReactNode;
 }
 
 /** The "Filters" popover of a narrow screen. Its dot shows while a filter or the search is set. */
-function FiltersFold(props: Pick<GridToolbarProps, 'filters' | 'search' | 'state' | 'go' | 't'>): ReactNode {
-  const { t, state } = props;
-  const set = Object.keys(state.filters).length > 0;
+function FiltersFold(props: FilterControlsProps): ReactNode {
+  const { t } = props.words;
+  const set = Object.keys(props.state.filters).length > 0;
   return (
     <Popover
       className="lw-console-filter-fold"
@@ -150,25 +67,38 @@ function FiltersFold(props: Pick<GridToolbarProps, 'filters' | 'search' | 'state
   );
 }
 
-/** The toolbar of the grid. */
-export function GridToolbar(props: GridToolbarProps): ReactNode {
-  const { t, menu } = props;
+/** The toolbar of the grid, and the active filters while one is set. */
+export function GridToolbar({ filters, search, slot, mode, state, go, t, tools, menu }: GridToolbarProps): ReactNode {
   const narrow = useNarrow();
-  const controls = props.filters.length > 0 || props.search !== undefined;
+  const words = useFilterWords(t);
+  const waits = mode === 'apply';
+  const draft = useFilterDraft(filters, state, go, { waits });
+  const controls: FilterControlsProps = { filters, search, slot, state, go, draft, waits, words };
+  const any = filters.length > 0 || search !== undefined || Boolean(slot);
   return (
-    <div className="lw-console-grid-toolbar">
-      {!controls ? null : narrow ? <FiltersFold {...props} /> : <FilterControls {...props} />}
-      {props.bulk}
-      <div className="lw-console-grid-tools">
-        {props.tools}
-        <div className="lw-console-grid-menu">
-          <Button variant="secondary" size="sm" aria-expanded={menu.open} aria-controls={menu.id} onClick={menu.toggle}>
-            <Icon name="columns-3" size={16} />
-            {t('console.grid.columns')}
-          </Button>
-          {menu.body}
+    <>
+      <div className="lw-console-grid-toolbar">
+        {!any ? null : narrow ? <FiltersFold {...controls} /> : <FilterControls {...controls} />}
+        <div className="lw-console-grid-tools">
+          {tools}
+          {waits ? <ApplyButtons draft={draft} t={t} /> : null}
+          <Popover
+            className="lw-console-grid-menu"
+            triggerClassName="lw-console-grid-menu-trigger"
+            align="end"
+            title={t('console.grid.columns')}
+            label={
+              <>
+                <Icon name="columns-3" size={16} />
+                {t('console.grid.columns')}
+              </>
+            }
+          >
+            {menu}
+          </Popover>
         </div>
       </div>
-    </div>
+      <ActiveFilters filters={filters} active={activeFilters(filters, state.filters, words)} onRemove={draft.remove} t={t} />
+    </>
   );
 }

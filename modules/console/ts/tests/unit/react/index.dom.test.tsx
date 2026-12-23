@@ -18,9 +18,9 @@ import {
   useWrite,
   useZodForm,
   type Write,
-  WidgetBoard,
   WidgetContext,
 } from '../../../src/react/index.mts';
+import { WidgetBoard } from '../../../src/react/services/board.tsx';
 import { fakeApi, meOf, MODULES, preferenceRoutes, Toasts, WithConsole } from '../../support/dom.tsx';
 
 afterEach(() => cleanup());
@@ -347,8 +347,8 @@ describe('dashboard widgets', () => {
     defineWidget({ id: 'four', title: 'Four', component: Plain }),
   ];
 
-  it('shows the widgets the operator may see and saves the layout', async () => {
-    const { api } = wrap(
+  it('shows the widgets that the operator may see', async () => {
+    wrap(
       <WidgetContext.Provider value={widgets}>
         <WidgetBoard />
       </WidgetContext.Provider>,
@@ -358,13 +358,6 @@ describe('dashboard widgets', () => {
     await waitFor(() => expect(document.querySelectorAll('[data-widget]').length).toBe(2));
     expect([...document.querySelectorAll('[data-widget]')].map((e) => e.getAttribute('data-widget'))).toEqual(['one', 'four']);
     expect(MODULES).not.toContain('approvals');
-    fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Move Four up' }));
-    await waitFor(() => expect([...document.querySelectorAll('[data-widget]')].map((e) => e.getAttribute('data-widget'))).toEqual(['four', 'one']));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'One' }));
-    await waitFor(() => expect(document.querySelectorAll('[data-widget]').length).toBe(1));
-    const last = api.calls.filter((c) => c.method === 'PUT' && c.path === '/preferences/dashboard.layout').at(-1);
-    expect(last?.body).toEqual({ value: { order: ['four', 'one'], hidden: ['one'] } });
   });
 
   it('refuses a bad widget id', () => {

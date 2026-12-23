@@ -17,6 +17,7 @@ module (spec 2.33).
 | `@launchwrighthq/ui/brand` | Node | theme package load, theme CSS write and check, the theme skeleton |
 | `@launchwrighthq/ui/solid` | browser and SSR | Solid kit and `createToastStore`; compile it with `vite-plugin-solid` |
 | `@launchwrighthq/ui/react` | browser and SSR | React 19 kit and `createToastStore` (no kernel import, so a browser bundle takes the store from here) |
+| `@launchwrighthq/ui/html` | browser | `bind`, which gives plain markup with `data-lw` attributes the kit machines, and `window.lw.toast`; no UI library import |
 | `@launchwrighthq/ui/stories` | Node and browser | the story format of the Lab Kit section: `defineStory`, the controls (`text`, `number`, `boolean`, `select`, `multi`, `color`, `date`, `json`, `action`), `presetProps`, `checkStories`; no UI library import |
 | `@launchwrighthq/ui/solid/stories`, `@launchwrighthq/ui/react/stories` | browser | `stories`: one story per kit component, for the Lab Kit section; no runtime export imports them |
 
@@ -26,6 +27,18 @@ kits (see CSS). `KitProvider` adds the classes of a theme's `components` map. It
 English default words of the kit (`KitText`: `cancel`, `ok` and `typeToConfirm(phrase)`), such as
 for an app in another language. `useKitText` reads them, and `DEFAULT_KIT_TEXT` holds the defaults.
 
+The `platform` prop of `KitProvider` takes a `KitPlatform`: `haptic(kind)`, `insets()`,
+`onBack(handler)` and the optional `onInsets(listener)`. `kitPlatform(platform())` of
+`@launchwrighthq/client` gives one. With it, a `Button` or a `Toggle` with `haptic` fires the
+`selection` haptic, and `--lw-inset-top` and `--lw-inset-bottom` also hold the bars of the host.
+The back button of the host closes the top `Dialog`, `Sheet` or `FullScreen`, or calls its `onBack`,
+and it calls the `BackButton` of the page when no overlay is open. Without a platform there are no haptics, and the
+insets are the safe area of the browser. An inner `KitProvider` without `platform` keeps the outer
+one. `useKitPlatform` and `useHostBack(handler)` give a product component the same.
+
+`Button`, `Badge` and `Chip` take `skin`: the name of a look that the theme or the product CSS
+draws under the class `lw-button--<skin>`. The kit has no skin of its own.
+
 The state and the keyboard rules of `SearchableSelect`, `Menu`, `Tabs`, `Popover`, `Tooltip`,
 `CopyButton` and the Escape and Tab rule of every overlay live once, in the state machines of
 `src/services/machines/`. A machine imports no UI library. Each kit binds it (`useKitMachine` in
@@ -34,13 +47,14 @@ of a keyboard rule reaches both kits.
 
 | Group | Components |
 |---|---|
-| Controls | `Button`, `Input`, `Textarea`, `NumberField` (step buttons and a unit), `Select`, `Checkbox`, `Toggle`, `Field` (label, hint and error around any control), `FormSection` (a titled group of fields) |
-| Choice | `SearchableSelect` (a combobox that filters by every word, without case and accents, for one value or for several as chips), `MultiSelect` (chips and a list of check boxes), `ToggleGroup` (`aria-pressed` buttons, with icons), `RadioGroup` (native radios in a `fieldset`), `CodeInput` (one-time code) |
+| Controls | `Button`, `Input`, `Textarea`, `NumberField` (step buttons and a unit), `Select`, `Checkbox`, `Toggle`, `Field` (label, hint and error around any control), `FormSection` (a titled group of fields), `Slider` (a native range input), `PickerField` (a value that opens its list) |
+| Choice | `SearchableSelect` (a combobox that filters by every word, without case and accents, for one value or for several as chips), `MultiSelect` (chips and a list of check boxes), `ToggleGroup` (`aria-pressed` buttons, with icons), `RadioGroup` (native radios in a `fieldset`), `CodeInput` (one-time code), `Chip`, `ChoiceTile` and `ChoiceTileRow`, `OptionRow` and `OptionRows` |
 | Dates | `Calendar` (one day or a range), `DateInput` (a typed date with a calendar, and a time with `withTime`), `DateRangeFilter` (presets, two typed ends and a calendar) |
-| Overlays | `Dialog`, `Sheet`, `Popover`, `ReasonDialog`, `ConfirmDialog`, `AlertDialog`, `Toaster`, `Guarded`, `Tooltip`, `InfoTooltip`, `OverflowText` |
-| Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `Count`, `TagChip`, `Avatar`, `RelativeTime`, `CountUp`, `CodePanel`, `CopyButton`, `QrCode`, `DetailHead`, `DetailList`, `ListGroup`, `Separator`, `PhoneFrame`, `DesktopFrame`, `DeviceToggle` |
-| Loading | `ListSkeleton`, `ChartSkeleton`, `TableSkeleton`, `MapSkeleton`, `BlockSkeleton`, `StatCard` with `loading`; `Skeleton` and `Spinner` for the kit and the app start screen |
+| Overlays | `Dialog`, `Sheet`, `FullScreen`, `Popover`, `ReasonDialog`, `ConfirmDialog`, `AlertDialog`, `Toaster`, `Guarded`, `Tooltip`, `InfoTooltip`, `OverflowText` |
+| Content | `Card`, `PageHeader`, `EmptyState`, `Timeline`, `StatCard`, `StatusBadge`, `Alert`, `Badge`, `Count`, `TagChip`, `Avatar`, `RelativeTime`, `CountUp`, `CodePanel`, `CopyButton`, `QrCode`, `DetailHead`, `DetailList`, `ListGroup`, `Separator`, `PhoneFrame`, `DesktopFrame`, `DeviceToggle`, `Countdown`, `CheckMark`, `FitText`, `Divider`, `ListRow`, `Accordion` |
+| Loading | `ListSkeleton`, `ChartSkeleton`, `TableSkeleton`, `MapSkeleton`, `BlockSkeleton`, `StatCard` with `loading`; `Skeleton` and `Spinner` for the kit and the app start screen; `AppLoader`, the one loader of an app |
 | Navigation | `Tabs`, `Menu`, `Breadcrumb`, `Pager`, `Stepper` |
+| Client | `BackButton`, `BottomNav`, `TopBar`, `PageIndicator`, `ScrollRow`, `ScrollToTop`, `Carousel`, `Image`, `ContentSwap` |
 
 `Calendar` holds days as `YYYY-MM-DD` strings, and `mode="range"` holds `{ first, last }`. It is a
 `grid` with one tab stop. The arrows, Page Up, Page Down, Home and End move the focus, and Shift with
@@ -120,6 +134,54 @@ visible. It shows the panel in the top layer and returns the cleanup. The option
 (default `bottom`), `align` (default `start`), `gap` (default 4 px) and `matchWidth`, which makes
 the panel at least as wide as the anchor.
 
+With `children`, `Menu` is the context menu of them, and `label` is its accessible name. A right
+click, the menu key and a long press of 500 ms open it at that point. It shows no trigger button, so
+give the same actions another way too.
+
+`src/services/gestures/` holds the drags of the kit, and both kit entries export them:
+`bindAxisLock`, `bindDragScroll`, `bindPull`, `bindEdgeDismiss`, `bindBackSwipe` and `bindLongPress`.
+Each binder takes an element and returns the stop call. Its rules are pure functions beside it, right in both reading
+directions. The first 24 px at the leading screen edge belong to the back swipe. A finger drags
+only what has no scroll left in that direction. `data-lw-no-drag` keeps every gesture off an element.
+
+`BottomNav` and `TopBar` keep clear of the safe area through `--lw-inset-bottom` and `--lw-inset-top`.
+A fixed `BottomNav` keeps its own place in the page, so it covers no content. `onSelect` takes the
+place of the link of an item, and a click with a modifier key still opens the link. `TopBar` sets
+`data-scrolled` when the page moves under it. `TopBar` and `ScrollToTop` follow the nearest
+scrolling ancestor, then the element with `data-lw-scroll-root`, then the window. A page with a
+bottom bar sets `--lw-scroll-to-top-offset` to lift the button over it.
+
+`ScrollRow` and `Carousel` scroll natively, so a finger, a trackpad and right-to-left pages need no
+code. The mouse drags them through `services/gestures/drag-scroll.mts`. The page buttons of
+`ScrollRow` move by the whole items that fit. `Carousel` draws every slide in the page, and the
+slides off the screen are `inert`. With `autoplayMs` it has a pause button. The clock keeps its time
+and stands still under the pointer, on the keyboard focus, during a drag, on a hidden page and off
+the screen. Reduced motion starts the carousel paused. After a press on play, the pointer and the
+focus do not hold it.
+
+`Image` keeps the `ratio` of its frame (default `16 / 9`) before it loads. When a candidate of
+`srcSet` does not load, it takes `src`, and then `fallback`. `fit="auto"` crops art up to a third and shows
+other art whole over a blurred copy. `ContentSwap` draws `children(key)`. It keeps the old key while
+the old content fades out, and it holds that height until `ready` is true.
+
+`Chip`, `ListRow` and `OptionRow` are a button with a press handler, a link with `href`, and plain text
+without both. `Chip` with `skin="x"` gets the class `lw-chip--x` for the CSS of the product. The rows of
+`<OptionRows kind="choice">` are native radios, so the arrow keys move the choice. `onPick` also fires
+on the row that is already selected. On a touch screen each of these controls takes a press in an area
+of `--lw-hit` at least. `ChoiceTile` with an `input` in its children is the label of that input.
+`PickerField` opens nothing itself: the caller opens a `Sheet` in `onOpen` and passes `open`.
+
+`Input` with `type="search"` shows a clear button while it holds a text. The button fires `input`, so
+the handler of the caller runs. `Textarea` with `autoGrow` grows from `rows` (default 1) to `maxRows`
+(default 6), then it scrolls. `ToggleGroup` with `look="segmented"` is one track with a raised item,
+and `fullWidth` gives the items one width.
+
+Mount `AppLoader` once and pass every wait to `waiting`. It shows after `delayMs` (400) and stays for
+`minSeenMs` (450) at least. It leaves after `ceilingMs` (60 000) of one wait and calls `onCeiling`. The
+time of a hidden page does not count. `Countdown` takes its digits and unit names from `Intl`, and its
+figures keep their order in a right-to-left page. `FitText` shrinks one line to `minScale` (0.8) of
+its font size, then the line wraps. `Accordion` keeps one section open, or several with `multiple`.
+
 `QrCode` draws `value` as one SVG image (`role="img"`, `aria-label` from `label`), dark modules on
 a white square with a 4-module quiet zone, so a scanner reads it in both colour modes. It takes
 `size` (CSS pixels, default 192) and `level` (`L`, `M`, `Q`, `H`, default `M`). `qrShape(text,
@@ -192,6 +254,14 @@ for its gate. The root export `@launchwrighthq/ui` has the stack too, with no DO
 width of a left or right sheet: `sm` 384, `md` 448, `lg` 512, `xl` 576, `2xl` 672 or `3xl` 768 px.
 The default is `md`. A narrower screen gets the full width.
 
+With `drag`, a drag to its edge closes the `Sheet`, and so does a swipe from the leading screen edge.
+A finger drags the whole sheet, and the mouse drags its head. The close guards run, and the sheet
+goes home when one refuses. `centred` puts the sheet in the middle of the screen from 640 px on, and
+at the bottom under that width. `ground` fills the panel behind the content, such as with a picture.
+`onBack` draws a back button for a sheet with several steps. `FullScreen` is a modal layer over the
+whole screen with `FullScreenBody` and `FullScreenFooter`. It takes `drag`, `ground` and `onBack`
+too, and `titleHidden` for a title that only names the layer.
+
 `SheetFooter` is the bottom row of a `Sheet`, and it stays in view while the body scrolls. Put it
 last in the sheet, or last in a form in the sheet. Its parent becomes one column, so fields in a
 grid need an element of their own around them. A leading `p` or `span` sits at the left end.
@@ -262,6 +332,25 @@ last overlay closes, the region returns to its `placement`.
 
 `words` replaces the English sentences of `TOAST_WORDS`.
 
+### Plain HTML
+
+`bind(root?, { text?, now? })` of `@launchwrighthq/ui/html` wires each element below `root` that has a
+`data-lw`, `data-lw-open` or `data-lw-confirm` attribute. It returns the call that takes the handlers
+off. A second `bind` on a bound element adds no handler, and the element stays wired until both calls
+are off. The page loads `theme.css` and `kit.css` of its theme.
+
+| Rule | Behavior |
+|---|---|
+| Kinds | `dialog`, `sheet`, `menu`, `tabs`, `tooltip`, `popover`, `collapsible` and `date-range`. |
+| Markup | The classes and the order of the React kit. The binding adds ids, roles and drawn marks. |
+| Dialog content | It moves from the `<dialog>` into the kit panel on open and back after the close, with its handlers and typed text. |
+| Date range | The input holds `from/to` as ISO instants. Under 640 px the presets are a native select. |
+| Toasts | One region and one store per page. `window.lw.toast({ tone, text })` exists while a root is bound. |
+| Wrong markup | `bind` throws a `KitMarkupError` and takes off what it wired in that call. |
+
+`tests/guards/html-imports.test.mts` fails when a file of this path loads React, Solid or the kernel.
+The guide page [UI Kit](../../docs/site/clients-ui/ui-kit.md#plain-html-pages) shows the markup.
+
 ### Stale-bundle reload
 
 `createStaleReload({ key, storage?, navigate?, location?, history?, now? })` is the reload core of
@@ -308,9 +397,27 @@ primary first, then seven hues apart from it. `--lw-shadow-card` is the soft sha
 (`0 1px 3px` at 10 %), and the focus ring is a 1 px primary line in a 4 px halo of the primary at
 25 %. The console sidebar has its own variables `--lw-sidebar-<role>` for the roles of
 `SIDEBAR_ROLES`, with the dark values of `SIDEBAR_COLORS` in both modes. A theme changes some of them
-with `sidebar: { light?, dark? }` of `defineTheme`. A text pair of two hex values below 4.5:1 throws
+with `sidebar: { light?, dark? }` of `defineTheme`. The table below lists the variables of motion,
+layers, touch and type. A text pair of two hex values below 4.5:1 throws
 `ui.tokens.contrast`. `tailwindTheme(tokens)` writes an `@theme inline` block, so
 `bg-primary` and `text-on-surface` follow the mode.
+
+| Variables | Default |
+|---|---|
+| `--lw-motion-fast`, `--lw-motion`, `--lw-motion-slow` | 120, 200 and 320 ms, and 0 under `prefers-reduced-motion` |
+| `--lw-ease`, `--lw-ease-out` | The curve of a change in place, and of a part that comes in |
+| `--lw-layer-nav`, `--lw-layer-sheet`, `--lw-layer-toast` | 40, 50 and 60 |
+| `--lw-hit` | 44 px, the smallest side of a touch target |
+| `--lw-inset-top`, `--lw-inset-bottom` | `env(safe-area-inset-*)`, and the bars of the host with a `KitPlatform` |
+| `--lw-text-xs`, `-sm`, `-md`, `-lg`, `-xl`, `-display` | 11, 12, 14, 18 and 24 px, and `clamp(28px, 8vw, 40px)` |
+
+`scale` of `defineTheme` changes them (`motion`, `ease`, `layer`, `hit` and `text`). The kit reads
+each one with its default as the fallback, so a theme file of an older version keeps its look.
+
+A product with CSS variables of its own maps them with `aliases`, in `defineTheme` or in an optional
+`theme.json` at the root of the theme package. `{ "aliases": { "--bg": "--lw-color-surface" } }`
+writes `--bg: var(--lw-color-surface)` into `theme.css`. An entry of `theme.json` wins. A name that
+the theme does not declare throws `ui.theme.invalid`.
 
 The kit stylesheet has one part per kit module, in `src/services/kit-css/`. Each Solid and React
 kit module imports the CSS file of its parts, such as `button.css` for `Button`. A bundler keeps
@@ -349,7 +456,7 @@ class of an undeclared component.
 ### Themes
 
 A theme is a package. It exports `defineTheme({ name, seed, variant, contrast?, neutral?, roles?, scale?,
-fontImports?, components?, mail?, og? })` and `themeProvider(theme)`. `roles` (`RoleOverrides`,
+fontImports?, components?, aliases?, mail?, og? })` and `themeProvider(theme)`. `roles` (`RoleOverrides`,
 `{ light?, dark? }`) sets some colour roles of a mode to exact `#rrggbb` values over the roles of
 the seed, such as a brand `primary`. The contrast check then runs on the result. An unknown role
 or a value that is not `#rrggbb` throws `ui.tokens.invalid`, and a pair that fails after the

@@ -1,5 +1,5 @@
 // The rules of the menu.
-import { FEEDBACK, FOCUS_RING, type KitCssPart, layer, outlineControl, outlineStates, RAISED } from './shared.mts';
+import { FEEDBACK, FOCUS_RING, HIT, type KitCssPart, layer, outlineControl, outlineStates, RAISED } from './shared.mts';
 
 export const MENU_PART: KitCssPart = {
   name: 'menu',
@@ -7,6 +7,9 @@ export const MENU_PART: KitCssPart = {
   contexts: ['tooltip'],
   css: `.lw-menu__item:focus-visible, .lw-menu__trigger:focus-visible ${FOCUS_RING}
 .lw-menu { position: relative; display: inline-block; }
+.lw-menu--context { display: block; }
+/* The long press opens this menu, not the text selection and the link preview of the phone. */
+.lw-menu__area { -webkit-touch-callout: none; }
 .lw-menu__list {
   position: fixed;
   inset: auto;
@@ -61,7 +64,8 @@ export const MENU_PART: KitCssPart = {
 .lw-menu__group-label { padding: 0 8px; color: var(--lw-color-on-surface-variant); font: 500 12px/26px var(--lw-font-sans); }
 .lw-menu .lw-tooltip { display: flex; }
 @media (pointer: coarse) {
-  .lw-menu__item { min-height: 44px; }
+  .lw-menu__item { min-height: ${HIT}; }
+  .lw-menu__area { user-select: none; -webkit-user-select: none; }
 }
 ${outlineControl('.lw-menu__trigger')}
 ${outlineStates(['.lw-menu__trigger'])}

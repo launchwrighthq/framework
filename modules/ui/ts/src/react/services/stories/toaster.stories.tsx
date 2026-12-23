@@ -72,9 +72,9 @@ export const toasterStories: Story[] = [
     render: ToasterStory,
     about: 'The region that shows toasts from a toast store. An error or a warning toast is an alert, another toast is a polite status. The timers wait while the pointer or the focus is in the region.',
     controls: {
-      message: text('Changes saved', { about: 'The text of the toasts that the buttons of this story push.' }),
-      detail: text('', { about: 'The second line of the toasts.' }),
-      action: text('', { about: 'The label of the action button of the toasts.' }),
+      message: text('Changes saved', { sample: true, about: 'the text of the toasts that the buttons of this story push.' }),
+      detail: text('', { sample: true, about: 'the second line of the toasts.' }),
+      action: text('', { sample: true, about: 'the label of the action button of the toasts.' }),
       placement: select(['bottom-end', 'bottom', 'top', 'top-end'], 'bottom-end', { type: 'ToastPlacement', about: 'Where the region sits while no modal overlay is open.' }),
       label: text('Notifications', { about: 'The name of the region for assistive technology.' }),
       dismissLabel: text('Dismiss', { about: 'The label of each dismiss button.' }),

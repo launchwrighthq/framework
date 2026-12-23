@@ -1,7 +1,7 @@
 /* GENERATED from dialog.mts by pnpm --filter @launchwrighthq/ui kit-css. Do not edit. */
 @layer theme, base, components.lw-kit, components.lw-console, utilities;
 @layer components.lw-kit {
-.lw-dialog__backdrop { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 16px; background: var(--lw-scrim); z-index: 50; animation: lw-dialog-fade 150ms ease-out; }
+.lw-dialog__backdrop { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 16px; background: var(--lw-scrim); z-index: var(--lw-layer-sheet, 50); animation: lw-dialog-fade var(--lw-motion, 200ms) var(--lw-ease-out, ease-out); }
 .lw-dialog {
   position: relative;
   display: flex;
@@ -19,7 +19,7 @@
   font: 14px/1.5 var(--lw-font-sans);
   text-align: start;
   white-space: normal;
-  animation: lw-dialog-rise 150ms ease-out;
+  animation: lw-dialog-rise var(--lw-motion, 200ms) var(--lw-ease-out, ease-out);
 }
 .lw-dialog--sm { width: min(384px, 100%); }
 .lw-dialog--md { width: min(448px, 100%); }
@@ -27,9 +27,9 @@
 .lw-dialog--2xl { width: min(672px, 100%); }
 .lw-dialog__header { flex: none; padding: 18px 24px 11px; border-bottom: 1px solid transparent; }
 .lw-dialog__title { margin: 0; font-size: 18px; font-weight: 500; line-height: 28px; overflow-wrap: anywhere; }
-.lw-dialog__header:has(> .lw-dialog__close), .lw-dialog:has(> .lw-dialog__close) > .lw-dialog__header { padding-right: 64px; }
+.lw-dialog__header:has(> .lw-dialog__close), .lw-dialog:has(> .lw-dialog__close) > .lw-dialog__header { padding-inline-end: 64px; }
 .lw-dialog__description { margin: 2px 0 0; color: var(--lw-color-on-surface-variant); overflow-wrap: anywhere; }
-.lw-dialog__close { position: absolute; top: 16px; right: 16px; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--lw-radius-sm); background: none; color: inherit; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease; }
+.lw-dialog__close { position: absolute; top: 16px; inset-inline-end: 16px; display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--lw-radius-sm); background: none; color: inherit; cursor: pointer; transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease); }
 .lw-dialog__close:hover { background: var(--lw-color-surface-container); }
 .lw-dialog__close:active { background: var(--lw-color-surface-container-high); }
 .lw-dialog__close svg { width: 16px; height: 16px; }
@@ -44,8 +44,8 @@
 .lw-dialog[data-scrolls] > .lw-dialog__body::before { height: 16px; }
 .lw-dialog[data-scrolls] > .lw-dialog__body > .lw-dialog__subheader { margin-top: -16px; }
 .lw-dialog__close:focus-visible, .lw-dialog:focus-visible { outline: none; box-shadow: var(--lw-focus-ring); }
-.lw-dialog__backdrop[data-state="closed"] { animation: lw-dialog-fade 150ms ease-in reverse forwards; }
-.lw-dialog__backdrop[data-state="closed"] > .lw-dialog { animation: lw-dialog-rise 150ms ease-in reverse forwards; }
+.lw-dialog__backdrop[data-state="closed"] { animation: lw-dialog-fade var(--lw-motion, 200ms) ease-in reverse forwards; }
+.lw-dialog__backdrop[data-state="closed"] > .lw-dialog { animation: lw-dialog-rise var(--lw-motion, 200ms) ease-in reverse forwards; }
 @keyframes lw-dialog-fade { from { opacity: 0; } }
 @keyframes lw-dialog-rise { from { transform: translateY(8px); } }
 @media (min-width: 640px) {

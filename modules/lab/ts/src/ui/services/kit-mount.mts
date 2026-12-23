@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LaunchwrightError } from '@launchwrighthq/kernel';
-import { pathKind } from '@launchwrighthq/kernel/fs';
+import { pathKind, pathKindSync } from '@launchwrighthq/kernel/fs';
 import type { Plugin } from 'vite';
 import { KIT_INDEX, KIT_PAGE, type UiKitName } from '../../services/kit-protocol.mts';
 import { walkFiles } from '../../services/walk.mts';
@@ -44,7 +44,7 @@ export interface KitEntryOptions {
   target?: KitTarget;
   /** Absolute paths: the client package root, the framework stories, the theme CSS, the project CSS and stories. */
   client: string;
-  frameworkStories: string;
+  frameworkStories: readonly string[];
   css: readonly string[];
   projectStories: readonly string[];
 }
@@ -58,16 +58,17 @@ function serveUrl(path: string): string {
 export function kitEntry(opts: KitEntryOptions): string {
   const fsUrl = opts.target === 'build' ? (path: string) => path.replace(/\\/g, '/') : serveUrl;
   const runtime = fsUrl(fileURLToPath(new URL('./kit-cell.mts', import.meta.url)));
+  const framework = opts.frameworkStories.map((file, i) => `import { stories as framework${i} } from ${JSON.stringify(fsUrl(file))};`);
   const project = opts.projectStories.map((file, i) => `import * as story${i} from ${JSON.stringify(fsUrl(file))};`);
-  const list = opts.projectStories.map((_, i) => `...storiesOf(story${i})`);
+  const list = [...opts.frameworkStories.map((_, i) => `...framework${i}`), ...opts.projectStories.map((_, i) => `...storiesOf(story${i})`)];
   return `${opts.css.map((file) => `import ${JSON.stringify(fsUrl(file))};`).join('\n')}
 import * as client from ${JSON.stringify(fsUrl(opts.client))};
 import { startKitCell } from ${JSON.stringify(runtime)};
-import { stories as framework } from ${JSON.stringify(fsUrl(opts.frameworkStories))};
+${framework.join('\n')}
 ${project.join('\n')}
 ${MOUNTS[opts.kit]}
 const storiesOf = (mod) => (Array.isArray(mod.stories) ? mod.stories : mod.default === undefined ? [] : [mod.default]);
-void startKitCell({ client, kit: ${JSON.stringify(opts.kit)}, stories: [...framework, ${list.join(', ')}], mount, search: location.search });
+void startKitCell({ client, kit: ${JSON.stringify(opts.kit)}, stories: [${list.join(', ')}], mount, search: location.search });
 `;
 }
 
@@ -123,8 +124,8 @@ export async function projectStoryFiles(root: string, kit: UiKitName): Promise<s
   return (await walkFiles(dir)).filter((file) => file.endsWith('.story.tsx')).map((file) => join(dir, file));
 }
 
-/** The file of `specifier` resolved from the first of `dirs` that has it. */
-export function resolveFirst(specifier: string, dirs: readonly string[]): string {
+/** The file of `specifier` resolved from the first of `dirs` that has it, or undefined. */
+function findFirst(specifier: string, dirs: readonly string[]): string | undefined {
   for (const dir of dirs) {
     try {
       return createRequire(join(dir, 'package.json')).resolve(specifier);
@@ -132,7 +133,34 @@ export function resolveFirst(specifier: string, dirs: readonly string[]): string
       if ((err as { code?: string }).code !== 'MODULE_NOT_FOUND' && (err as { code?: string }).code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw err;
     }
   }
+  return undefined;
+}
+
+/** `findFirst` that throws `lab.kit.resolve` when no package of `dirs` has the file. */
+export function resolveFirst(specifier: string, dirs: readonly string[]): string {
+  const file = findFirst(specifier, dirs);
+  if (file !== undefined) return file;
   throw new LaunchwrightError('lab.kit.resolve', `The Kit frames need ${specifier}, and no package of ${dirs.join(', ')} resolves it.`, { context: { specifier } });
+}
+
+/**
+ * True when a `node_modules` of `dir` or of a parent folder holds package `name`. `require.resolve`
+ * also reads `NODE_PATH`, where the pnpm command shims put every package of the workspace.
+ */
+function installs(dir: string, name: string): boolean {
+  if (pathKindSync(join(dir, 'node_modules', name)) === 'dir') return true;
+  const parent = dirname(dir);
+  return parent !== dir && installs(parent, name);
+}
+
+/**
+ * The framework story lists of `kit`: the kit of `ui`, then the console parts when a package of
+ * `dirs` has the console. The console has React parts only.
+ */
+export function frameworkStoryFiles(kit: UiKitName, lab: string, dirs: readonly string[]): string[] {
+  const own = resolveFirst(`@launchwrighthq/ui/${kit}/stories`, [lab]);
+  const consoleParts = kit === 'react' ? findFirst('@launchwrighthq/console/react/stories', dirs.filter((dir) => installs(dir, '@launchwrighthq/console'))) : undefined;
+  return consoleParts === undefined ? [own] : [own, consoleParts];
 }
 
 export interface KitPluginOptions {
@@ -155,7 +183,7 @@ export async function kitEntrySource(opts: Omit<KitPluginOptions, 'onKit'>, kit:
     kit,
     target,
     client: resolveFirst('@launchwrighthq/client', dirs),
-    frameworkStories: resolveFirst(`@launchwrighthq/ui/${kit}/stories`, [lab]),
+    frameworkStories: frameworkStoryFiles(kit, lab, [opts.appDir, opts.root]),
     css: [resolveFirst(`@launchwrighthq/theme-${opts.theme}/theme.css`, dirs), ...opts.css.map((file) => join(opts.root, file))],
     projectStories: await projectStoryFiles(opts.root, kit),
   });

@@ -29,6 +29,24 @@ describe('staticRows', () => {
     expect(staticRows(ROWS, state({ filters: { state: 'ope' } }), OPTS)).toEqual([]);
   });
 
+  it('matches one of the values of a multi filter, and yes or no of a boolean filter', () => {
+    const opts = { filterTypes: { state: 'multi' as const, on: 'boolean' as const }, searchKeys: [] };
+    const rows = [{ id: 'a', state: 'open', on: true }, { id: 'b', state: 'closed', on: false }, { id: 'c', state: 'held', on: null }];
+    expect(staticRows(rows, state({ filters: { state: 'open,held' } }), opts).map((r) => r.id)).toEqual(['a', 'c']);
+    expect(staticRows(rows, state({ filters: { on: 'false' } }), opts).map((r) => r.id)).toEqual(['b', 'c']);
+  });
+
+  it('keeps the last number of a number range and leaves out the last instant of a date range', () => {
+    const opts = { filterTypes: { n: 'number-range' as const, at: 'date-range' as const }, searchKeys: [] };
+    const rows = [
+      { id: 'a', n: 1, at: '2026-12-01T00:00:00Z' },
+      { id: 'b', n: 5, at: '2026-12-02T00:00:00Z' },
+      { id: 'c', n: null, at: null },
+    ];
+    expect(staticRows(rows, state({ filters: { nFrom: '1', nTo: '5' } }), opts).map((r) => r.id)).toEqual(['a', 'b']);
+    expect(staticRows(rows, state({ filters: { atFrom: '2026-12-01T00:00:00Z', atTo: '2026-12-02T00:00:00Z' } }), opts).map((r) => r.id)).toEqual(['a']);
+  });
+
   it('sorts numbers as numbers and puts an empty value last both ways', () => {
     expect(staticRows(ROWS, state({ sort: { key: 'count', dir: 'asc' } }), OPTS).map((r) => r.id)).toEqual(['b', 'd', 'a', 'c']);
     expect(staticRows(ROWS, state({ sort: { key: 'count', dir: 'desc' } }), OPTS).map((r) => r.id)).toEqual(['a', 'd', 'b', 'c']);

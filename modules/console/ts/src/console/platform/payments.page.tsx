@@ -135,7 +135,7 @@ export default function Payments(): ReactNode {
         rowKey={(r) => r.id}
         rowActions={actions}
         filters={[
-          { key: 'state', label: 'State', type: 'select', options: [{ value: '', label: 'Any state' }, ...PAYMENT_STATES.map((v) => ({ value: v, label: v.replace('_', ' ') }))] },
+          { key: 'state', label: 'State', type: 'select', options: PAYMENT_STATES.map((v) => ({ value: v, label: v.replace('_', ' ') })) },
           { key: 'driver', label: 'Driver', type: 'text' },
         ]}
         columns={[

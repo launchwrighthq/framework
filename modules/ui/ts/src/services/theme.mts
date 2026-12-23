@@ -3,8 +3,9 @@
 import { LaunchwrightError, messageOf } from '@launchwrighthq/kernel/errors';
 import { provider, type Provider } from '@launchwrighthq/kernel/provider';
 import { THEMES } from '../tokens.mts';
+import type { ThemeAliases } from './aliases.mts';
 import type { ComponentOverrides } from './classes.mts';
-import { cssHeader, mergeScale, renderCss, tailwindTheme, type Scale } from './css.mts';
+import { cssHeader, mergeScale, renderCss, type Scale, type ScaleInput, tailwindTheme } from './css.mts';
 import { KIT_LAYER, layeredCss } from './css-layers.mts';
 import { KIT_CSS } from './kit-css.mts';
 import { buildTokens, overrideRoles, type Neutral, type RoleOverrides, type ThemeTokens, type Variant } from './scheme.mts';
@@ -51,7 +52,10 @@ export interface ThemeInput {
   roles?: RoleOverrides;
   /** Some colours of the app sidebar, over the dark default of both modes. */
   sidebar?: SidebarOverrides;
-  scale?: { radius?: Partial<Scale['radius']>; font?: Partial<Scale['font']> };
+  /** Radii, fonts, motion, stack order, touch size and type sizes, each over its default. */
+  scale?: ScaleInput;
+  /** Names of the product for the kit variables, such as `{ '--bg': '--lw-color-surface' }`. `aliases` in the `theme.json` of the package adds to them. */
+  aliases?: ThemeAliases;
   /** Stylesheets that load the fonts of `scale.font`, such as `@fontsource-variable/inter`. Each becomes one `@import` at the top of the theme CSS. */
   fontImports?: readonly string[];
   components?: ComponentOverrides;
@@ -66,6 +70,7 @@ export interface Theme {
   readonly fontImports: readonly string[];
   /** Absent in a theme object that `defineTheme` did not build: the default colours. */
   readonly sidebar?: SidebarTokens;
+  readonly aliases?: ThemeAliases;
   readonly components: ComponentOverrides;
   readonly mail: MailLayout;
   readonly og: OgLayout;
@@ -130,7 +135,7 @@ export function defineTheme(input: ThemeInput): Theme {
     fontFamily: scale.font.sans,
     ...input.og,
   };
-  return Object.freeze({ name: input.name, tokens, scale, fontImports: Object.freeze([...fontImports]), sidebar, components: input.components ?? {}, mail, og });
+  return Object.freeze({ name: input.name, tokens, scale, fontImports: Object.freeze([...fontImports]), sidebar, aliases: Object.freeze({ ...input.aliases }), components: input.components ?? {}, mail, og });
 }
 
 /** True when `value` has the shape that defineTheme returns. */
@@ -146,7 +151,7 @@ export function isTheme(value: unknown): value is Theme {
  */
 export function themeCss(theme: Theme): { css: string; kit: string; tailwind: string } {
   return {
-    css: renderCss(theme.tokens, theme.scale, theme.fontImports, theme.sidebar),
+    css: renderCss(theme.tokens, theme.scale, theme.fontImports, theme.sidebar, theme.aliases),
     kit: `${cssHeader(theme.tokens)}\n${layeredCss(KIT_LAYER, KIT_CSS)}`,
     tailwind: tailwindTheme(theme.tokens),
   };

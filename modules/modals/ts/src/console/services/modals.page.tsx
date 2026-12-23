@@ -1,8 +1,8 @@
 // The "All modals" page: each modal over a range with Shown and the count
 // of each outcome.
-import { type ConsoleRange, DataGrid, type GridColumn, Icon, PageHeader, RangeSelect, type RangeSpan, useConsole, useRangePoll } from '@launchwrighthq/console/react';
+import { type ConsoleRange, DataGrid, type GridColumn, Icon, PageHeader, RangeSelect, type RangeSpan, useConsole, useRangeParam, useRangePoll } from '@launchwrighthq/console/react';
 import { Button, EmptyState } from '@launchwrighthq/ui/react';
-import { type ReactNode, useCallback, useState } from 'react';
+import { type ReactNode, useCallback } from 'react';
 import type { ModalTotalsView } from '../http/modals.mts';
 
 export { modalsFacts as meta } from './page-facts.mts';
@@ -45,7 +45,7 @@ function NoShows({ range, onAll }: { range: ConsoleRange; onAll: () => void }): 
 /** The table of `GET /v1/console/modals` over the chosen range. Default range: the last 7 days. */
 export default function Modals(): ReactNode {
   const { client } = useConsole();
-  const [range, setRange] = useState<ConsoleRange>('7d');
+  const [range, setRange] = useRangeParam('7d');
   const read = useCallback(
     (span: RangeSpan, _compare: boolean, signal: AbortSignal) =>
       client.get<{ rows: ModalTotalsView[] }>('/modals', { from: span.from === null ? undefined : new Date(span.from).toISOString(), to: new Date(span.to).toISOString() }, signal),

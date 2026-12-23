@@ -1,5 +1,6 @@
 /** @jsxImportSource solid-js */
 import { type JSX, Show } from 'solid-js';
+import { closingWay } from '../../services/modal-drag.mts';
 import { cx, useKitClass } from './context.tsx';
 import type { DialogProps } from './dialog.tsx';
 import { Modal } from './modal.tsx';
@@ -17,21 +18,33 @@ export interface SheetProps extends Omit<DialogProps, 'size'> {
   size?: SheetSize | undefined;
   /** Closes every other open overlay before the sheet opens. */
   exclusive?: boolean;
+  /** Closes the sheet with a drag to its edge, and with a swipe from the leading screen edge. A top or bottom sheet shows a handle. */
+  drag?: boolean | undefined;
+  /** Goes one step back in a sheet with several steps. It draws a back button, and the back button of the host calls it. Without it that button closes the sheet. */
+  onBack?: (() => void) | undefined;
+  /** What fills the sheet behind its content, such as a picture. */
+  ground?: JSX.Element;
+  /** Puts the sheet in the middle of the screen from 640 px on, with the width of `size`. Under it the sheet comes from the bottom. */
+  centred?: boolean | undefined;
 }
 
 /**
  * A modal panel on one edge of the screen, with a scrim. It has the keyboard rules of `Dialog`,
- * a close button, the overlay stack record, the scroll lock and the close guards.
+ * a close button, the overlay stack record, the scroll lock and the close guards. The back button
+ * of the host closes it. A drag asks the close guards too, and the sheet goes home when one refuses.
  */
 export function Sheet(props: SheetProps): JSX.Element {
-  const side = (): SheetSide => props.side ?? 'right';
-  const wide = (): boolean => side() === 'top' || side() === 'bottom';
+  const side = (): SheetSide => (props.centred ? 'bottom' : (props.side ?? 'right'));
+  const wide = (): boolean => !props.centred && (side() === 'top' || side() === 'bottom');
   return (
     <Show when={props.open}>
       <Modal
         component="sheet"
         side={side()}
-        modifiers={[side(), wide() ? undefined : (props.size ?? 'md')]}
+        modifiers={[side(), wide() ? undefined : (props.size ?? 'md'), props.centred ? 'centred' : undefined, props.drag ? 'drag' : undefined]}
+        closingWay={props.drag ? () => closingWay(side(), props.centred) : undefined}
+        onBack={props.onBack}
+        ground={props.ground}
         onClose={() => props.onClose()}
         title={props.title}
         description={props.description}

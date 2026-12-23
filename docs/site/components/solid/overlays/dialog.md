@@ -22,7 +22,6 @@ import { Dialog } from '@launchwrighthq/ui/solid';
   role="dialog"
   closeButton
   closeLabel="Close"
-  fields={2}
 >A project holds its invoices, its members and its budget.</Dialog>
 ```
 
@@ -41,7 +40,6 @@ import { Dialog } from '@launchwrighthq/ui/solid';
   role="dialog"
   closeButton
   closeLabel="Close"
-  fields={2}
 >A project holds its invoices, its members and its budget.</Dialog>
 ```
 
@@ -60,7 +58,6 @@ import { Dialog } from '@launchwrighthq/ui/solid';
   role="dialog"
   closeButton
   closeLabel="Close"
-  fields={1}
 >A project holds its invoices, its members and its budget.</Dialog>
 ```
 
@@ -79,7 +76,6 @@ import { Dialog } from '@launchwrighthq/ui/solid';
   role="dialog"
   closeButton
   closeLabel="Close"
-  fields={2}
 >A project holds its invoices, its members and its budget.</Dialog>
 ```
 
@@ -98,7 +94,6 @@ import { Dialog } from '@launchwrighthq/ui/solid';
   role="dialog"
   closeButton
   closeLabel="Close"
-  fields={12}
 >A project holds its invoices, its members and its budget.</Dialog>
 ```
 
@@ -117,8 +112,6 @@ import { Dialog } from '@launchwrighthq/ui/solid';
   role="dialog"
   closeButton
   closeLabel="Close"
-  fields={12}
-  search
 >A project holds its invoices, its members and its budget.</Dialog>
 ```
 
@@ -136,7 +129,6 @@ import { Dialog } from '@launchwrighthq/ui/solid';
   role="dialog"
   closeButton
   closeLabel="Close"
-  fields={2}
 >A project holds its invoices, its members and its budget.</Dialog>
 ```
 
@@ -155,7 +147,6 @@ import { Dialog } from '@launchwrighthq/ui/solid';
   role="dialog"
   closeButton
   closeLabel="Close"
-  fields={2}
 >A project holds its invoices, its members and its budget.</Dialog>
 ```
 
@@ -172,8 +163,6 @@ import { Dialog } from '@launchwrighthq/ui/solid';
 | `role` | `'dialog' \| 'alertdialog'` | `"dialog"` | Alertdialog interrupts to ask for an answer. |
 | `closeButton` | `boolean` | `true` | Shows the close button in the corner. An alertdialog has none by default. |
 | `closeLabel` | `string` | `"Close"` | The label of the close button. |
-| `fields` | `number` | `2` | Of the sample: the count of the fields in the DialogBody. Many fields make the body scroll. |
-| `search` | `boolean` | `false` | Of the sample: a search field in a DialogHeader, which stays under the title. |
 
 ## Links
 

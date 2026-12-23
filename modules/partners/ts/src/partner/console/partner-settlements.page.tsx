@@ -7,7 +7,7 @@ import { Alert, Badge, Button, Card, Dialog, SectionHead, Select, Tooltip } from
 import { type ReactNode, useState } from 'react';
 import type { PayoutLineView, SettlementsView } from '../../http/settlements.mts';
 import { EmptyPanel } from './empty-panel.tsx';
-import { FIRST_RANGE, money, partnerRange, PARTNER_RANGES, shortDay } from './figures.tsx';
+import { FIRST_RANGE, money, PARTNER_RANGES, shortDay, usePageRange } from './figures.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
 import { EarningsTable, RequestsGrid, shareBaseLine, termsLine, WaitingPayments } from './settlements-parts.tsx';
@@ -123,7 +123,7 @@ export function SettlementsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
   const scope = usePartnerScope();
   const [params, setParams] = useSearchParams();
   const [group, setGroup] = useState('week');
-  const [range, setRange] = useState(FIRST_RANGE);
+  const [range, setRange] = usePageRange(FIRST_RANGE, 'earnings');
   const query = { range: 'all', group, earnings: range };
   const poll = usePoll((signal) => client.get<SettlementsView>(scope.path('/settlements'), query, signal), 60_000, { key: JSON.stringify(query) });
   const asking = params.get('request') === '1';
@@ -156,7 +156,7 @@ export function SettlementsPanel({ level = 1 }: { level?: 1 | 2 }): ReactNode {
         actions={
           <>
             <Select label="Group by" options={GROUPS} value={group} onChange={(e) => setGroup(e.target.value)} />
-            <RangeSelect variant="ghost" label="Earnings range" ranges={PARTNER_RANGES} value={range} onChange={(r) => setRange(partnerRange(r))} />
+            <RangeSelect variant="ghost" label="Earnings range" ranges={PARTNER_RANGES} value={range} onChange={setRange} />
           </>
         }
       >

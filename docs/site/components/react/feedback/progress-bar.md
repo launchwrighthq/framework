@@ -45,7 +45,7 @@ import { ProgressBar } from '@launchwrighthq/ui/react';
 ```tsx
 import { ProgressBar } from '@launchwrighthq/ui/react';
 
-<ProgressBar value={18} indeterminate label="Working" name="Upload" />
+<ProgressBar value={18} label="Working" name="Upload" />
 ```
 
 ## Props
@@ -53,7 +53,6 @@ import { ProgressBar } from '@launchwrighthq/ui/react';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `value` | `number` | `18` | The share that is done, 0 to 100. |
-| `indeterminate` | `boolean` | `false` | Leaves the value out, for work with an unknown share. |
 | `label` | `string` | `"18%"` | The text inside the bar. |
 | `name` | `string` | `"Upload"` | The accessible name of the bar. |
 | `warn` | `boolean` | `false` | Turns the bar to the warning tone. |

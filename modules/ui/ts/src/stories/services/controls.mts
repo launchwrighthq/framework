@@ -6,6 +6,8 @@ interface ControlBase {
   about?: string;
   /** The type as the props table prints it. Default: the kind of the control. */
   type?: string;
+  /** True for a control that sets up the sample and is no prop of the component. The code view leaves it out. */
+  sample?: boolean;
 }
 
 export type Control =

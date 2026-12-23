@@ -6,6 +6,8 @@ import { createToastStore } from '@launchwrighthq/ui/react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { OutboxRowView } from '../../../../src/console/index.mts';
+// The pages load here, because a dom test waits in fake time and a chunk arrives in real time.
+import '../../../../src/console/services/mail.page.tsx';
 import { MAIL_PAGES } from '../../../../src/console/services/pages.mts';
 
 afterEach(() => cleanup());

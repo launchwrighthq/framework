@@ -8,6 +8,16 @@ function AddonHarness(): JSX.Element {
   return <Input id="mail" label="Email" value={text()} count={4} end={text() === '' ? undefined : <i />} onInput={(event) => setText(event.currentTarget.value)} />;
 }
 
+function OwnedSearch(): JSX.Element {
+  const [text, setText] = createSignal('tea');
+  return (
+    <>
+      <Input id="owned" label="Search" type="search" value={text()} onInput={(event) => setText(event.currentTarget.value)} />
+      <output>{text()}</output>
+    </>
+  );
+}
+
 export const cases: Record<string, () => JSX.Element> = {
   addons: () => <Input id="site" label="Site" prefix="https://" suffix=".example" icon={<b />} end={<i />} size="lg" />,
   nativeSize: () => <Input label="Code" size={4} />,
@@ -18,4 +28,13 @@ export const cases: Record<string, () => JSX.Element> = {
     </>
   ),
   addonHarness: () => <AddonHarness />,
+  ownedSearch: () => <OwnedSearch />,
+  search: () => (
+    <>
+      <Input id="free" label="Search" type="search" value="tea" />
+      <Input id="empty" label="Search" type="search" />
+      <Input id="off" label="Search" type="search" value="tea" disabled />
+    </>
+  ),
+  autoGrow: () => <Textarea id="grow" label="Notes" autoGrow maxRows={3} />,
 };

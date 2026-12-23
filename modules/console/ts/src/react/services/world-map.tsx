@@ -118,7 +118,7 @@ function BubbleLayer({ values, hovered, onHover, k, countryName }: LayerProps & 
   );
 }
 
-export default function WorldMap({ values, label, metric, formatValue, countryName = regionName, loading, mode = 'shade', zoom = false }: WorldMapProps): ReactNode {
+export function WorldMap({ values, label, metric, formatValue, countryName = regionName, loading, mode = 'shade', zoom = false }: WorldMapProps): ReactNode {
   const [hovered, setHovered] = useState<string | null>(null);
   const [pointer, setPointer] = useState({ x: 0, y: 0 });
   const zoomer = useMapZoom();
@@ -151,3 +151,6 @@ export default function WorldMap({ values, label, metric, formatValue, countryNa
     </div>
   );
 }
+
+// `React.lazy` reads the default export.
+export default WorldMap;

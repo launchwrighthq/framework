@@ -124,6 +124,7 @@ test('draws the sidebar on a section tab, on a parent entry, with a closed group
 
 test('keeps the menu of a narrow widget on its title line', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Edit layout' }).click();
   const frame = page.locator('[data-widget="console.operator"]');
   const title = frame.getByRole('heading', { level: 3 });
   const menu = frame.locator('.lw-console-widget-menu .lw-menu__trigger');

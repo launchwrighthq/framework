@@ -26,6 +26,8 @@ export const TEXT_MAX_WIDTH = 480;
 export const HEADER_PADDING = 32;
 /** The width of the sort mark after a sortable header label. */
 export const SORT_MARK_WIDTH = 16;
+/** The width of the info icon of a header with a hint. */
+export const HINT_MARK_WIDTH = 20;
 /** The end column of the row menu. */
 export const ACTIONS_WIDTH = 48;
 /** The check box column of a grid with bulk actions. */
@@ -40,7 +42,7 @@ export interface WidthSpec {
   minWidth?: number;
   /** Takes all the free width, so the other unsized columns stay at their minimum. */
   grow?: boolean;
-  /** The width of the header label, with its sort mark. */
+  /** The width of the header label with its marks, or of the total of the column when that is wider. */
   header: number;
   /** The measured left and right padding of the header cell together. Default: `HEADER_PADDING`. */
   padding?: number;

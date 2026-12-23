@@ -55,7 +55,7 @@ export const TABS_PART: KitCssPart = {
 .lw-tabs__scroll:hover { color: var(--lw-color-on-surface); }
 .lw-tabs__scroll:active { background: ${layer('pressed')}; }
 .lw-tabs__scroll svg { width: 16px; height: 16px; }
-.lw-tabs__scroll:dir(rtl) svg { transform: scaleX(-1); }
+[dir="rtl"] .lw-tabs__scroll svg { transform: scaleX(-1); }
 .lw-tabs__panel .lw-tabs__scroll { height: 32px; }
 
 /* Pills: one track, and the selected pill lifts from it. */
@@ -82,8 +82,8 @@ export const TABS_PART: KitCssPart = {
 .lw-tabs[data-overflow="start"] > .lw-tabs__list { mask-image: linear-gradient(to right, transparent, black 48px); }
 .lw-tabs[data-overflow="end"] > .lw-tabs__list { mask-image: linear-gradient(to right, black calc(100% - 48px), transparent); }
 .lw-tabs[data-overflow="both"] > .lw-tabs__list { mask-image: linear-gradient(to right, transparent, black 48px, black calc(100% - 48px), transparent); }
-.lw-tabs[data-overflow="start"]:dir(rtl) > .lw-tabs__list { mask-image: linear-gradient(to left, transparent, black 48px); }
-.lw-tabs[data-overflow="end"]:dir(rtl) > .lw-tabs__list { mask-image: linear-gradient(to left, black calc(100% - 48px), transparent); }
+[dir="rtl"] .lw-tabs[data-overflow="start"] > .lw-tabs__list { mask-image: linear-gradient(to left, transparent, black 48px); }
+[dir="rtl"] .lw-tabs[data-overflow="end"] > .lw-tabs__list { mask-image: linear-gradient(to left, black calc(100% - 48px), transparent); }
 @media (prefers-reduced-motion: no-preference) {
   .lw-tabs__list { scroll-behavior: smooth; }
 }

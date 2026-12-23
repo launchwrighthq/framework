@@ -13,7 +13,7 @@ import { CampaignDialog } from './campaign-dialog.tsx';
 import { dayRange, usd } from './campaign-money.mts';
 import { CampaignChips, CampaignTiles } from './campaign-parts.tsx';
 import { ByLinkTable, CampaignFunnels, LeadDayTable, NetworkStrip } from './campaign-tables.tsx';
-import { partnerRange, PARTNER_RANGES } from './figures.tsx';
+import { PARTNER_RANGES, usePageRange } from './figures.tsx';
 import { useLinks } from './grid-filters.tsx';
 import { PanelHead } from './panel-head.tsx';
 import { usePartnerScope } from './scope.tsx';
@@ -65,7 +65,7 @@ export interface CampaignPanelProps {
 /** One campaign page, for the partner console and the Campaigns tab of the operator. */
 export function CampaignPanel({ id, level = 1, onBack }: CampaignPanelProps): ReactNode {
   const scope = usePartnerScope();
-  const [range, setRange] = useState(partnerRange('all'));
+  const [range, setRange] = usePageRange('all');
   const [editing, setEditing] = useState(false);
   const links = useLinks();
   const read = useCampaignPage(id, range);
@@ -103,7 +103,7 @@ export function CampaignPanel({ id, level = 1, onBack }: CampaignPanelProps): Re
           </>
         }
       />
-      <SectionHead level={2} title="Performance" actions={<RangeSelect variant="ghost" label="Range of the figures" ranges={PARTNER_RANGES} value={range} onChange={(r) => setRange(partnerRange(r))} />} />
+      <SectionHead level={2} title="Performance" actions={<RangeSelect variant="ghost" label="Range of the figures" ranges={PARTNER_RANGES} value={range} onChange={setRange} />} />
       <CampaignTiles label="Performance" figures={c.range} prior={c.prior} range={range} spendHint={c.budgetMinor === null ? null : `of ${usd(c.budgetMinor)} budget`} />
       <Card title="Conversion">
         <CampaignFunnels funnels={page.funnels} />

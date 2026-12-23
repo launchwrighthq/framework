@@ -1,7 +1,7 @@
 // The generic dashboard widgets. Each one shows only when its module is installed and the
 // operator holds its leaf. A failed read throws through `useWidgetData`, so the frame shows it; a
 // read over an answer on screen dims the body under the progress bar of the frame.
-import { BlockSkeleton } from '@launchwrighthq/ui/react';
+import { BlockSkeleton, EmptyState } from '@launchwrighthq/ui/react';
 import { type ReactNode, useCallback } from 'react';
 import type { AuditPageView } from '../../audit/http/audit.mts';
 import { BarList } from '../../react/services/bar-list.tsx';
@@ -99,6 +99,7 @@ function RecentAudit({ range }: WidgetProps): ReactNode {
   const poll = useRangePoll(read, range ?? 'all', { intervalMs: 60_000, keep: true });
   const data = useWidgetData(poll);
   if (data === undefined) return LIST_PLACEHOLDER;
+  if (data.rows.length === 0) return <EmptyState title="No changes in this range" />;
   return (
     <ul className="lw-console-recent">
       {data.rows.map((r) => (
@@ -115,18 +116,54 @@ export const GENERIC_WIDGETS: readonly WidgetDef[] = [
     id: 'analytics.realtime',
     title: 'Realtime users',
     hint: 'Users with a heartbeat in the presence window, by country',
+    group: 'console.nav.group.overview',
+    icon: 'globe',
     module: 'analytics',
     permission: 'console.analytics.read',
     span: 2,
     placeholder: MAP_PLACEHOLDER,
     component: RealtimeMap,
   }),
-  defineWidget({ id: 'analytics.online', title: 'Online now', module: 'analytics', permission: 'console.analytics.read', placeholder: STAT_PLACEHOLDER, component: OnlineNow }),
-  defineWidget({ id: 'audience.new-users', title: 'New users', hint: 'Per day by source, last 30 days', module: 'audience', permission: 'audience.read', span: 2, placeholder: CHART_PLACEHOLDER, component: NewUsers }),
-  defineWidget({ id: 'approvals.pending', title: 'Approvals', module: 'approvals', permission: 'approvals.read', placeholder: STAT_PLACEHOLDER, component: PendingApprovals }),
+  defineWidget({
+    id: 'analytics.online',
+    title: 'Online now',
+    hint: 'Users with a heartbeat in the presence window, by page',
+    group: 'console.nav.group.overview',
+    icon: 'activity',
+    module: 'analytics',
+    permission: 'console.analytics.read',
+    placeholder: STAT_PLACEHOLDER,
+    component: OnlineNow,
+  }),
+  defineWidget({
+    id: 'audience.new-users',
+    title: 'New users',
+    hint: 'Per day by source, last 30 days',
+    group: 'console.nav.group.audience',
+    icon: 'chart-column',
+    module: 'audience',
+    permission: 'audience.read',
+    span: 2,
+    placeholder: CHART_PLACEHOLDER,
+    component: NewUsers,
+  }),
+  defineWidget({
+    id: 'approvals.pending',
+    title: 'Approvals',
+    hint: 'Requests with no answer yet',
+    group: 'console.nav.group.operations',
+    icon: 'circle-check',
+    module: 'approvals',
+    permission: 'approvals.read',
+    placeholder: STAT_PLACEHOLDER,
+    component: PendingApprovals,
+  }),
   defineWidget({
     id: 'audit.recent',
     title: 'Recent changes',
+    hint: 'The five newest entries of the audit log',
+    group: 'console.nav.group.operations',
+    icon: 'scroll-text',
     module: 'audit',
     permission: 'audit.read',
     span: 2,
@@ -135,5 +172,5 @@ export const GENERIC_WIDGETS: readonly WidgetDef[] = [
     placeholder: LIST_PLACEHOLDER,
     component: RecentAudit,
   }),
-  defineWidget({ id: 'console.operator', title: 'Signed in', component: Operator }),
+  defineWidget({ id: 'console.operator', title: 'Signed in', hint: 'Your name, role and tenant', group: 'console.nav.group.overview', icon: 'user-round', component: Operator }),
 ];

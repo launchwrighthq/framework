@@ -45,6 +45,12 @@ describe('Audit page', () => {
     expect(screen.getByRole('button', { name: 'Next page' }).hasAttribute('disabled')).toBe(true);
   });
 
+  it('sends the time filter as the from and to of the endpoint', async () => {
+    const { api } = mount('/audit?atFrom=2026-12-01T00:00:00.000Z&atTo=2026-12-05T00:00:00.000Z', 1);
+    await screen.findByText('p1');
+    expect(auditReads(api.calls)).toEqual([{ limit: '50', offset: '0', order: '-at', from: '2026-12-01T00:00:00.000Z', to: '2026-12-05T00:00:00.000Z' }]);
+  });
+
   it('sorts by actor ascending, then descending, on clicks of the header', async () => {
     const { api } = mount('/audit', 1);
     await screen.findByText('p1');
@@ -67,6 +73,7 @@ describe('Audit page', () => {
     expect(screen.getByLabelText('Entity id').tagName).toBe('INPUT');
     fireEvent.change(action, { target: { value: 'roles.assign' } });
     await waitFor(() => expect(auditReads(api.calls).at(-1)).toEqual({ limit: '50', offset: '0', order: '-at', action: 'roles.assign' }));
+    expect(screen.getByLabelText('Entity id').closest('.lw-console-grid')?.getAttribute('data-fill')).toBe('true');
     expect(api.calls.filter((c) => c.path === '/audit/filters').map((c) => c.search.get('field'))).toEqual(['actor', 'action', 'entity']);
   });
 });

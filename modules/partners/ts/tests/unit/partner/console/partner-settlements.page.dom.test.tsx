@@ -17,6 +17,13 @@ const ANSWERS: Answers = {
 };
 
 describe('Settlements page', () => {
+  it('reads the earnings over the custom range of the URL and shows it on the control', async () => {
+    const range = '2026-12-01T00:00:00.000Z/2026-12-15T00:00:00.000Z';
+    const calls = mountPartner(`/settlements?${new URLSearchParams({ earnings: range })}`, ALL_LEAVES, ANSWERS);
+    expect(await screen.findByRole('button', { name: /^Earnings range:.*Dec 14, 2026/ })).toBeTruthy();
+    expect(calls.filter((c) => c.path === '/settlements').map((c) => c.query.earnings)).toEqual([range]);
+  });
+
   it('shows the terms, the balances, the wallet and the earnings', async () => {
     mountPartner('/settlements', ALL_LEAVES, ANSWERS);
     const tiles = await screen.findByRole('group', { name: 'Balances' });

@@ -20,7 +20,7 @@
   font: inherit;
   text-align: start;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease;
+  transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease);
 }
 .lw-date-range-filter .lw-date-range-filter__trigger[aria-expanded]:hover { background: var(--lw-color-surface-container); }
 .lw-date-range-filter .lw-date-range-filter__trigger[aria-expanded="true"], .lw-date-range-filter .lw-date-range-filter__trigger[aria-expanded]:focus-visible { outline: none; border-color: var(--lw-color-primary); box-shadow: var(--lw-focus-ring); }
@@ -32,7 +32,7 @@
 .lw-date-range-filter .lw-popover__panel { padding: 0; }
 .lw-date-range-filter__panel { display: grid; grid-template-columns: 160px auto; }
 .lw-date-range-filter__presets { display: flex; flex-direction: column; gap: 2px; padding: 11px 7px; border-inline-end: 1px solid var(--lw-color-outline-variant); }
-.lw-date-range-filter__preset { box-sizing: border-box; height: 32px; padding: 0 12px; border: 0; border-radius: calc(var(--lw-radius-sm) - 4px); background: none; color: inherit; font: inherit; text-align: start; white-space: nowrap; cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease, transform 120ms ease; }
+.lw-date-range-filter__preset { box-sizing: border-box; height: 32px; padding: 0 12px; border: 0; border-radius: calc(var(--lw-radius-sm) - 4px); background: none; color: inherit; font: inherit; text-align: start; white-space: nowrap; cursor: pointer; transition: background-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), border-color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), box-shadow var(--lw-motion-fast, 120ms) var(--lw-ease, ease), color var(--lw-motion-fast, 120ms) var(--lw-ease, ease), transform var(--lw-motion-fast, 120ms) var(--lw-ease, ease); }
 .lw-date-range-filter__preset--custom { margin-top: 4px; }
 .lw-date-range-filter__preset:hover { background: var(--lw-color-surface-container); }
 .lw-date-range-filter__preset[aria-pressed="true"] { background: var(--lw-color-primary-container); color: var(--lw-color-on-primary-container); font-weight: 500; }

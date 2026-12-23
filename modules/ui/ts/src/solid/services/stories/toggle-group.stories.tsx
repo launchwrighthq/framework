@@ -26,6 +26,7 @@ interface ToggleStoryProps {
   label: string;
   items: ToggleItem[];
   look: ToggleLook;
+  fullWidth: boolean;
   fold: boolean;
   width: number;
 }
@@ -39,7 +40,7 @@ function ToggleGroupStory(props: Controlled<string, ToggleStoryProps>): JSX.Elem
   const [value, change] = controlledValue(props);
   return (
     <div style={{ width: props.width > 0 ? `${props.width}px` : 'auto' }}>
-      <ToggleGroup label={props.label} items={props.items.map(withIcon)} look={props.look} fold={props.fold} value={value()} onChange={change} />
+      <ToggleGroup label={props.label} items={props.items.map(withIcon)} look={props.look} fullWidth={props.fullWidth} fold={props.fold} value={value()} onChange={change} />
     </div>
   );
 }
@@ -55,15 +56,18 @@ export const toggleGroupStories: Story[] = [
       label: text('Period', { about: 'The name of the group for assistive technology.' }),
       items: json(PERIODS, { type: 'ToggleItem[]', about: 'The buttons: value, label, icon, name, unavailable and disabled.' }),
       value: text('week', { about: 'The pressed value.' }),
-      look: select(['bar', 'field', 'compact'], 'bar', { about: 'bar for a filter bar, field for a form row, compact for icons.' }),
+      look: select(['bar', 'field', 'compact', 'segmented'], 'bar', { about: 'bar for a filter bar, field for a form row, compact for icons, segmented for a view switch in one track.' }),
+      fullWidth: boolean(false, { about: 'Fills the width, with items of one size.' }),
       fold: boolean(false, { about: 'Shows one select in place of the row when the row does not fit.' }),
-      width: number(0, { min: 0, max: 600, step: 20, about: 'The width of the place in px, for this story only. 0 means the full width.' }),
+      width: number(0, { min: 0, max: 600, step: 20, sample: true, about: 'the width of the place in px, for this story only. 0 means the full width.' }),
       onChange: action('onChange', { about: 'Called with the pressed value.' }),
     },
     presets: {
       field: { look: 'field' },
       icons: { label: 'Chart', items: CHARTS, value: 'line', look: 'compact' },
       unavailable: { items: [...PERIODS.slice(0, 3), { value: 'live', label: 'Live', unavailable: 'Needs a running job' }] },
+      segmented: { look: 'segmented' },
+      'segmented full': { look: 'segmented', fullWidth: true, width: 360 },
       folded: { fold: true, width: 140 },
       month: { value: 'month' },
     },

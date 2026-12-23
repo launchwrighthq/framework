@@ -15,7 +15,7 @@ A framed list of short rows with a line between two rows. Its children are ListG
 ```tsx
 import { ListGroup } from '@launchwrighthq/ui/react';
 
-<ListGroup label="Goals" start="Sign-ups" end="240" />
+<ListGroup label="Goals" />
 ```
 
 ### Selected
@@ -25,7 +25,7 @@ import { ListGroup } from '@launchwrighthq/ui/react';
 ```tsx
 import { ListGroup } from '@launchwrighthq/ui/react';
 
-<ListGroup label="Goals" start="Sign-ups" end="240" selected />
+<ListGroup label="Goals" />
 ```
 
 ## Props
@@ -33,9 +33,6 @@ import { ListGroup } from '@launchwrighthq/ui/react';
 | Name | Type | Default | Description |
 |---|---|---|---|
 | `label` | `string` | `"Goals"` | The name of the list for assistive technology. |
-| `start` | `ReactNode` | `"Sign-ups"` | The left side of the first row. |
-| `end` | `ReactNode` | `"240"` | The right side of the first row. |
-| `selected` | `boolean` | `false` | Marks the first row as picked. |
 
 ## Links
 
