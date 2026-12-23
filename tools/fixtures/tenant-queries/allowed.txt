@@ -558,9 +558,6 @@ modules/queue/ts/src/services/sweep.mts waitsSql sql jobs
 modules/queue/ts/src/services/wait.mts resumeEvent sql jobs
 modules/queue/ts/src/services/wait.mts suspendJob sql jobs
 modules/rbac/ts/src/services/fold.mts foldRoleGrants delete userRoles
-modules/rbac/ts/src/services/fold.mts foldRoleGrants select userRoles
-modules/rbac/ts/src/services/fold.mts foldRoleGrants select userRoles
-modules/rbac/ts/src/services/fold.mts foldRoleGrants update userRoles
 modules/rbac/ts/src/services/rbac.mts RbacStore.assignCheck select roles
 modules/rbac/ts/src/services/rbac.mts RbacStore.deleteRole count userRoles
 modules/rbac/ts/src/services/rbac.mts RbacStore.deleteRole delete roles
