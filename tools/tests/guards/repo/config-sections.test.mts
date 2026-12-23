@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpDir } from '@launchwrighthq/testing';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { sectionSchemaDocument, sectionSchemaText } from '../../../../modules/config/ts/src/services/sections.mts';
 import { ROOT } from '../../../repo/framework-config.mts';
 import { MODULES, tsSections } from './support/ts-sections.mts';
@@ -66,15 +66,19 @@ function registered(name: string | undefined): boolean {
 }
 
 describe('config sections', () => {
-  it('gives every Python settings model a TS section with the same keys and defaults', async () => {
-    const drift = await pythonDrift();
+  let drift: Record<string, string[] | null>;
+
+  beforeAll(async () => {
+    drift = await pythonDrift();
+  });
+
+  it('gives every Python settings model a TS section with the same keys and defaults', () => {
     const differ = Object.entries(drift).flatMap(([model, lines]) => (lines ?? []).filter((line) => !registered(pythonOnly(model, line))).map((line) => `${model}: ${line}`));
     expect(Object.values(drift).filter((lines) => lines !== null).length).toBeGreaterThan(10);
     expect(differ).toEqual([]);
   });
 
-  it('keeps each Python-only key of the register in its Python model', async () => {
-    const drift = await pythonDrift();
+  it('keeps each Python-only key of the register in its Python model', () => {
     const reported = new Set(Object.entries(drift).flatMap(([model, lines]) => (lines ?? []).flatMap((line) => pythonOnly(model, line) ?? [])));
     const names = Object.entries(PYTHON_ONLY).flatMap(([section, keys]) => Object.keys(keys).map((key) => `${section}.${key}`));
     expect(names.filter((name) => !reported.has(name))).toEqual([]);
