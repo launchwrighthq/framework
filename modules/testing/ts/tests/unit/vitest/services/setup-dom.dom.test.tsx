@@ -1,5 +1,5 @@
-// The DOM setup in a unit test: the waits count fake time with no call of the test, and a wait
-// that fails names the rule for lazy chunks.
+// The DOM setup in a unit test: the waits count fake time with no call of the test, a wait lets
+// a running import() finish, and a wait that fails says what it counted.
 import { waitFor } from '@testing-library/dom';
 import { describe, expect, it } from 'vitest';
 import { FAKE_WAIT_HINT, FRAME_MS } from '../../../../src/vitest/services/setup-dom.mts';
@@ -15,7 +15,15 @@ describe('setup-dom', () => {
     expect(Date.now() - start).toBe(30 * FRAME_MS);
   });
 
-  it('names the lazy chunk rule in the error of a failed wait', async () => {
+  it('lets a slow import() finish before the wait runs out of frames', async () => {
+    let loaded = false;
+    void import('../../../support/slow-chunk.mts').then((chunk) => {
+      loaded = chunk.loaded;
+    });
+    await waitFor(() => expect(loaded).toBe(true));
+  });
+
+  it('says in the error of a failed wait that it counted fake time', async () => {
     const message = await waitFor(() => {
       throw new Error('the page still loads');
     }).then(
