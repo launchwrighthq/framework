@@ -100,6 +100,16 @@ describe('tools/repo/typecheck.mts', () => {
     expect(run.code, run.out).toBe(0);
   });
 
+  it('passes a package whose reference includes a file outside its folder', async () => {
+    const root = await repository({
+      'base/tsconfig.json': json({ extends: '../tsconfig.base.json', include: ['src/**/*.mts', '../presets/*.mts'] }),
+      'presets/tax.mts': 'export const tax: number = 2;\n',
+      'base/src/index.mts': "import { tax } from '../../presets/tax.mts';\nexport const price: number = tax;\n",
+    });
+    const run = await typecheck(root, 'shop');
+    expect(run.code, run.out).toBe(0);
+  });
+
   it('checks a package again after a change of its options that is older than the last build', async () => {
     const root = await repository({ 'base/src/index.mts': 'export function price(count) {\n  return count;\n}\n', 'base/tsconfig.json': json({ extends: '../tsconfig.base.json', compilerOptions: { noImplicitAny: false }, include: ['src/**/*.mts'] }) });
     expect((await typecheck(root, 'base')).code).toBe(0);
