@@ -17,7 +17,7 @@ type Unfinished = { step: string; path: string };
  * epoch. A client from before the unfinished files prints no `unfinished_files` key.
  */
 function json(steps: Step[], at: number | null = null, unfinished?: Unfinished[]): { code: number; lines: string[] } {
-  const record = { run: 'r1', at, client: '4.1.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: unfinished === undefined, steps };
+  const record = { run: 'r1', at, client: '4.15.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: unfinished === undefined, steps };
   return { code: 0, lines: [JSON.stringify(unfinished === undefined ? record : { ...record, unfinished_files: unfinished })] };
 }
 
@@ -193,5 +193,20 @@ describe('compareVersions', () => {
     expect(compareVersions('4.10.0', '4.2.0')).toBeGreaterThan(0);
     expect(compareVersions('4.1.9', '4.2.0')).toBeLessThan(0);
     expect(compareVersions('4.2.0', '4.2.0')).toBe(0);
+  });
+});
+
+describe('verifyResult for --failed', () => {
+  it('gives a green record when devbox had nothing to run and wrote no record', () => {
+    const old = json([{ name: 'ts:a', outcome: 'fail', code: 1, failed_files: [A] }], STARTED.getTime() / 1000 - 60);
+    for (const result of [old, { code: 1, lines: ['devbox result: no record'] }]) {
+      const r = verifyResult(0, ['devbox: nothing failed in the last run'], result, STARTED, ['--failed']);
+      expect(r).toMatchObject({ kind: 'ran', code: 0, record: { status: 'green', files: [], warnings: [], plan: { full: false } } });
+    }
+  });
+
+  it('keeps an old record an infra result when the gate failed', () => {
+    const old = json([PASS], STARTED.getTime() / 1000 - 60);
+    expect(verifyResult(1, ['devbox: stopped'], old, STARTED, ['--failed'])).toMatchObject({ kind: 'infra', code: 'no-record' });
   });
 });

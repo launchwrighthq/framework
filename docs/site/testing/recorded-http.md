@@ -14,8 +14,8 @@ sources:
   - modules/testing/py/src/launchwright/testing/services/live.py
   - modules/testing/assets/rules/testing.md
 synced:
-  commit: 3918d7d8d
-  hash: sha256:56b5cea906f571825104c5a9a5a828cc98ee8a1863f5623198d1a56f46850dcf
+  commit: 6b0cffb8e
+  hash: sha256:9e44824d07f887e99b1741e58d6becb543c2525c2772e0001ddf93d8682b484f
 ---
 
 # Recorded HTTP

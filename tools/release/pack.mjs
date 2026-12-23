@@ -60,7 +60,7 @@ export function compiledEntries(exportsField) {
 }
 
 /** Entries of `ts/` that stay out of the package. */
-const TS_SKIP = new Set(['node_modules', 'dist', 'tsconfig.json', '.turbo', 'tests']);
+export const TS_SKIP = new Set(['node_modules', 'dist', 'tsconfig.json', '.turbo', 'tests']);
 
 const REPOSITORY = 'git+https://github.com/launchwrighthq/framework.git';
 const REGISTRY = 'https://registry.npmjs.org/';
@@ -365,7 +365,7 @@ export function packModule(module, { version, out, root = ROOT, dryRun = true, c
 }
 
 /** Entries of a CLI or theme folder that stay out of its package when its package.json has no `files`. */
-const FOLDER_SKIP = new Set([...TS_SKIP, 'package.json', 'tests', 'scripts']);
+export const FOLDER_SKIP = new Set([...TS_SKIP, 'package.json', 'tests', 'scripts']);
 
 /**
  * Writes the npm package folder of the workspace package in `<root>/<directory>` to `target`. It

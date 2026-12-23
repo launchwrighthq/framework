@@ -1,13 +1,16 @@
-// The devbox client that the devbox-ssh and devbox-runpod targets call in strict mode (spec
-// 2.17.2): `devbox verify` runs every step of the project's `.devbox/steps`, its exit code is the
-// verdict, and `devbox result --json` names the failed steps and test files.
+// The devbox client that the local, devbox-ssh and devbox-runpod targets call in strict mode:
+// `devbox verify` runs the steps of the project's `.devbox/steps`, its exit code is the verdict, and
+// `devbox result --json` names the failed steps and test files.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { type Clock, messageOf, systemClock, z } from '@launchwrighthq/kernel';
+import { UsageError } from '@launchwrighthq/kernel/args';
 import { compareVersions } from '@launchwrighthq/kernel/text';
 import { childEnv, NO_TIMEOUT, runChild } from '../../services/process.mts';
+import { DEVBOX_STEPS, verifyWords } from '../../services/devbox-selection.mts';
 import { PYTHON_SYNC_COMMAND } from '../../services/python-env.mts';
 import { type RunRecord, STOPPED_CODE } from '../../services/record.mts';
+import { parseTestArgs, runnerFlags } from '../../services/test-args.mts';
 import { tierOf } from '../../services/tiers.mts';
 import type { ExecResult, TargetResult, TargetRunOptions } from './contract.mts';
 import { isRecordLine, resultOf } from './record-line.mts';
@@ -16,11 +19,10 @@ import { isRecordLine, resultOf } from './record-line.mts';
 export const DEFAULT_REMOTE_COMMAND = 'npx lw test';
 
 /**
- * The default pin: devbox 4.1.0 of `launchwrighthq/devbox-client`, the first release with the
- * default install `devbox_install_locks`, `DEVBOX_SETUP_OUTPUTS` and the shared CI workflow that
- * `.devbox/config.env` of `lw test targets sync` needs.
+ * The default pin: devbox 4.15.0 of `launchwrighthq/devbox-client`, the first release that reads
+ * the `.devbox/steps` of `lw test targets sync` and selects by the stored passes of each test file.
  */
-export const MIN_CLIENT_VERSION = '4.1.0';
+export const MIN_CLIENT_VERSION = '4.15.0';
 
 /** The npm package of the devbox client. A project installs it as a devDependency. */
 export const CLIENT_PACKAGE = '@launchwrighthq/devbox-client';
@@ -82,6 +84,11 @@ export function findClient(root: string): InstalledClient | null {
     if (existsSync(bin)) return { bin, dir: resolve(base, 'node_modules', CLIENT_PACKAGE) };
   }
   return null;
+}
+
+/** True when `lw test` can use the devbox selector for the project at `root`: it has a client and a steps file. */
+export function devboxHere(root: string): boolean {
+  return existsSync(join(root, DEVBOX_STEPS)) && findClient(root) !== null;
 }
 
 /** The line that names an infra event of a strict `devbox verify` (devbox README, "Strict mode"). */
@@ -191,7 +198,7 @@ function statusOf(code: number, failed: DevboxJson['steps']): { status: RunRecor
  * worker count, so the record holds the failed test files, one warning per failed step, and the
  * client's verdict line.
  */
-function devboxRecord(code: number, json: DevboxJson, verdict: string, warnings: string[], started: Date): RunRecord {
+function devboxRecord(code: number, json: DevboxJson, verdict: string, warnings: string[], started: Date, words: readonly string[]): RunRecord {
   const failed = json.steps.filter((s) => s.outcome === 'fail');
   const files = [...new Set(failed.flatMap((s) => s.failed_files))];
   const unfinished = [...new Set((json.unfinished_files ?? []).map((f) => f.path))].filter((f) => !files.includes(f));
@@ -213,7 +220,7 @@ function devboxRecord(code: number, json: DevboxJson, verdict: string, warnings:
     seed: 0,
     target: 'devbox',
     machine: 'devbox',
-    plan: { reason: verdict, full: true, packages: [], tiers: [], files: [] },
+    plan: { reason: verdict, full: words.length === 0, packages: [], tiers: [], files: [] },
     workers: { workers: 1, cpus: 1, memory: 0, cap: 16, env: null, devbox: null },
     files: [...files.map((path) => result(path, 'fail')), ...unfinished.map((path) => result(path, 'unfinished'))],
     skips: 0,
@@ -251,9 +258,10 @@ export function verdictSteps(code: number, lines: string[]): DevboxJson['steps']
  * line adds a warning, which makes the code 3 except for a red or a stopped run. With no record,
  * a red verdict line of the gate gives the failed steps, and a warning names the missing record, so
  * a red gate stays a test result. No record and no red verdict, or a record from before `started`,
- * is `infra no-record`.
+ * is `infra no-record`, except for a green `--failed`: with nothing to run again, devbox writes no
+ * record. `words` are the selection words of the call (`verifyWords`).
  */
-export function verifyResult(code: number, lines: string[], result: { code: number; lines: string[] }, started: Date): TargetResult {
+export function verifyResult(code: number, lines: string[], result: { code: number; lines: string[] }, started: Date, words: readonly string[] = []): TargetResult {
   const names = infraNames(lines);
   if (devboxCode(code)) {
     const name = names.at(-1) ?? (code === UNREACHABLE ? 'unreachable' : `devbox-${code}`);
@@ -262,19 +270,21 @@ export function verifyResult(code: number, lines: string[], result: { code: numb
   const parsed = parseResult(result);
   let json: DevboxJson;
   const missing: string[] = [];
+  const nothing = code === 0 && words.includes('--failed');
   if (typeof parsed === 'string') {
     const steps = verdictSteps(code, lines);
-    if (steps === null) return { kind: 'infra', code: 'no-record', message: `devbox verify exited ${code}, and ${parsed}` };
-    json = { run: 'unknown', at: null, commit: null, steps };
-    missing.push(`devbox infra: no record of this gate (${parsed}). The verdict line gives the failed steps; devbox verify prints the failed files and the logs.`);
+    if (steps === null && !nothing) return { kind: 'infra', code: 'no-record', message: `devbox verify exited ${code}, and ${parsed}` };
+    json = { run: 'unknown', at: null, commit: null, steps: steps ?? [] };
+    if (steps !== null) missing.push(`devbox infra: no record of this gate (${parsed}). The verdict line gives the failed steps; devbox verify prints the failed files and the logs.`);
   } else json = parsed;
   // devbox result prints the newest record of the branch, and an older one belongs to another gate.
   if (json.at !== null && json.at < Math.floor(started.getTime() / 1000)) {
+    if (nothing) return verifyResult(code, lines, { code: 0, lines: [JSON.stringify({ ...json, at: null, steps: [] })] }, started, words);
     return { kind: 'infra', code: 'no-record', message: `devbox verify exited ${code}, and the newest record, run ${json.run}, is older than this gate: ${reasonOf(lines)}` };
   }
   const verdict = lines.filter((l) => l.startsWith('devbox: ')).at(-1) ?? `devbox verify exited ${code}`;
   const warnings = [...names.map((n) => `devbox infra: ${n}. The test result may not hold; run again.`), ...missing];
-  const record = devboxRecord(code, json, verdict, warnings, started);
+  const record = devboxRecord(code, json, verdict, warnings, started, words);
   // A test failure wins over an infra warning: a red run exits 1, and the warning stays in the report.
   return { kind: 'ran', code: warnings.length > 0 && record.exitCode !== 1 && record.exitCode !== STOPPED_CODE ? 3 : record.exitCode, record };
 }
@@ -286,7 +296,7 @@ export const devboxClientConfig = z.strictObject({
     .string()
     .regex(/^\d+\.\d+\.\d+$/)
     .default(MIN_CLIENT_VERSION),
-  /** The shell command of `lw test` in the devbox workspace, for a selection. */
+  /** The shell command of `lw test` in the devbox workspace, for a run with a runner flag. */
   command: z.string().min(1).default(DEFAULT_REMOTE_COMMAND),
 });
 export type DevboxClientConfig = z.infer<typeof devboxClientConfig>;
@@ -294,7 +304,7 @@ export type DevboxClientConfig = z.infer<typeof devboxClientConfig>;
 export { compareVersions };
 
 export interface DevboxRun {
-  /** The arguments after `verify`, such as `--target runpod`. */
+  /** The arguments after `verify`, such as `--target runpod` or `--local`. */
   verifyArgs: string[];
   client: DevboxClientConfig;
   /** The `DEVBOX_*` values of this target for the `devbox verify` call. Strict mode puts them over the developer's file. */
@@ -340,20 +350,6 @@ export function servesPin(have: ClientRelease, want: string): boolean {
   return protocolOf(have.version) === protocol && have.protocol === protocol && compareVersions(have.version, want) >= 0;
 }
 
-/**
- * The words of `lw test` that run the gate. `devbox verify` runs every step of `.devbox/steps`,
- * and devbox itself selects the test files of each step.
- */
-const GATE_WORDS = ['--all'];
-
-/**
- * True when `args` ask for the gate: `--gate` (from `lw verify`, which also passes `--base`), or
- * only gate words. devbox carries the steps whose inputs did not change, so `--base` adds nothing.
- */
-export function isGate(args: string[]): boolean {
-  return args.includes('--gate') || args.every((a) => GATE_WORDS.includes(a));
-}
-
 /** One word for `sh`: in single quotes, with each `'` closed, escaped and opened again. */
 export function shellWord(word: string): string {
   return `'${word.replaceAll("'", `'\\''`)}'`;
@@ -361,12 +357,12 @@ export function shellWord(word: string): string {
 
 /**
  * The `sh -c` script of a selection in the devbox workspace: it makes the Python environment match
- * `uv.lock`, then runs `<command> --target local --args-from-env`. `LW_TEST_ARGS` carries the
+ * `uv.lock`, then runs `<command> --direct --args-from-env`. `LW_TEST_ARGS` carries the
  * words as JSON, and the run prints its record line last.
  */
 export function selectionScript(command: string, args: string[]): string {
   const sync = `if [ -f uv.lock ]; then ${PYTHON_SYNC_COMMAND} --quiet; fi`;
-  return `${sync} && LW_TEST_ARGS=${shellWord(JSON.stringify(args))} exec ${command} --target local --args-from-env`;
+  return `${sync} && LW_TEST_ARGS=${shellWord(JSON.stringify(args))} exec ${command} --direct --args-from-env`;
 }
 
 /** `args` with each absolute path inside `cwd` made relative, because the workspace on the host has another root. */
@@ -400,13 +396,6 @@ async function runSelection(bin: string, args: string[], opts: TargetRunOptions,
   return resultOf(code, lines);
 }
 
-/**
- * Runs `node_modules/.bin/devbox` (`findClient`) with `DEVBOX_STRICT=1`. `lw test` with no words
- * or `--all` runs `devbox verify <verifyArgs>` and reads `devbox result --json` (`verifyResult`).
- * A selection or an option runs `lw test` in the workspace through `devbox run` (`runSelection`).
- * A missing client gives `infra no-client`. First it reads `devbox version`: a release that does
- * not serve the pin (`servesPin`) gives `infra client-version`, and nothing runs.
- */
 type Infra = { kind: 'infra'; code: string; message: string };
 
 /** The installed client that serves the pin, with the env of a strict call, or the infra result that stops the run. */
@@ -433,9 +422,14 @@ async function readyClient(opts: TargetRunOptions, run: DevboxRun): Promise<{ bi
 export async function execDevbox(command: string, opts: TargetRunOptions, run: DevboxRun): Promise<ExecResult> {
   const ready = await readyClient(opts, run);
   if ('kind' in ready) return ready;
+  return callClient(ready, ['run', ...run.verifyArgs, '--', 'bash', '-c', command], opts, run);
+}
+
+/** One client call that gives an exit code and no record. */
+async function callClient(ready: { bin: string; env: Record<string, string> }, args: string[], opts: TargetRunOptions, run: DevboxRun): Promise<ExecResult> {
   const lines: string[] = [];
   // No limit: the command is a gate step of the project, such as a full typecheck, and runs as long as its work.
-  const code = await run.exec('bash', [ready.bin, 'run', ...run.verifyArgs, '--', 'bash', '-c', command], {
+  const code = await run.exec('bash', [ready.bin, ...args], {
     cwd: opts.cwd,
     env: ready.env,
     onLine: (line) => {
@@ -446,20 +440,28 @@ export async function execDevbox(command: string, opts: TargetRunOptions, run: D
   });
   if (devboxCode(code)) {
     const name = infraNames(lines).at(-1) ?? (code === UNREACHABLE ? 'unreachable' : `devbox-${code}`);
-    return { kind: 'infra', code: name, message: `devbox run exited ${code}: ${reasonOf(lines)}` };
+    return { kind: 'infra', code: name, message: `devbox ${args[0]} exited ${code}: ${reasonOf(lines)}` };
   }
   return { kind: 'ran', code };
 }
 
+/**
+ * Runs `lw test <args>` with the installed client (`findClient`) and `DEVBOX_STRICT=1`. `devbox
+ * verify <verifyArgs> <words>` runs it, with the words of `verifyWords`, and `devbox result --json`
+ * gives the record (`verifyResult`). A run with a runner flag goes through `devbox run`
+ * (`runSelection`). A missing client gives `infra no-client`. A release that does not serve the pin
+ * (`servesPin`) gives `infra client-version`, and nothing runs.
+ */
 export async function runDevbox(args: string[], opts: TargetRunOptions, run: DevboxRun): Promise<TargetResult> {
+  const words = verifyWords(opts.cwd, parseTestArgs(workspaceArgs(opts.cwd, args)));
   const ready = await readyClient(opts, run);
   if ('kind' in ready) return ready;
   const { bin, base, env } = ready;
-  if (!isGate(args)) return runSelection(bin, args, opts, run, env);
+  if (words === null) return runSelection(bin, args, opts, run, env);
   const started = (run.clock ?? systemClock).date();
   const lines: string[] = [];
-  // No limit: `devbox verify` runs every gate step, as long as the gate takes.
-  const code = await run.exec('bash', [bin, 'verify', ...run.verifyArgs], {
+  // No limit: `devbox verify` runs gate steps, as long as they take.
+  const code = await run.exec('bash', [bin, 'verify', ...run.verifyArgs, ...words], {
     cwd: opts.cwd,
     env,
     onLine: (line) => {
@@ -470,7 +472,20 @@ export async function runDevbox(args: string[], opts: TargetRunOptions, run: Dev
     ...stopOf(opts),
   });
   const result = devboxCode(code) ? { code: 0, lines: [] } : await resultJson(bin, opts.cwd, run.exec, base);
-  return verifyResult(code, lines, result, started);
+  return verifyResult(code, lines, result, started, words);
+}
+
+/**
+ * Prints what `devbox verify` would run for `args`, and why: `devbox verify <verifyArgs> --plan
+ * <words>`. Nothing runs. devbox plans no run with a runner flag, because `lw test` selects there.
+ */
+export async function planDevbox(args: string[], opts: TargetRunOptions, run: DevboxRun): Promise<ExecResult> {
+  const parsed = parseTestArgs(workspaceArgs(opts.cwd, args));
+  const words = verifyWords(opts.cwd, parsed);
+  if (words === null) throw new UsageError(`devbox does not plan a run with ${runnerFlags(parsed).join(' and ')}. Add --direct to see the plan of lw test.`);
+  const ready = await readyClient(opts, run);
+  if ('kind' in ready) return ready;
+  return callClient(ready, ['verify', ...run.verifyArgs, '--plan', ...words], opts, run);
 }
 
 /** `devbox result --json`: its exit code and its lines, the record as one JSON line. */

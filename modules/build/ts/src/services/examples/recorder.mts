@@ -57,6 +57,9 @@ export interface RecordOptions {
 
 type Settled = { ok: true; capture: ApiCapture | null } | { ok: false; error: unknown };
 
+/** One call with its status, as an error names it. */
+const callName = (c: Omit<ApiCapture, 'body'>): string => `${c.method} ${c.path}${c.query === '' ? '' : `?${c.query}`} (${c.status})`;
+
 /** What one visit of the routes saw: each API answer in order, and a PNG of the first route. */
 export interface RecordedVisit {
   captures: ApiCapture[];
@@ -69,14 +72,16 @@ export interface RecordedExample {
   screenshot: Uint8Array;
 }
 
-/** The capture of one response, or null when its path is not an API path. Throws `build.example.body` for a JSON answer that does not parse. */
+/** The capture of one response, or null when its path is not an API path. Throws `build.example.body` for a JSON answer that does not parse, and `build.example.lost` for a body that the browser dropped. */
 async function capture(response: SeenResponse, api: RegExp, route: string, recordedPath?: string): Promise<ApiCapture | null> {
   const url = new URL(response.url);
   if (!api.test(url.pathname)) return null;
   const base = { method: response.method.toUpperCase(), path: recordedPath ?? url.pathname, query: sortedQuery(url.search), status: response.status, route };
   const json = /\bjson\b/i.test(response.contentType) && (response.status < 300 || response.status >= 400);
   if (!json) return { ...base, body: undefined };
-  const text = await response.text();
+  const text = await response.text().catch((cause: unknown) => {
+    throw new LaunchwrightError('build.example.lost', `The page went on before the body of ${callName(base)} arrived on route ${route}.`, { cause, context: { call: callName(base), method: base.method, url: response.url, route } });
+  });
   try {
     return { ...base, body: JSON.parse(text) as unknown };
   } catch (cause) {
@@ -89,11 +94,25 @@ export function failedCalls(captures: readonly ApiCapture[]): string[] {
   return captures.filter((c) => c.status >= 400).map((c) => `${c.method} ${c.path}${c.query === '' ? '' : `?${c.query}`} answered ${c.status} on route ${c.route}`);
 }
 
-/** Throws the first failure of `settled`, else gives its captures. */
-function capturesOf(settled: readonly Settled[]): ApiCapture[] {
-  const failed = settled.find((s) => !s.ok);
-  if (failed !== undefined && !failed.ok) throw failed.error;
-  return settled.flatMap((s) => (s.ok && s.capture !== null ? [s.capture] : []));
+/**
+ * The captures of `settled`. A page can answer while the recorder opens the next route, and the
+ * browser then drops the body. A call that another answer holds needs no more, and a read is sent
+ * once more from the page. Throws each other failure, and a write that lost its body.
+ */
+async function capturesOf(settled: readonly Settled[], page: RecorderPage, api: RegExp): Promise<ApiCapture[]> {
+  const captures = settled.flatMap((s) => (s.ok && s.capture !== null ? [s.capture] : []));
+  const held = new Set(captures.map(callName));
+  for (const s of settled) {
+    if (s.ok) continue;
+    if (!(s.error instanceof LaunchwrightError) || s.error.code !== 'build.example.lost') throw s.error;
+    const { call, method, url, route } = s.error.context as { call: string; method: string; url: string; route: string };
+    if (held.has(call)) continue;
+    if (method !== 'GET') throw s.error;
+    held.add(call);
+    const again = await capture(await page.send({ method, url }), api, route);
+    if (again !== null) captures.push(again);
+  }
+  return captures;
 }
 
 /** The capture of one call that the recorder sends. Throws `build.example.action` for a path that is not an API path. */
@@ -129,21 +148,18 @@ async function visitRoutes(page: RecorderPage, origin: string, opts: RecordOptio
     if (!visiting) return;
     pending.push(capture(response, api, route).then((c) => ({ ok: true, capture: c }) as const, (error: unknown) => ({ ok: false, error }) as const));
   });
-  // The browser drops the body of an answer when the page navigates away.
-  const bodiesRead = async (): Promise<void> => void (await Promise.all(pending));
   if (opts.entry.signIn !== undefined) await page.visit(`${origin}${opts.entry.signIn}`);
-  await bodiesRead();
   let screenshot: Uint8Array | undefined;
   for (const next of opts.routes) {
+    // Chromium drops the body of an answer when the page opens another URL.
+    await Promise.all(pending);
     route = next;
     await page.visit(`${origin}${next}`);
     screenshot ??= await page.screenshot();
-    await bodiesRead();
     await page.nextPage();
-    await bodiesRead();
   }
   visiting = false;
-  const visits = capturesOf(await Promise.all(pending));
+  const visits = await capturesOf(await Promise.all(pending), page, api);
   const sent = await sendCalls(page, origin, api, visits, opts);
   return { captures: [...visits, ...sent], screenshot: screenshot ?? new Uint8Array() };
 }

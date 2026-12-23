@@ -12,12 +12,17 @@ paths:
 
 In this project, `lw test` runs as `lw test`.
 
-- Run tests with `lw test`. It plans the tests, sets the tier of each folder,
-  the guards and the worker count, and writes a run record.
-- `lw test <paths | modules | apps>` runs a selection. With no selection, it
-  runs the tests of the changed files and of the packages that depend on them.
+- Run tests with `lw test`. It runs `devbox verify`, which selects the tests that
+  a change can reach. Each run writes a run record.
+- `lw test <paths | modules | apps>` runs a selection of that gate. A named test
+  file runs alone. `--local` runs the same gate on this machine, and `--devbox` on a devbox host.
+- `--direct` starts the test runners with no selection by devbox. A step of a gate uses it.
 - `lw test plan` shows what runs and why. `lw test --failed`
-  runs the failed files of the last run first.
+  runs only the failed files and steps of the last run.
+- `node_modules/.bin/devbox verify --step <name>` runs one step of the gate.
+- Run the gate (`harness.gateCommand`) once, to prove the task done. Land with the land command
+  (`harness.landCommand`) once the gate is green. Landing is the last step, never a test runner:
+  never land to see whether a test passes, or to rerun a failed file.
 - Never run `vitest`, `pytest`, `npx vitest`, `uv run pytest` or `python -m pytest`. The
   `test-runner-guard` hook refuses them and names the `lw test` command for the same paths.
 - After an edit under `tests/`, the `test-lint` hook runs `lw test lint <file>`

@@ -11,6 +11,9 @@ const command = z.string().min(1);
 /** A command of an option that is off by default: the empty string turns the option off. */
 const optionalCommand = z.string().default('');
 
+/** The default of `land.gateFiles`: the CI workflows and the harness config. */
+export const DEFAULT_GATE_FILES: string[] = ['.github/workflows/**', '.agents/harness.toml'];
+
 /** A gate mode of `land.gates`. `full` is `gateCommand`, and `none` is `LAND_GATE=0`. */
 const gateMode = z
   .string()
@@ -38,6 +41,8 @@ const land = z
     explainCommand: optionalCommand,
     /** After a landing, remove the clean branch worktree and delete the landed branch. */
     removeWorktree: z.boolean().default(false),
+    /** Path patterns of the files that decide what passes. A landing names each one it changes and goes on. */
+    gateFiles: z.array(z.string().min(1)).default(DEFAULT_GATE_FILES),
   })
   .refine((v) => v.defaultGate === 'full' || Object.hasOwn(v.gates, v.defaultGate), {
     path: ['defaultGate'],
@@ -61,9 +66,9 @@ const commentCaps = {
 
 /** The prompt flags of the `prompt-directives` hook: a whole-word flag and the text it adds. */
 export const DEFAULT_DIRECTIVES: Record<string, string> = {
-  '-u': 'Use the maximum amount of reasoning on this. Be thorough.',
-  '-e': 'Analyze carefully: weigh the evidence, do NOT jump to conclusions, then answer in short.',
-  '-d': 'Think hard. Keep it simple. Answer in short.',
+  '-u': 'Use the maximum amount of reasoning on this. Be thorough. This flag does not raise the effort level. When the prompt does not hold the word ultrathink, tell the user in one line to type that word in the prompt to raise it.',
+  '-e': 'Analyze carefully: weigh the evidence, do not jump to conclusions, then answer in short.',
+  '-d': 'Keep it simple. Answer in short.',
 };
 
 /**
@@ -125,6 +130,8 @@ export const harnessConfig = z.strictObject({
   envCommand: command.default('lw env'),
   /** The command that runs `lw test` in this project. The test hooks run `<testCommand> lint <file>` and name it in a deny. */
   testCommand: command.default('lw test'),
+  /** The skill that checks the running app. Empty: sync writes `lw-qa-pass` for a project with the `qa` module. */
+  verifySkill: z.string().default(''),
   /** Files that no tool may name: `deny-env-reads` refuses any command or path that carries one. */
   guardedFiles: z.array(guardedFile).default(['.env.production', '*.secret']),
   /** More credential file names for `bash-read-guard`, on top of `.env*`, keys and certificates. */
@@ -172,7 +179,7 @@ export const harnessConfig = z.strictObject({
     .strictObject({
       /** Where a test, lint or build run goes instead of this machine. */
       hint: z.string().min(1).default('`lw verify` for the gate'),
-      /** The commands that pick their runner from the config. `--target local` runs them on this machine. */
+      /** The commands that pick their runner from the config. `--local` and `--direct` run them on this machine. */
       dispatch: z.array(z.string().min(1)).default(['lw test', 'lw verify']),
     })
     .prefault({}),
