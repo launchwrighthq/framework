@@ -91,6 +91,11 @@ export const testingConfig = z.strictObject({
           /** `DEVBOX_FORWARD_ENV`: the names of the variables that the devbox client passes from this shell to the workspace. */
           forwardEnv: z.array(envName),
           /**
+           * `DEVBOX_GIT_OBJECTS`: the git objects the workspace receives. From devbox 4.16.0 it gets
+           * none, and a test that reads an object, such as `git rev-parse HEAD:<dir>`, fails; `head` sends the current commit.
+           */
+          gitObjects: z.enum(['none', 'head']),
+          /**
            * `NAME=value` words that `DEVBOX_ENVIRONMENT` exports after its own, for each step. The
            * file is committed, so a credential-shaped name is refused.
            */
