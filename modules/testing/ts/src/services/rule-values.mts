@@ -50,7 +50,7 @@ export const CONTENT_RULES: ReadonlyArray<readonly [string, string]> = [
   ['No temp folder outside `tmpDir()` or `tmp_path`.', 'runtime guard'],
   ['No test reads the host: load average, CPU count, cgroup, other checkouts.', 'runtime: `os.loadavg`, `os.cpus`, `/proc` and `/sys/fs/cgroup` throw in tests'],
   ['Clean up in `afterEach` or in fixture teardown, never at the end of the test body.', 'lint `lw-test/no-cleanup-in-body`'],
-  ['A DOM test loads its lazy chunks in `beforeAll`.', 'review; the `waitFor` timeout message names it'],
+  ['A DOM test loads its lazy chunks in `beforeAll`.', 'review'],
   ['No `.only`, no skip, no retry, no timeout. An expected failure is a strict xfail with a `SPEC-ID: text` reason.', 'lint `vitest/no-focused-tests`, `lw-test/no-skip`, `lw-test/no-retry`, `lw-test/no-timeout`, `lw-test/xfail-reason`; ruff `PT` and `TID251`'],
   ['No `test(`: use `it(`. No `expect` outside `it`.', 'lint `vitest/consistent-test-it`, `vitest/no-standalone-expect`'],
   ['Fix a flake at its cause. Prove the fix with `lw test <file> --repeat 20 --stress`.', 'review; the commit body states the proof'],
