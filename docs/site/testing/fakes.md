@@ -144,9 +144,10 @@ A sleep that you abort with an `AbortSignal` rejects with the reason of the sign
 Testing Library `waitFor` moves every `fakeClock` by one frame (16 ms) per step.
 
 A DOM test of the `unit` tier runs on `fakeTimers()` with no call of its own. A `waitFor` or a
-`findBy` then ends after 1 s of fake time, so a slow host makes the test longer and not red. A lazy
-`import()` or other real I/O does not land in fake time: load lazy chunks in `beforeAll`. The error
-of a failed wait says so. Tests of the other tiers keep real timers.
+`findBy` then ends after 1 s of fake time, so a slow host makes the test longer and not red. Each
+step lets a running `import()` finish first, so a lazy page needs no preload. Load a heavy chunk in
+`beforeAll`, so its load does not count against the test timeout. Other real I/O does not land in
+fake time, and the error of a failed wait says so. Tests of the other tiers keep real timers.
 On the fake timers, a 0 ms timer that a timer callback sets is due 1 ms later. A library flush
 that runs that way, such as the `gridReady` event of ag-grid, fires only after the test moves the
 clock by 1 ms or more. Call `await vi.advanceTimersByTimeAsync(1)`, or wait with `waitFor`.

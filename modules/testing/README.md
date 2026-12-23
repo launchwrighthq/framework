@@ -269,8 +269,10 @@ In a DOM test, Testing Library `waitFor` moves the fake timers and every `fakeCl
 (16 ms) per step.
 
 A DOM test of the `unit` tier runs on `fakeTimers()` with no call of its own, so a `waitFor` or a
-`findBy` ends after 1 s of fake time and not of wall time. A lazy `import()` or other real I/O does
-not land in fake time: load lazy chunks in `beforeAll`. The error of a failed wait says so.
+`findBy` ends after 1 s of fake time and not of wall time. Each step lets
+a running `import()` finish first, so a lazy page needs no preload. Load a heavy chunk in
+`beforeAll`, so its load does not count against the test timeout. Other real I/O does not land in
+fake time, and the error of a failed wait says so.
 
 On the fake timers, a 0 ms timer that a timer callback sets is due 1 ms later
 (`@sinonjs/fake-timers`). So a library flush that runs that way, such as the `gridReady` event of
