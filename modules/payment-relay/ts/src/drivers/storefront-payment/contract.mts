@@ -61,5 +61,6 @@ export interface StorefrontPayment extends Driver {
   fetchStatus(providerRef: string): Promise<RelayEvent>;
   verifyReceipt(raw: Uint8Array, headers: WebhookHeaders, verifiedAt?: Date): Promise<RelayEvent | null>;
   resolveReceipt(raw: Uint8Array, headers: WebhookHeaders, verifiedAt?: Date): Promise<RelayEvent | null>;
-  lookupOperation(input: CheckoutInput, candidate?: string, billing?: Billing): Promise<RedirectCheckout | null>;
+  /** Pass a saved redirect only to verify an already bound checkout during recovery. */
+  lookupOperation(input: CheckoutInput, candidate?: string, billing?: Billing, saved?: RedirectCheckout): Promise<RedirectCheckout | null>;
 }

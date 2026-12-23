@@ -235,6 +235,52 @@ describe('payment relay', () => {
     expect(fake.checkouts.size).toBe(1);
     expect(await rt.db.select().from(relayOperations).where(eq(relayOperations.kind, 'checkout'))).toMatchObject([{ id: saved!.id, state: 'done' }]);
   });
+  it('shares one failed account check across lost checkout responses in one poll', async () => {
+    const { rt, adapter, clock } = world;
+    vi.spyOn(adapter, 'checkout').mockRejectedValue(new LaunchwrightError('provider.timeout', 'Lost response'));
+    for (const attempt of ['one', 'two']) {
+      const row = await prepare(rt, { ...request(), attempt });
+      await expect(launch(rt, row)).rejects.toMatchObject({ code: 'provider.timeout' });
+    }
+    const check = vi.spyOn(adapter, 'checkAccount').mockRejectedValue(new LaunchwrightError('provider.timeout', 'Account offline'));
+    await clock.advance(120001);
+    expect(await processRelay(rt)).toMatchObject({ polled: 2 });
+    expect(check).toHaveBeenCalledTimes(1);
+    await clock.advance(300001);
+    await processRelay(rt);
+    expect(check).toHaveBeenCalledTimes(2);
+  });
+  it('delivers a new settlement while another merchant is still checking its account', async () => {
+    const { rt, fake, clock, adapter } = world;
+    const row = await prepare(rt, { ...request(), consumer: 'app', paymentId: 'remote', returnUrl: 'https://app.example.test/' });
+    const ref = (await launch(rt, row)).split('/').at(-1)!;
+    fake.setStatus(ref, 'succeeded', 'charge');
+    await clock.advance(120001);
+    rt.cfg.connections.offline = { ...rt.cfg.connections.merchant!, endpoint: 'offline' };
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => { release = resolve; });
+    const other = Object.create(adapter) as typeof adapter;
+    other.checkAccount = async () => {
+      await wait;
+      throw new LaunchwrightError('provider.timeout', 'Account offline');
+    };
+    rt.adapter = (name) => name === 'offline' ? other : adapter;
+    const notice = fake.sign({ id: 'offline', type: 'payment.updated', providerRef: 'other', status: 'pending' });
+    await ingest(rt, 'shop', 'offline', notice.raw, new Headers(notice.headers));
+    const sent = vi.fn<typeof rt.fetch>(async (_url, init) => {
+      const { id } = JSON.parse(String(init?.body)) as { id: string };
+      return Response.json({ ok: true, eventId: id, outcome: 'applied' });
+    });
+    rt.fetch = sent;
+    const processing = processRelay(rt);
+    try {
+      await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    } finally {
+      release();
+      await processing;
+    }
+    expect(await rt.db.select().from(relayDeliveries)).toMatchObject([{ state: 'done' }]);
+  });
   it('recovers a lost provider response after automatic polling ends', async () => {
     const { rt, adapter, clock, relay, actor, fake } = world;
     const row = await prepare(rt, request());

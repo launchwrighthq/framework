@@ -1,9 +1,13 @@
 import { hmacBase64, hmacHex } from '@launchwrighthq/kernel/crypto';
 import { money, StripePaymentDriver, WhopPaymentDriver } from '@launchwrighthq/payments';
 import { fakeClock, recordedFetch } from '@launchwrighthq/testing';
-import { expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { assert, expect, it } from 'vitest';
 import { StripeStorefrontPayment } from '../../../src/drivers/storefront-payment/storefront-stripe.mts';
 import { WhopStorefrontPayment } from '../../../src/drivers/storefront-payment/storefront-whop.mts';
+import { relayCheckouts, relayDeliveries, relayOperations } from '../../../src/schema.mts';
+import { checkoutInput, launch } from '../../../src/services/checkout.mts';
+import { stripeRecovery } from '../../support/stripe-recovery.mts';
 
 const scope = { account: 'biz_fixture', environment: 'sandbox' as const, installation: 'demo' };
 const clock = fakeClock('2026-12-22T00:00:00Z');
@@ -31,6 +35,32 @@ function stripeReceipt(payment_status: string, livemode = false, tax: number | n
   const mac = hmacHex('whsec_fixture', [time + '.', raw]);
   return { raw, headers: { 'stripe-signature': 't=' + time + ',v1=' + mac } };
 }
+
+it('restores a completed Stripe session without reopening it and settles with its original key', async ({ onTestFinished }) => {
+  const { rt, actor, relay, row, stripe, request, requestKey, calls, close } = await stripeRecovery();
+  onTestFinished(close);
+  const { db } = rt;
+  const restore = { ...request, requestKey };
+  await expect(stripe.lookupOperation(checkoutInput(rt, row, requestKey), request.candidate)).rejects.toMatchObject({ code: 'payment-relay.evidence' });
+  await expect(relay.command(actor, { ...restore, requestKey: 'wrong' })).rejects.toMatchObject({ code: 'payment-relay.evidence' });
+  const preview = await relay.command(actor, restore);
+  assert('preview' in preview);
+  const apply = { ...restore, expected: preview.preview, apply: true, reason: 'Restore checkout' };
+  await relay.command(actor, apply);
+  await relay.command(actor, apply);
+  await expect(relay.command(actor, { ...restore, requestKey: 'wrong' })).rejects.toMatchObject({ code: 'payment-relay.evidence' });
+  expect(await db.select().from(relayOperations).where(eq(relayOperations.source, row.id)))
+    .toMatchObject([{ state: 'done', result: { requestKey, providerRef: request.candidate } }]);
+  expect(await db.select().from(relayDeliveries)).toHaveLength(0);
+  const review = await relay.command(actor, request);
+  assert('preview' in review);
+  await relay.command(actor, { ...request, expected: review.preview, apply: true, reason: 'Reconcile' });
+  expect(await db.select().from(relayCheckouts)).toMatchObject([{ state: 'paid', providerRef: request.candidate }]);
+  expect(await rt.payments.getPayment(row.tenantId, row.paymentId!)).toMatchObject({ state: 'succeeded', chargeRef: 'pi_test' });
+  expect(await db.select().from(relayDeliveries)).toHaveLength(1);
+  await expect(launch(rt, row)).rejects.toMatchObject({ code: 'payment-relay.closed' });
+  expect([...new Set(calls)]).toEqual(['GET']);
+});
 
 it('keeps an unpaid session confirming and separates tax after payment', async () => {
   const pending = stripeReceipt('unpaid');

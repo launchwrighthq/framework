@@ -71,24 +71,25 @@ async function resolve(rt: Runtime, r: Receipt, ready: Ready) {
       .select()
       .from(checkouts)
       .where(and(eq(checkouts.tenantId, tenantId), eq(checkouts.id, e.checkoutId), eq(checkouts.connection, r.connection)));
-    if (row?.paymentId && !row.providerRef) await recoverPending(rt, row, e.providerRef);
+    if (row?.paymentId && !row.providerRef) await recoverPending(rt, row, ready, e.providerRef);
   }
   await applyEvidence(rt, r.connection, e);
 }
 
-async function recoverPending(rt: Runtime, row: typeof checkouts.$inferSelect, candidate?: string) {
+async function recoverPending(rt: Runtime, row: typeof checkouts.$inferSelect, ready: Ready, candidate?: string) {
   const key = operationKey(rt, row.connection, 'checkout', row.id);
   const [op] = await rt.db.select().from(relayOperations).where(eq(relayOperations.id, key));
   if (!op || op.state === 'ready' || op.state === 'retry') return;
-  await launch(rt, row, candidate);
+  await launch(rt, row, candidate, ready);
 }
 
-async function shift(rt: Runtime, table: typeof receipts | typeof deliveries, name: string, ready: Ready) {
+async function shift(rt: Runtime, table: typeof receipts | typeof deliveries, name: string, ready: Ready, connection?: string) {
   const now = rt.clock.date();
   const rows = await rt.db
     .select()
     .from(table)
-    .where(and(eq('consumer' in table ? table.consumer : table.connection, name), lte(table.due, now)))
+    .where(and(eq('consumer' in table ? table.consumer : table.connection, name), lte(table.due, now),
+      connection ? eq(table.connection, connection) : undefined))
     .orderBy(table.due)
     .limit(10);
   for (const row of rows) {
@@ -145,7 +146,7 @@ async function poll(rt: Runtime, alias: string, ready: Ready) {
     if (!claimed || expired) continue;
     try {
       if (!row.providerRef) {
-        await recoverPending(rt, row);
+        await recoverPending(rt, row, ready);
         continue;
       }
       const driver = await ready(row.connection);
@@ -170,13 +171,19 @@ export async function processRelay(rt: Runtime) {
   };
   const names = Object.keys(rt.cfg.connections);
   const sum = async (tasks: Promise<number>[]) => (await Promise.all(tasks)).reduce((a, b) => a + b, 0);
-  const callbacks = () => sum(Object.keys(rt.cfg.consumers).map((name) => shift(rt, deliveries, name, ready)));
-  const [received, delivered, polled] = await Promise.all([
-    sum(names.map((alias) => shift(rt, receipts, alias, ready))),
+  const callbacks = (alias?: string) => sum(Object.keys(rt.cfg.consumers).map((name) => shift(rt, deliveries, name, ready, alias)));
+  const [delivered, batches] = await Promise.all([
     callbacks(),
-    sum(names.map((alias) => poll(rt, alias, ready))),
+    Promise.all(names.map(async (alias) => {
+      const [received, polled] = await Promise.all([shift(rt, receipts, alias, ready), poll(rt, alias, ready)]);
+      // A healthy merchant can deliver new effects while another account is still offline.
+      const added = received || polled ? await callbacks(alias) : 0;
+      return { received, polled, added };
+    })),
   ]);
-  // Deliver new effects in this pass too. Older deliveries never wait for a merchant read.
-  const added = received || polled ? await callbacks() : 0;
-  return { received, delivered: delivered + added, polled };
+  return batches.reduce((total, batch) => ({
+    received: total.received + batch.received,
+    polled: total.polled + batch.polled,
+    delivered: total.delivered + batch.added,
+  }), { received: 0, delivered, polled: 0 });
 }

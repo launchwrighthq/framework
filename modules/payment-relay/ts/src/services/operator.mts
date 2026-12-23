@@ -9,10 +9,10 @@ import {
   relayIdentities as pins,
 } from '../schema.mts';
 import { registerOffers } from './catalogue.mts';
-import { checkoutInput, launch } from './checkout.mts';
+import { launch } from './checkout.mts';
 import { digest, requireItem, refuse, type Runtime, safeCode } from './common.mts';
 import { applyEvidence } from './effects.mts';
-import { restoreOperation } from './history.mts';
+import { inspectOperation, restoreOperation } from './history.mts';
 import { operationKey } from './operation.mts';
 import { checkMerchant, policy } from './registry.mts';
 
@@ -145,17 +145,17 @@ async function recover(rt: Runtime, input: RelayCommand) {
     if (input.apply && !row.providerRef) await launch(rt, row, candidate);
     return imported;
   }
-  if (input.requestKey && op?.state === 'done' && row.providerRef === candidate && (op.result as { requestKey?: string })?.requestKey === input.requestKey) {
+  const restoredKey = op?.state === 'done' ? (op.result as { requestKey?: string })?.requestKey : undefined;
+  if (input.requestKey && input.requestKey !== restoredKey) refuse('evidence');
+  if (input.requestKey && row.providerRef === candidate) {
     const preview = digest(key, input.requestKey, candidate, row.digest, row.providerRef);
     if (input.apply && preview !== input.expected) refuse('preview_changed');
     return { preview, id, connection: row.connection, matched: true };
   }
   if (!['pending', 'review'].includes(row.state) || !op || op.state === 'ready' || op.state === 'retry' || (op.state === 'running' && op.lease > rt.clock.date()))
     refuse('not_recoverable');
-  const driver = await checkMerchant(rt, row.connection, 'preview');
-  const result = await driver.lookupOperation(checkoutInput(rt, row, key), candidate, row.plan.billing);
-  if (!result || result.providerRef !== candidate) refuse('evidence');
-  const preview = digest(key, row.digest, candidate);
+  const { driver } = await inspectOperation(rt, row, candidate, restoredKey ?? key);
+  const preview = digest(key, row.digest, candidate, restoredKey ?? key);
   if (input.apply) {
     if (input.expected !== preview) refuse('preview_changed');
     if (row.hosted && row.providerRef === candidate) {

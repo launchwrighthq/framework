@@ -6,6 +6,15 @@ import { digest, refuse, requireItem, type Runtime } from './common.mts';
 import { operationKey } from './operation.mts';
 import { checkMerchant } from './registry.mts';
 
+export async function inspectOperation(rt: Runtime, row: RelayCheckout, candidate: string, requestKey: string) {
+  if (row.providerRef && row.providerRef !== candidate) refuse('identity_conflict');
+  const driver = await checkMerchant(rt, row.connection, 'preview');
+  const saved = row.providerRef && row.hosted ? { kind: 'redirect' as const, providerRef: row.providerRef, url: row.hosted } : undefined;
+  const result = await driver.lookupOperation(checkoutInput(rt, row, requestKey), candidate, row.plan.billing, saved);
+  if (!result || result.providerRef !== candidate || !result.url.startsWith('https://')) refuse('evidence');
+  return { driver, result };
+}
+
 // Restore a missing operation from a saved checkout without opening another provider session.
 export async function restoreOperation(rt: Runtime, row: RelayCheckout, candidate: string, requestKey: string, expected?: string) {
   const { connection, tenantId } = row;
@@ -29,13 +38,10 @@ export async function restoreOperation(rt: Runtime, row: RelayCheckout, candidat
     payment.currency !== order.currency ||
     payment.amount !== order.amount ||
     order.amount !== BigInt(row.plan.minor) ||
-    (payment.providerRef && payment.providerRef !== candidate) ||
-    (row.providerRef && row.providerRef !== candidate)
+    (payment.providerRef && payment.providerRef !== candidate)
   )
     refuse('identity_conflict');
-  const driver = await checkMerchant(rt, connection, 'preview');
-  const result = await driver.lookupOperation(checkoutInput(rt, row, requestKey), candidate, row.plan.billing);
-  if (!result || result.providerRef !== candidate || !result.url.startsWith('https://')) refuse('evidence');
+  const { result } = await inspectOperation(rt, row, candidate, requestKey);
   const id = operationKey(rt, connection, 'checkout', row.id);
   const preview = digest(id, requestKey, candidate, row.digest, row.providerRef);
   if (expected) {

@@ -2,6 +2,7 @@ import { Card, Input, useNow } from '@launchwrighthq/ui/react';
 import { type ReactNode, useRef, useState } from 'react';
 import { BarList } from '../../react/services/bar-list.tsx';
 import { StatStrip, type StatStripCell } from '../../react/services/chart-stat-strip.tsx';
+import { ConsoleApiError } from '../../react/services/client.mts';
 import { useConfirm } from '../../react/services/confirm.tsx';
 import { useConsole } from '../../react/services/context.tsx';
 import { usePoll, useWrite } from '../../react/services/data.mts';
@@ -21,6 +22,8 @@ interface PaymentRow extends PaymentFigureRow {
 }
 
 const REFUNDABLE = new Set(['succeeded', 'partially_refunded']);
+const REFUND_PENDING = 'A refund is awaiting confirmation.';
+const REFUND_FAILED = 'The refund failed. You can request a new refund.';
 const PAYMENT_STATES = ['created', 'pending', 'confirming', 'succeeded', 'failed', 'expired', 'partially_refunded', 'refunded', 'disputed'];
 export const PAYMENT_TONE: Readonly<Record<string, PillTone>> = {
   created: 'neutral',
@@ -90,16 +93,34 @@ function PaymentFigures(): ReactNode {
 
 /** The payments of the tenant under their figures. `payments.refund` adds the refund action. */
 export default function Payments(): ReactNode {
-  const { client, can } = useConsole();
+  const { client, can, t } = useConsole();
   const confirm = useConfirm();
   const reason = useRef('');
+  const attempts = useRef(new Map<string, { requestId: string; reason?: string }>());
   const [version, setVersion] = useState(0);
-  const refund = useWrite((id: string, why: string) => client.post(`/payments/${id}/refund`, { requestId: `rest:${id}`, ...(why ? { reason: why } : {}) }), {
+  const refund = useWrite(async (id: string, why: string) => {
+    const request = attempts.current.get(id) ?? { requestId: `rest:${globalThis.crypto.randomUUID()}`, ...(why ? { reason: why } : {}) };
+    attempts.current.set(id, request);
+    try {
+      const result = await client.post<{ status: 'pending' | 'succeeded' }>(`/payments/${id}/refund`, request);
+      if (result.status === 'succeeded') attempts.current.delete(id);
+      return result;
+    } catch (error) {
+      if (error instanceof ConsoleApiError && ['payments.refund.rejected', 'payment-relay.operation_failed', 'payment-relay.write_pending'].includes(error.code)) {
+        attempts.current.delete(id);
+      }
+      throw error;
+    }
+  }, {
+    done: (result) => result.status === 'pending' ? REFUND_PENDING : t('console.write.done'),
     onDone: () => setVersion((v) => v + 1),
     refusals: {
       'payments.refund.state': 'Only a paid payment can be refunded.',
       'payments.refund.conflict': 'The earlier refund has different terms. Check its status.',
-      'payments.write.pending': 'A refund is awaiting confirmation.',
+      'payments.refund.rejected': REFUND_FAILED,
+      'payment-relay.operation_failed': REFUND_FAILED,
+      'payments.write.pending': REFUND_PENDING,
+      'payment-relay.write_pending': REFUND_PENDING,
       'payments.capability': 'The driver of this payment has no refunds.',
     },
   });
@@ -111,10 +132,11 @@ export default function Payments(): ReactNode {
             label: 'Refund',
             danger: true,
             run: async () => {
-              reason.current = '';
+              const prior = attempts.current.get(p.id);
+              reason.current = prior?.reason ?? '';
               const ok = await confirm({
                 title: `Refund ${money(Number(p.amount) - Number(p.refunded), p.currency)}?`,
-                body: <Input label="Reason" onChange={(e) => (reason.current = e.target.value)} />,
+                body: <Input label="Reason" defaultValue={reason.current} readOnly={!!prior} maxLength={500} onChange={(e) => (reason.current = e.target.value)} />,
                 confirmLabel: 'Refund',
                 danger: true,
               });

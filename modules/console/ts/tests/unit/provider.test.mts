@@ -59,6 +59,8 @@ describe('refusalStatus', () => {
     expect(refusalStatus('rbac.denied')).toBe(403);
     expect(refusalStatus('rbac.grant.not-held')).toBe(403);
     expect(refusalStatus('rbac.role.exists')).toBe(409);
+    expect(refusalStatus('payments.refund.rejected')).toBe(409);
+    expect(refusalStatus('payment-relay.operation_failed')).toBe(409);
     expect(refusalStatus('approvals.request.not-found')).toBe(404);
     expect(refusalStatus('config.secret')).toBe(400);
     expect(refusalStatus('db.connect.failed')).toBeUndefined();

@@ -43,8 +43,8 @@ sources:
   - modules/payment-relay/ts/src/services/worker.mts
   - modules/payment-relay/ts/src/tokens.mts
 synced:
-  commit: 459ec3e3f
-  hash: sha256:517a0f9237faf97933d273c07d3cb75d68f8cb7f978a2c9ebf1b6268e22b0671
+  commit: 9575290b0
+  hash: sha256:252639f08833dc6da70f7147fd1872319abb0d2df1bf6371e6444433dc2202d1
 ---
 
 # Payment relay

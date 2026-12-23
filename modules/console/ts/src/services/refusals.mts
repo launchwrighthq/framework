@@ -4,6 +4,7 @@ import { LaunchwrightError } from '@launchwrighthq/kernel';
 
 /** The HTTP status of a refusal code by its last part. A code with no match stays a server fault. */
 const BY_SUFFIX: ReadonlyArray<[RegExp, number]> = [
+  [/^(payments\.refund\.rejected|payment-relay\.(operation_failed|write_pending))$/, 409],
   [/\.(denied|not-held|forbidden|self)$/, 403],
   [/\.(not-found|missing)$/, 404],
   [/\.(exists|conflict|taken|assigned|pending|inactive|state|capability)$/, 409],

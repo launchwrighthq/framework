@@ -248,12 +248,15 @@ export function checkoutInput(rt: Runtime, row: RelayCheckout, key: string): Che
   };
 }
 
-export async function launch(rt: Runtime, scope: Pick<RelayCheckout, 'id' | 'tenantId'>, candidate?: string) {
+export async function launch(
+  rt: Runtime, scope: Pick<RelayCheckout, 'id' | 'tenantId'>, candidate?: string,
+  ready: (alias: string) => ReturnType<typeof checkMerchant> = (alias) => checkMerchant(rt, alias),
+) {
   const row = await reserve(rt, scope);
   const id = row.id;
   if (row.state !== 'pending' && !(candidate && row.state === 'review')) refuse('closed', 410);
   if (row.hosted) return row.hosted;
-  const adapter = await checkMerchant(rt, row.connection);
+  const adapter = await ready(row.connection);
   const result = await perform(rt, {
     ...checkoutOperation(row),
     send: async (key) => {

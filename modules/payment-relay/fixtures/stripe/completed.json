@@ -1,0 +1,80 @@
+{
+  "format": 1,
+  "driver": "stripe",
+  "recorded": "2026-12-22",
+  "exchanges": [
+    {
+      "request": { "method": "GET", "url": "https://api.stripe.com/v1/account", "headers": {} },
+      "response": { "status": 200, "headers": { "content-type": "application/json" }, "body": { "id": "fake" } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.stripe.com/v1/balance", "headers": {} },
+      "response": { "status": 200, "headers": { "content-type": "application/json" }, "body": { "livemode": false } }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/checkout/sessions/cs_test?expand[]=line_items",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": {
+          "id": "cs_test",
+          "url": null,
+          "metadata": {
+            "relay_installation_id": "shop",
+            "relay_checkout_id": "checkout",
+            "relay_operation_id": "original-key",
+            "order_id": "order"
+          },
+          "client_reference_id": "order",
+          "livemode": false,
+          "mode": "payment",
+          "status": "complete",
+          "payment_status": "paid",
+          "payment_intent": "pi_test",
+          "line_items": {
+            "has_more": false,
+            "data": [{ "quantity": 1, "price": { "id": "plan_v1" } }]
+          },
+          "success_url": "https://store.test/return",
+          "cancel_url": "https://store.test/return",
+          "amount_total": 1200,
+          "amount_subtotal": 1200,
+          "currency": "usd"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.stripe.com/v1/checkout/sessions/cs_test",
+        "headers": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": {
+          "id": "cs_test",
+          "livemode": false,
+          "metadata": {
+            "relay_installation_id": "shop",
+            "relay_checkout_id": "checkout",
+            "relay_operation_id": "original-key",
+            "order_id": "order"
+          },
+          "mode": "payment",
+          "payment_intent": "pi_test",
+          "client_reference_id": "order",
+          "amount_total": 1200,
+          "amount_subtotal": 1200,
+          "currency": "usd",
+          "status": "complete",
+          "payment_status": "paid"
+        }
+      }
+    }
+  ]
+}

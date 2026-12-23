@@ -109,12 +109,12 @@ export class StripeStorefrontPayment extends ProviderAdapter<StripePaymentDriver
     return result;
   }
 
-  async lookupOperation(input: CheckoutInput, candidate?: string, billing: ProviderOffer['billing'] = { kind: 'one_time' }): Promise<RedirectCheckout | null> {
+  async lookupOperation(input: CheckoutInput, candidate?: string, billing: ProviderOffer['billing'] = { kind: 'one_time' }, saved?: RedirectCheckout): Promise<RedirectCheckout | null> {
     if (!candidate) return null;
     const row = await this.payment.readResource('checkout/sessions', candidate);
     const lines = row.line_items;
     this.verifyCandidate(input, row.metadata);
-    requireEvidence(this.owns(row) && row.status === 'open' && row.client_reference_id === input.orderId);
+    requireEvidence(this.owns(row) && row.client_reference_id === input.orderId);
     requireEvidence(row.success_url && row.success_url === input.returnUrls?.success && row.cancel_url === input.returnUrls?.cancel);
     requireEvidence(lines && !lines.has_more && lines.data?.length === 1 && lines.data[0].quantity === 1);
     requireEvidence(input.planRef && lines.data[0].price?.id === input.planRef);
@@ -123,6 +123,12 @@ export class StripeStorefrontPayment extends ProviderAdapter<StripePaymentDriver
       requireEvidence(row.mode === 'subscription' && recurring?.interval === billing.unit && recurring.interval_count === billing.count);
     } else requireEvidence(row.mode === 'payment' && !recurring);
     requireEvidence(String(row.amount_subtotal) === input.amount.minor.toString() && row.currency === input.amount.currency.toLowerCase());
+    // Stripe removes the hosted URL on completion. Only a previously bound session can use its saved URL.
+    if (row.status === 'complete') {
+      requireEvidence(row.payment_status === 'paid' && saved?.providerRef === candidate);
+      return this.checked(saved);
+    }
+    requireEvidence(row.status === 'open');
     return this.checked({ kind: 'redirect', providerRef: candidate, url: row.url });
   }
 }
