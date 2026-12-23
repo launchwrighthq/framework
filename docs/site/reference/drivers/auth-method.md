@@ -32,6 +32,8 @@ A driver names the capabilities that it gives. Code checks one with `driver.supp
 
 | Driver | Language | What it does |
 |---|---|---|
+| `apple` | TS | Sign in with Apple by the identity token that the app or the web page got from Apple. |
+| `device` | TS | Sign-in of a native install without an account. |
 | `email-otp` | TS | Sign-in by a 6-digit code in an email. |
 | `fake` | TS | A method for tests. |
 | `google` | TS | Sign-in with Google: the OIDC code flow with PKCE. |

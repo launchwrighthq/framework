@@ -30,7 +30,7 @@ Approval queue: a kind registry, tenant-scoped requests, one guarded state trans
 | `register(kind)` | Adds a kind. Call it in the `register()` of the module that owns the kind. |
 | `kinds()` | Every kind, sorted by name. |
 | `request(kind, payload, actor)` | Checks the payload and stores a `pending` request in `actor.tenantId`. |
-| `review(id, 'approve' \| 'reject', actor, reason?)` | Checks the permissions, then approves or rejects. |
+| `review(id, 'approve' \| 'reject', actor, reason?, { input?, reviewedBy?, tx? })` | Checks the permissions, then approves or rejects. `reviewedBy` is the reviewer that the caller saw on the request. When the stored one differs, it throws `approvals.held.conflict` or `approvals.transition.conflict`. |
 | `cancel(id, actor)` | Cancels a pending request. Only the requester can cancel. |
 | `withdraw(id, actor, { org? })` | Cancels a pending request of a kind with `withdraw`, for its organisation side, and runs the hook in the transaction. |
 | `close(kind, subject, actor, { tx? })` | Moves the approved open request of a `keepOpen` kind and subject to `approved`, with the audit row `approvals.close` and the event `approvals.request_approved`. `undefined` when none is open. |

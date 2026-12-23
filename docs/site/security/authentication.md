@@ -39,8 +39,8 @@ sources:
   - modules/auth/ts/src/services/console-sessions.mts
   - modules/auth/ts/src/http/console-kinds.mts
 synced:
-  commit: a9b2dfb8d
-  hash: sha256:083a4959b60b4e571fee6cd426b9e378ab37031bd2bf124b8af7f2d56f5afab3
+  commit: 616547c53
+  hash: sha256:9c2fe9a9af7e505f1ba3860a2c859787a3bd504d889f625cfb135f011945cd1b
 ---
 
 # Authentication
@@ -57,7 +57,9 @@ synced:
   - [Email Code](#email-code)
   - [Password](#password)
   - [Sign-In by User Name](#sign-in-by-user-name)
-  - [Google and Telegram](#google-and-telegram)
+  - [Google, Apple and Telegram](#google-and-telegram)
+  - [Device Guests](#device-guests)
+  - [Facts of a Sign-In](#sign-in-facts)
   - [Mini App of Another Bot](#mini-app-of-another-bot)
   - [Sign-In Errors](#sign-in-errors)
 - [Users and Identities](#users-and-identities)
@@ -68,6 +70,7 @@ synced:
   - [Session Audiences](#session-audiences)
   - [Ending Sessions](#ending-sessions)
 - [Protecting Routes](#protecting-routes)
+  - [Limits of an Auth Route](#route-limits)
 - [Second Factor](#second-factor)
   - [Turning on TOTP](#turning-on-totp)
   - [Signing In with TOTP](#signing-in-with-totp)
@@ -85,6 +88,8 @@ synced:
 - [Handing Off to Another Device](#handoff)
   - [Link Tokens](#link-tokens)
   - [Handoff Targets](#handoff-targets)
+  - [Continuation](#handoff-continuation)
+  - [Audience of a Handoff](#handoff-audience)
 - [The UI Screens](#the-ui-screens)
   - [Using a Screen](#using-a-screen)
   - [Screen List](#screen-list)
@@ -165,8 +170,9 @@ export default defineConfig({
 });
 ```
 
-The other methods are `email-otp`, `password`, `telegram-initdata` and `telegram-oidc`. The
-`fake` method is for tests.
+The other methods are `email-otp`, `password`, `telegram-initdata`, `telegram-oidc`, `apple`
+and `device`.
+The `fake` method is for tests.
 
 ### Method Settings {#method-settings}
 
@@ -176,11 +182,13 @@ the ones marked required.
 | Method | Settings |
 |---|---|
 | `magic-link` | `ttlMs` (15 minutes), `perEmail` (`5/15m`), `perIp` (`20/15m`) |
-| `email-otp` | `ttlMs` (10 minutes), `attempts` (5), `perEmail`, `perIp` |
+| `email-otp` | `ttlMs` (10 minutes), `attempts` (5), `perEmail`, `perIp`, `link` (`false`) |
 | `password` | `N` (16384), `r` (8), `p` (1), `keyLength` (64), `minLength` (10), `perEmail`, `perIp`, `nameDomain` (none) |
 | `telegram-initdata` | `botToken` or `bot` (one is required), `maxAgeSeconds` (86400), `futureSkewSeconds` (60), `perIp`, `signatureKey` (`production`) |
-| `telegram-oidc` | `clientId` (required), `clientSecret` for the code flow, `tokenAuth` (`basic`, or `post`). `authorizeUrl`, `tokenUrl`, `jwksUrl` and `issuers` default to Telegram's values. |
-| `google` | `clientId` and `clientSecret` (required). The Google URLs have defaults. |
+| `telegram-oidc` | `clientId` (required), `clientSecret` for the code flow, `tokenAuth` (`basic`, or `post`). `authorizeUrl`, `tokenUrl`, `jwksUrl` and `issuers` default to Telegram's values. `audiences` and `redirect` as for `google`. |
+| `google` | `clientId` (required), `clientSecret` (required unless `redirect` is `false`), `audiences` (none), `redirect` (`true`). The Google URLs have defaults. |
+| `apple` | `clientId` (required), `audiences` (none). The issuer and the key URL of Apple have defaults. |
+| `device` | `newPerIp` (`20/1h`) |
 | `fake` | `provider` |
 
 The `perEmail` rate counts an email once per tenant, so attempts on the site of one tenant do not
@@ -290,6 +298,23 @@ unused.
 `{ email, code }` signs in. The fifth wrong code closes the code with 429 `auth.code.locked`.
 A new code closes the old one. Set `methods.default` to `email-otp` to make it the default.
 
+With `link: true` on the method, the email holds the code and a sign-in link:
+
+```ts
+auth: {
+  methods: { default: 'email-otp', drivers: { 'email-otp': { link: true } } },
+  mail: { emailCodeLinkTemplate: 'auth.email-code-link' },
+},
+```
+
+This option needs `auth.baseUrl`, and boot fails without it. `magic-link` without `auth.baseUrl` takes
+the origin of the request, so set it when your edge passes any `Host` header.
+
+The person uses one of them, and the other then stops. Two requests at once sign in once. The link
+opens the confirm page of [Magic Link](#magic-link). Five wrong codes close the code and leave the
+link valid. The template gets `code`, `url` and `minutes`. Linking an email to a signed-in user mails
+a code only.
+
 ### Password {#password}
 
 `POST /auth/password` with `{ email, password }` signs in. The method hashes with scrypt and
@@ -320,7 +345,7 @@ The rate key, the identity subject, the `sign-in.failed` event and the password 
 address. `GET /auth/options` adds `password: { names: true }`, and the console sign-in field then
 takes text. Without `nameDomain` nothing changes.
 
-### Google and Telegram {#google-and-telegram}
+### Google, Apple and Telegram {#google-and-telegram}
 
 The OIDC methods use `GET /auth/oidc/:method/start`, which redirects to the provider, and
 `GET /auth/oidc/:method/callback`, which opens the session and redirects with 303. The `google`
@@ -328,6 +353,30 @@ method uses the code flow with PKCE, a state value and a nonce. A popup flow pos
 `POST /auth/oidc/:method/id-token` with `{ idToken }`. The signed state cookie lives
 `auth.oidcCookieSeconds` (600). The CSRF cookie of the magic-link confirm page lives
 `auth.linkCsrfSeconds` (3600).
+
+A native app posts its ID token to the same route. Its token names the client id of the app, so list
+that id in `audiences`. The redirect flow takes `clientId` only. An app with no web sign-in sets
+`redirect: false`, and `google` then needs no `clientSecret`:
+
+```ts
+auth: {
+  methods: {
+    drivers: {
+      google: { clientId: 'web-client-id', audiences: ['ios-client-id'], redirect: false },
+      apple: { clientId: 'com.example.podcasts', audiences: ['com.example.podcasts.web'] },
+    },
+  },
+},
+```
+
+A posted token passes once. When the client also posts `nonce`, it must equal the `nonce` claim of the
+token, else the answer is 401 `auth.credentials.invalid`.
+
+The `apple` method takes a posted token only. The app makes a raw nonce, gives Apple the SHA-256 of
+it in hex, and posts `{ idToken, nonce }` with the raw nonce. A token that holds a nonce fails
+without the matching raw nonce. The email can be a relay address of Apple, and the token holds no
+name. `GET /auth/options` lists such a method in `idTokenOnly`, and the sign-in screens show no
+button for it. Call `signInWithIdToken('apple', idToken, nonce)` of the client.
 
 The `telegram-oidc` method sends `clientSecret` with HTTP Basic auth by default, as the token endpoint
 of Telegram requires. A bad credential always gives one 401. The reason goes to the log as a warning
@@ -337,6 +386,41 @@ A Telegram Mini App posts `{ initData }` to `POST /auth/telegram/initdata`. The 
 HMAC-SHA256 signature of the data with the bot token. A native app or a Mini App sends
 `x-lw-transport: bearer`. [Cookie and Bearer Sessions](#cookie-and-bearer-sessions) explain the
 answer.
+
+### Device Guests {#device-guests}
+
+The `device` method gives a native app an account before the person signs up. The app makes 32 random
+bytes once, writes them as base64url, and keeps them in the key store of the system. It posts
+`{ secret }` to `POST /auth/device` with `x-lw-transport: bearer`. The first post makes a guest, and a
+later one signs in the same user.
+
+```ts
+auth: {
+  methods: { default: 'magic-link', drivers: { device: { newPerIp: '20/1h' } } },
+  identities: { many: ['device'] },
+},
+```
+
+The database holds only the SHA-256 of the secret. `newPerIp` limits new guests per client address,
+and an IPv6 address counts by its /64. A known install does not count.
+
+`identities.many` lets one person hold several installs. Without it, a merge of two users that each
+hold a `device` identity is refused.
+
+After a merge, each install signs in to the kept account. "Forget device" and a sign-out end sessions
+and keep the identity. For a lost phone, unlink `device`. The user's own unlink removes every install,
+and an operator removes one identity in the console.
+
+### Facts of a Sign-In {#sign-in-facts}
+
+A method can learn more than the identity. The sign-in answers it as `facts`, and no table stores it.
+`telegram-initdata` gives `botId` and `isPremium`, and `startParam` and `username` when the launch has
+them. `apple` gives `isPrivateEmail` and `realUserStatus` when the token has them.
+
+The JSON answers of a sign-in hold `facts`, also after a second factor. After a redirect sign-in,
+`GET /auth/session` answers them for 5 minutes, for the session that they came with. A method of a
+project returns `facts` from `verify`: flat strings, numbers and booleans, at most 2048 bytes as JSON.
+The person who signs in can read them, so put no secret there.
 
 ### Mini App of Another Bot {#mini-app-of-another-bot}
 
@@ -389,6 +473,7 @@ or more identities. At each sign-in, `resolve` of `UserRepository` runs these st
 Only a verified email goes into the user row. Emails are stored in lower case and are unique per
 tenant. A user with the status `blocked` cannot sign in. By default a user holds one identity of
 each provider (`auth.identities.onePerProvider`). A second one gives 409 `auth.identity.provider`.
+`auth.identities.many` lists the providers of which a user may hold several, such as `device`.
 An identity never moves from one user to another: `link` of an identity that another user holds gives
 409 `auth.identity.taken`. After a merge, the user that stays holds the password identity of the
 other one. A new user with that address cannot reset a password: the confirm route gives the same 409
@@ -431,7 +516,10 @@ The cookie is `__Host-lw_session`: `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/
 
 A native app or a Mini App sends `x-lw-transport: bearer` at sign-in. The answer then holds
 `sessionToken` and sets no cookie. The client sends `Authorization: Session <token>`. A bearer
-session never counts from the cookie, and a cookie session never counts from the header.
+session never counts from the cookie, and a cookie session never counts from the header. A malformed
+`Session` token gives no session, also when the request has a live cookie. A header of another scheme,
+such as `Bearer`, leaves the cookie session as it is. The actor of a session holds the `surface` of its
+sign-in, such as `miniapp` or `ios`.
 
 ### Session Lifetimes {#session-lifetimes}
 
@@ -552,6 +640,36 @@ export const table = routes((r) =>
 For a list such as `['session', 'api-key']`, the session guard only sets the actor. The guard of
 the other method must refuse a request without an actor. A `permission` on a route runs
 `requirePermission` of `rbac`. [Authorization](authorization.md) explains it.
+
+### Limits of an Auth Route {#route-limits}
+
+`auth.routes.options` sets the limits of one route of the module by its id:
+
+```ts
+auth: {
+  routes: {
+    options: {
+      'session.current': { admission: 'critical' },
+      'otp.request': { rateLimit: '30/min', bodyLimit: '4kb' },
+    },
+  },
+},
+```
+
+| Key | Meaning |
+|---|---|
+| `admission` | The admission class, such as `critical` or `bulk`. |
+| `rateLimit` | A rate such as `30/min`, or the name of a `ratelimit` policy. |
+| `bodyLimit` | The largest request body, in bytes or as `4kb`. |
+| `timeout` | The longest time for a response, in milliseconds. |
+
+No other key passes boot, so an option never changes the auth, the permission or the CSRF check of a
+route. An unknown id throws `http.route.unknown` when the app builds its routes. The options hold for
+each mount of `authRoutes`. The `perEmail` and `perIp` rates of the methods count beside the rate of
+the route.
+
+The class `critical` has no cap, and admission runs before the session check. Give a public route in
+that class a `rateLimit`.
 
 ## Second Factor {#second-factor}
 
@@ -772,7 +890,9 @@ One person keeps one account on every device. The module has these parts:
   checks. A changed `initData` gets 401, and with that method off the route gives 404
   `auth.method.off`. The first touch fills once, while it is empty and the visitor has no user.
 - `POST /auth/link/:method/start` and `POST /auth/link/confirm` link another provider to the
-  signed-in user. A link of two existing users merges them. The merge runs the fold hooks that
+  signed-in user. With `identities.onePerProvider`, a start for a provider that the user holds gives
+  409 `auth.identity.provider`, and no code or token goes out. `confirmLink` of `createAuthClient`
+  takes a link token, or `{ method, input }` with the proof of a method. A link of two existing users merges them. The merge runs the fold hooks that
   modules register on `AUTH_FOLD_HOOKS`. The `rbac` hook of `auth` gives the kept user the roles
   of both users.
 - `GET /auth/activity` gives the user their own security events, such as `sign-in` and
@@ -828,6 +948,14 @@ spends the `pwa-claim` and `web-login` tokens of the user.
 | `telegram` | `connect` (`visitor-sign-in` for a visitor) | `handoff.telegram`, for example `https://t.me/podcasts_bot/app?startapp=link_{token}` |
 | `app` | `app-link` | `handoff.app`, for example `podcasts://link?token={token}` |
 
+A URL setting is a string, or a function of the request that gives it, for example for the brand of
+the host. A function that gives nothing leaves the default of the target. `POST /auth/link/:method/start`
+uses the same settings.
+
+```ts
+handoff: { telegram: (ctx) => `https://t.me/${botOf(ctx.url.hostname)}/app?startapp=link_{token}` },
+```
+
 A target with no URL gives 400 `auth.handoff.target`. `POST /auth/handoff/claim` with `{ token }`
 spends a `web-login` or `pwa-claim` token and opens a session on the device that calls it. A spent,
 expired or unknown token gives 410 `auth.handoff.invalid`. After a visitor confirms in Telegram, the
@@ -840,6 +968,18 @@ auth: {
 },
 ```
 
+### Continuation {#handoff-continuation}
+
+`POST /auth/handoff` takes a `continuation`: a JSON object of at most 1024 bytes, such as
+`{ "episode": "e12" }`. `POST /auth/link/telegram/start` and `/app/start` take it too. The claim, the
+confirm and the poll answer it, and the fold hooks of a merge get it. A visitor cannot send one to the
+target `pwa`.
+
+The server does not read the data. The person who opens the link can be another one than its starter.
+Check it before use, never redirect to it unchecked, and put no secret in it.
+
+### Audience of a Handoff {#handoff-audience}
+
 A handoff never moves a session to another [audience](#session-audiences):
 
 - A link token keeps the audience of the session that mints it, in column `auth_link_tokens.audience`.
@@ -851,7 +991,7 @@ A handoff never moves a session to another [audience](#session-audiences):
 - `authRoutes(app, { audience: 'editor', prefix: '/studio/auth', handoff: false })` leaves
   `handoff.start`, `handoff.claim` and `handoff.wait` out of one mount.
 
-The migration adds the two nullable columns and deletes no token. Run `lw db diff` and
+The migration adds the nullable columns and deletes no token. Run `lw db diff` and
 `lw db migrate` after the upgrade.
 
 ## The UI Screens {#the-ui-screens}

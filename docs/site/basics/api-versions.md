@@ -15,8 +15,8 @@ sources:
   - playground/apps/api/src/http/notes.mts
   - playground/launchwright.config.ts
 synced:
-  commit: 989a78477
-  hash: sha256:479d10af98f0ae4321175c114bf57d185b8a69bdd9032b7290bbe9ee69b43f95
+  commit: 616547c53
+  hash: sha256:1bae2b44160675481eb3aaa8d5c63c469f463561725352a418b18e7de7873bb9
 ---
 
 # API Versions
@@ -58,6 +58,15 @@ r.api({ version: 'v1', auth: ['session', 'api-key'] }, (a) => {
 The group takes the options of any group, see [Routing](routing.md#route-groups). A version name
 matches `[a-z0-9][a-z0-9.-]*`. Give the handlers of an API group as `endpoint()` objects. The
 catalogue reads only those. See [Validation](validation.md).
+
+An API that had no version segment before keeps its paths with `path: false`. The routes below
+answer at `/episodes`, and the catalogue, the typed client and the version states still see `v1`:
+
+```ts
+r.api({ version: 'v1', path: false }, (a) => {
+  a.get('/episodes', episodes.listEpisodes, { id: 'episodes.list' });
+});
+```
 
 ## Adding a New Version {#adding-a-new-version}
 
@@ -198,6 +207,13 @@ An unknown or retired version answers 404 on the docs routes. Config `api.title`
 `api.description` and `api.baseUrl` set the title, the description and the public origin in these
 documents.
 
+`api.routes.options` sets the limits of a module route by id: `admission`, `rateLimit`, `bodyLimit`
+and `timeout`. An unknown id throws `http.route.unknown` when the app builds its routes:
+
+```ts
+api: { routes: { options: { openapi: { rateLimit: '30/min' }, mcp: { admission: 'bulk' } } } },
+```
+
 ### MCP Clients and OAuth Tokens {#mcp-oauth-tokens}
 
 `POST /mcp` serves the tools of the catalogue to an MCP client. The client sends an API key or an
@@ -235,6 +251,10 @@ The old server had its own form for other answers too. These keys keep each form
 | `api.keys.wwwAuthenticate: false` | A key refusal without the `WWW-Authenticate` header. |
 | `idempotency: false` on an endpoint | An `Idempotency-Key` that the handler stores itself. |
 | `idempotency: { minLength, maxLength }` on an endpoint | A narrower key length in 1 to 255. A key outside it gives 400 `api.idempotency.key`. |
+| `idempotency: { keepRefusals: true }` on an endpoint | A 4xx refusal of the handler as the answer of its key. A repeat gets the same status and body. |
+
+Append prompts to the token `MCP_PROMPTS`, and the server of the module answers `prompts/list` and
+`prompts/get`. A prompt or a resource can set `visible(ctx)`, which hides it from a caller.
 
 A consent page that offers levels, such as read and write, grants the scopes of the level. It
 calls `decide(actor, id, 'allow', undefined, { scopes })` of `OAUTH`, and the token gets that list
@@ -294,6 +314,10 @@ endpoint. A route id with a dot names the function: `episodes.list` gives `list`
 A route with no such id takes its name from the path after the version. So `GET /v1/episodes` is
 `api.v1.episodes.list(input)` and the `v2` route is `api.v2.episodes.list(input)`. Two endpoints of
 one version with one client name throw `api.client.collision`.
+
+Each endpoint is also an exported function, such as `v1EpisodesList({ baseUrl }, input)`. A page
+that imports only these functions keeps the rest of the client out of its bundle. The call option
+`keepalive: true` lets a last call finish after the page closes.
 
 A refusal throws `ApiClientError` with `status` and `code`. A mobile build imports the client,
 calls `api.v1`, and works until you retire `v1`. See [Pages and Loaders](pages-loaders.md#loaders)

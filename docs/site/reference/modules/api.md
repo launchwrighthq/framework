@@ -18,7 +18,7 @@ API catalogue from route tables: endpoint(), OpenAPI and Markdown docs per versi
 
 | Part | Exports |
 |---|---|
-| Endpoint | `endpoint`, `isEndpoint`, `ApiError`, `Endpoint`, `EndpointDef`, `EndpointExample`, `EndpointErrorDoc`, `z` |
+| Endpoint | `endpoint`, `isEndpoint`, `ApiError`, `Endpoint`, `EndpointDef`, `EndpointExample`, `EndpointErrorDoc`, `EndpointRate`, `RateCharge`, `UploadKind`, `z` |
 | Errors | `errorResponse`, `mappedErrors`, `wireCode`, `bodyShape`, `errorFields`, `errorsMapped` |
 | Scopes | `scopeLeaf`, `scopesAllow`, `validScope` |
 | Catalogue | `buildCatalogue`, `Catalogue`, `CatalogueEntry` |
@@ -26,8 +26,8 @@ API catalogue from route tables: endpoint(), OpenAPI and Markdown docs per versi
 | Versions | `versionGate`, `deprecationHeaders` |
 | Keys | `ApiKeyService`, `KeyFormat`, `apiKeyGuard`, `keyEndpoints`, `suspended`, token `API_KEYS` |
 | Bearer limit | `checkBadBearer`, `countBadBearer` |
-| Idempotency | `IdempotencyStore`, `withIdempotency`, `IdempotencyLength`, `IDEMPOTENCY_LENGTH`, `idempotencyKeySchema`, token `IDEMPOTENCY` |
-| MCP | `McpServer`, `McpServerOptions`, `McpPrompt`, `McpHost`, `toolOf`, `mcpEntries`, `mcpResources`, `McpResource`, `McpInstructions`, `MCP_PROTOCOL_VERSIONS`, tokens `MCP_RESOURCES`, `MCP_HOSTS` |
+| Idempotency | `IdempotencyStore`, `withIdempotency`, `IdempotencyOptions`, `IdempotencyLength`, `IDEMPOTENCY_LENGTH`, `idempotencyKeySchema`, token `IDEMPOTENCY` |
+| MCP | `McpServer`, `McpServerOptions`, `McpPrompt`, `McpHost`, `toolOf`, `mcpEntries`, `mcpResources`, `McpResource`, `mcpPrompts`, `McpInstructions`, `MCP_PROTOCOL_VERSIONS`, tokens `MCP_RESOURCES`, `MCP_PROMPTS`, `MCP_HOSTS` |
 | OAuth | `OAuthService`, `OAuthError`, `ApproveOptions`, `validRedirect`, `isMetadataClientId`, `OAuthIssuer`, `registerHandlerOf`, `tokenHandlerOf`, token `OAUTH` |
 | Events | `keyCreated`, `keyRevoked`, `keyRotated`, `clientRegistered`, `grantCreated`, `grantRevoked` (`contracts/events/api.json`). The services emit each one after the change commits. No payload holds a key, a token or a hash. |
 | Import | `renderImport`, `sampleOf`, `pascal`, `apiCommand` |
@@ -89,6 +89,7 @@ API catalogue from route tables: endpoint(), OpenAPI and Markdown docs per versi
 | `oauth.uriMax` | `integer` | `2048` | The longest redirect URI and client ID URL, in characters. |
 | `rateLimit` | `string` | optional | One bucket per caller across all endpoints: a rate such as `600/min`, or a `ratelimit` policy name. Absent: policy `api.default` when it exists. |
 | `routes.disable` | `array` | optional | Moves, turns off or replaces the module routes. |
+| `routes.options.<name>` | `object` | optional | The `admission`, `rateLimit`, `bodyLimit` and `timeout` of one module route. |
 | `routes.prefix` | `string` | optional | Moves, turns off or replaces the module routes. |
 | `routes.replace.<name>` | `unknown` | optional | Moves, turns off or replaces the module routes. |
 | `scopes.aliases.<name>` | `string` | `{}` | A wire scope name and the leaf it names. |

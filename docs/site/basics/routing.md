@@ -18,8 +18,8 @@ sources:
   - playground/apps/api/src/routes.mts
   - playground/launchwright.config.ts
 synced:
-  commit: 989a78477
-  hash: sha256:3c44dd709a8275292ce92323d394287a6dd4cb4479eb8844dd90b105bc9d78d4
+  commit: 616547c53
+  hash: sha256:22bc8136d0de57caef4f7f56aff53a086215d0c068ccaca9439f18550784a54f
 ---
 
 # Routing
@@ -40,6 +40,7 @@ synced:
 - [Module Routes](#module-routes)
   - [Moving and Turning Off Routes](#moving-and-turning-off-routes)
   - [Replacing a Handler](#replacing-a-handler)
+  - [Limits of a Module Route](#limits-of-a-module-route)
 - [Built-in Routes](#built-in-routes)
 - [Testing](#testing)
 - [Reference](#reference)
@@ -289,6 +290,7 @@ r.api({ version: 'v1', auth: ['session', 'api-key'] }, (a) => {
 });
 ```
 
+With `path: false`, the routes carry the version and their path has no version segment.
 [API Versions](api-versions.md) explains how a version retires and how the catalogue uses the
 group.
 
@@ -330,7 +332,8 @@ export default moduleRoutes('auth', (r) => {
 
 ### Moving and Turning Off Routes {#moving-and-turning-off-routes}
 
-The `routes` key of a module section takes `prefix`, `disable` and `replace`. The playground moves
+The `routes` key of a module section takes `prefix`, `disable`, `replace` and, in `auth` and `api`,
+`options`. The playground moves
 the `auth` routes under `/account/auth` and turns off the password sign-in:
 
 ```ts
@@ -359,6 +362,19 @@ auth: {
 ```
 
 Only a handler route can be replaced. A page route throws `http.route.replace`.
+
+### Limits of a Module Route {#limits-of-a-module-route}
+
+`options` sets the limits of a route of `auth` or `api` by its id:
+
+```ts
+api: {
+  routes: { options: { mcp: { admission: 'bulk', bodyLimit: '2mb', timeout: 60_000 } } },
+},
+```
+
+The keys are `admission`, `rateLimit`, `bodyLimit` and `timeout`. Another key, such as `auth`, fails
+boot.
 
 ## Built-in Routes {#built-in-routes}
 

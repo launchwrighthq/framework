@@ -26,8 +26,8 @@ sources:
   - modules/api/README.md
   - playground/launchwright.config.ts
 synced:
-  commit: 989a78477
-  hash: sha256:2831afb56eb6105179fbe8f679fd4940905905df4dc33cc88507c00039d42f96
+  commit: 616547c53
+  hash: sha256:fc978303b8ec72e81c31a5001b505fa3695bef4cab13c1be787a30ab618432c0
 ---
 
 # Rate Limiting
@@ -171,6 +171,7 @@ policies: {
 | `hash` | `false` | Keys the bucket by the SHA-256 of the subject, so no address or email sits in the store. |
 | `anchor` | `clock` | `first-hit` starts a fixed window at the first take of a bucket. |
 | `dynamic.limit`, `dynamic.window` | none | Keys of [dynamic config](../digging-deeper/dynamic-config.md) that set the limit and the window on each take. `dynamic.limit` can be a function `(subject) => key`, so one policy and one bucket serve subjects with different limits. |
+| `dynamic.minLimit`, `dynamic.maxLimit` | `1`, `limit` | The clamps of the dynamic limit. With `minLimit: 0`, a value of 0 closes the policy. |
 
 A bad policy fails boot with its key, for example `ratelimit.policies.p.burst`. The
 [reference page](../reference/modules/ratelimit.md) lists every key.
@@ -264,6 +265,11 @@ if (!take.ok) {
 `ok` is true. `peek(name, subject)` answers the same without a take, and `reset` clears a bucket.
 `take(name, subject, { cost: 3 })` charges more than one.
 
+`take(name, subject, { limit: plan.uploadsPerHour })` and `peek` take the limit of one call, for
+example from the plan of a customer. It replaces the limit of the policy, and the bucket stays the
+same. A limit of 0, from the call or from dynamic config, refuses before the store, so a store outage
+never opens a closed policy.
+
 `take(name, subject, { tx })`, `peek` and `refund` with `{ tx }` run on a Drizzle transaction of
 the caller, so a take rolls back with it. Only the `database` store can do this; another store
 throws `ratelimit.store.capability`. In a transaction, a store failure throws, and `onStoreError`
@@ -272,7 +278,9 @@ does not apply. Python takes `conn=` on `take` and `peek`.
 ### Refunds and Reservations {#refunds-and-reservations}
 
 `refund(take)` gives the cost back. A window takes it back only while it is still the window of the
-take, so a refund never erases a take of a later window. `reserve([{ policy, subject }])` takes
+take, so a refund never erases a take of a later window. A later request that no longer has the take
+calls `refund(await limiter.peek(name, subject, { cost }))` with the cost of the take. The limiter
+keeps no record of takes, so refund each take once. `reserve([{ policy, subject }])` takes
 from each policy before work that can fail, such as a password check. When one policy refuses,
 every take that passed goes back. `release(reservation)` gives the takes back after a success.
 
@@ -320,7 +328,7 @@ ratelimit: {
 | `parent` | none | A quota that each reserve of this quota also holds in. |
 | `holdSeconds` | `3600` | The sweep settles a hold with no commit or release after this time. |
 
-`QUOTAS` gives `reserve`, `commit`, `release` and `usage`:
+`QUOTAS` gives `reserve`, `commit`, `release`, `refund` and `usage`:
 
 ```ts
 import { QUOTAS } from '@launchwrighthq/ratelimit';
@@ -336,10 +344,16 @@ A reserve holds the cost in the window of each item and of each parent, in one s
 refuses when `used + held + cost` passes the limit of one window, and `retryAfterMs` runs to the
 next local midnight of that window. `release(id)` drops the open holds, and a second commit
 changes nothing. `usage(policy, subject)` gives `limit`, `used`, `held`, `remaining` and `resetAt`
-of today.
+of today. Both answers of `reserve` have `windows` with the same fields for each item and each parent,
+so a page can show what is left without a second read.
 
-`reserve`, `commit` and `release` take the transaction of the caller as their last argument,
-`{ tx }`. The holds then commit or roll back with the work of the caller:
+`refund(id)` gives a committed reservation back, for example when an episode is taken down. It answers
+`true` when something went back, and a second call changes nothing. `refund(id, { cost: 1, tx })`
+gives a part back, never more than the committed cost. Each call with a `cost` is a refund of its own,
+so run it in the transaction that records the reason. The refund lowers the day of the reserve.
+
+`reserve`, `commit`, `release` and `refund` take the transaction of the caller in their last
+argument, `{ tx }`. The holds then commit or roll back with the work of the caller:
 
 ```ts
 await db.transaction(async (tx) => {
@@ -365,6 +379,7 @@ transaction.
 | `ratelimit.quota_reserved` | `quotaReserved` | `reservationId`, `owner`, and `items` with `policy`, `subject` and `cost` of each item. |
 | `ratelimit.quota_committed` | `quotaCommitted` | `reservationId`. |
 | `ratelimit.quota_released` | `quotaReleased` | `reservationId`. |
+| `ratelimit.quota_refunded` | `quotaRefunded` | `reservationId`, and `cost`, the most that went back to one window. |
 
 A queue effect can hold a quota for its whole life. Bind the hook once with
 `app.get(QUEUE).useQuota(quotaHolder(app))`, then pass `quota` to `ctx.effect`. The hold commits
@@ -388,8 +403,9 @@ if not held.refused:
 session.commit()
 ```
 
-`reserve` gives `QuotaHeld(id)` or `QuotaRefused(retry_after_ms, policy)`. `commit` and `release`
-give `True` when a hold moved. `quota_holder(engine, quotas, events=bus)` gives the quota hook of
+`reserve` gives `QuotaHeld(id)` or `QuotaRefused(retry_after_ms, policy)`, both with `windows`.
+`commit` and `release` give `True` when a hold moved. `quota.refund_sync(session, quotas, id, cost=1)`
+gives a committed cost back and answers `True` when something went back. `quota_holder(engine, quotas, events=bus)` gives the quota hook of
 the Python queue worker. It runs each call in its own transaction and emits `QUOTA_RESERVED`,
 `QUOTA_COMMITTED` and `QUOTA_RELEASED` on `bus` after the commit, with the payload keys of the TS
 events. Without `events`, it emits nothing. An event that fails after the commit goes to the
@@ -461,6 +477,15 @@ export const createNote = endpoint({
 ```ts
 ratelimit: { policies: { 'notes.write': { limit: 30, window: '1m', by: ['user'] } } },
 ```
+
+A list charges several buckets, and `cost` lets one call take more than one from a policy:
+
+```ts
+rateLimit: ['notes.write', { policy: 'tenant.write', cost: 5 }],
+```
+
+The call charges the entries in order. The first one over its limit answers 429, and the policies
+before it get their takes back. An inline rate, such as `60/min`, stays charged.
 
 Config `api.rateLimit` sets one bucket across all endpoints, per caller. Without it, the policy
 `api.default` applies when it exists. Config `api.badBearer` limits failed keys and tokens per client
