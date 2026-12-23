@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Vendors GramJS 2.26.22 on the API layer of a TDLib commit, as the npm package
-# @launchwrighthq/gramjs. The schema text, LAYER, the generated types and the manifest change. The
-# library code does not. gramjs-layer-patch.mjs makes the changes and writes PATCHES.md.
+# @launchwrighthq/gramjs. The schema text, LAYER, the generated types, the manifest and the sample API
+# hashes change. The library code does not. gramjs-layer-patch.mjs makes the changes and writes PATCHES.md.
 #
 #   bash tools/vendor/gramjs-layer.sh <td commit, 40 hex digits> <layer>
 #
