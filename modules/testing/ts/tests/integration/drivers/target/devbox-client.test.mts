@@ -1,5 +1,5 @@
 // The devbox targets against devbox-stub.sh, a scripted client that exits with the strict codes
-// of devbox 4.1.0 and answers devbox result --json. The
+// of devbox 4.15.0 and answers devbox result --json. The
 // stub runs under bash, as the drivers start the real client.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -88,7 +88,7 @@ describe('the devbox client version', () => {
     await stub.script({ version: '2.0.0', protocol: 2, stdout: GREEN });
     const r = await new DevboxSshTarget({}).run(['--all'], { cwd: root, onLine: () => undefined });
     expect(r).toMatchObject({ kind: 'infra', code: 'client-version' });
-    expect(r.kind === 'infra' && r.message).toContain('2.0.0 on protocol 2; lw test needs 4.1.0 or a later 4.x release on protocol 4');
+    expect(r.kind === 'infra' && r.message).toContain('2.0.0 on protocol 2; lw test needs 4.15.0 or a later 4.x release on protocol 4');
     await expect(stub.env()).rejects.toMatchObject({ code: 'ENOENT' });
   });
 

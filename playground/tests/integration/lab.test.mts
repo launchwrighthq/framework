@@ -26,20 +26,22 @@ interface Row {
 }
 
 describe('lw lab list', () => {
-  // The list reads commit dates. Devbox can send a checkout without its parent commits.
-  let scratch: string;
+  // The list reads the newest commit of each experiment, and a devbox workspace has no git history.
+  let root = '';
+  const list = (args: string[]) => lw(['lab', 'list', ...args, '--root', root], PLAYGROUND, ENV);
+
   beforeAll(async () => {
-    scratch = await mkdtemp(join(tmpdir(), 'lw-lab-list-'));
-    const folders = await readdir(join(PLAYGROUND, 'lab'), { withFileTypes: true });
-    await copyLab(scratch, folders.filter((entry) => entry.isDirectory() && !entry.name.startsWith('.')).map((entry) => entry.name));
+    const entries = await readdir(join(PLAYGROUND, 'lab'), { withFileTypes: true });
+    root = await mkdtemp(join(tmpdir(), 'lw-lab-list-'));
+    await copyLab(root, entries.filter((e) => e.isDirectory()).map((e) => e.name));
   });
+
   afterAll(async () => {
-    if (scratch) await rm(scratch, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   });
-  const list = (...args: string[]) => lab(['list', '--root', scratch, ...args]);
 
   it('lists the playground experiments with one of each type, open first', () => {
-    const run = list('--json');
+    const run = list(['--json']);
     expect(run.status, run.stderr).toBe(0);
     const rows = JSON.parse(run.stdout) as Row[];
     expect(new Set(rows.map((r) => r.type))).toEqual(new Set(TYPES));
@@ -50,13 +52,13 @@ describe('lw lab list', () => {
   });
 
   it('filters the list by type and status', () => {
-    const run = list('--type', 'data', '--status', 'open', '--json');
+    const run = list(['--type', 'data', '--status', 'open', '--json']);
     expect((JSON.parse(run.stdout) as Row[]).map((r) => r.slug).sort()).toEqual(['notes-ranking', 'notes-tags']);
   });
 
   it('gives a folder with a bad meta.json a row that names its fault', async () => {
-    const root = await copyLab(await tmpDir(), ['notes-ranking'], { 'lab/broken/meta.json': '{"title": "Broken"' });
-    const run = lw(['lab', 'list', '--json', '--root', root], PLAYGROUND, ENV);
+    const scratch = await copyLab(await tmpDir(), ['notes-ranking'], { 'lab/broken/meta.json': '{"title": "Broken"' });
+    const run = lw(['lab', 'list', '--json', '--root', scratch], PLAYGROUND, ENV);
     expect(run.status, run.stderr).toBe(0);
     const broken = (JSON.parse(run.stdout) as Row[]).find((r) => r.slug === 'broken');
     expect(broken?.fault).toMatch(/meta\.json/);
@@ -64,13 +66,13 @@ describe('lw lab list', () => {
   });
 
   it('marks the custom page and the extension with a badge', () => {
-    const run = list();
+    const run = list([]);
     expect(run.stdout).toMatch(/notes-board .*\[custom\]/);
     expect(run.stdout).toMatch(/notes-summary-2 .*\[extended\]/);
   });
 
   it('keeps HTML only in an experiment that declares a custom page', async () => {
-    const rows = JSON.parse(list('--json').stdout) as Row[];
+    const rows = JSON.parse(list(['--json']).stdout) as Row[];
     for (const row of rows) {
       const files = await readdir(join(PLAYGROUND, 'lab', row.slug), { recursive: true });
       expect(files.some((f) => /\.html?$/.test(String(f))), row.slug).toBe(row.custom !== undefined);

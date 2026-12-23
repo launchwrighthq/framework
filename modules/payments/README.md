@@ -472,7 +472,7 @@ erasure does not reach it.
   yet. `fixtures/app-store/test-chain.json` is a test chain with Apple's marker extensions; the
   tests pin its root in `roots`. It is not Apple's, and its key signs nothing outside the tests.
 - `ts/tests/live/` holds the live checks. The keys come from `.env.live`.
-  `pnpm lw-test --live whop --target local` makes a sandbox order, prints the checkout URL, and
+  `pnpm lw-test --live whop --direct` makes a sandbox order, prints the checkout URL, and
   waits 10 minutes for a payment with the card 4242 4242 4242 4242. It then reads the
   `payment.succeeded` delivery through `GET /webhooks/:id/deliveries` and applies it.
   `--live relay` quotes a deposit address on the Relay testnets API. Each run writes its ids to

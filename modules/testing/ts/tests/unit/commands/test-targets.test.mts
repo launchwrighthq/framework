@@ -85,22 +85,55 @@ describe('lw test targets', () => {
     );
   });
 
-  it('writes .devbox/config.env and .devbox/exclude, checks them with --check and leaves .devbox/steps to the project', async () => {
+  it('pins the default client without targets.devbox, and leaves a project without package.json alone', async () => {
     const t = await io();
-    expect(await targets.run(['sync', '--check'], t.opts)).toBe(1);
+    expect(await targets.run(['sync'], t.opts)).toBe(1);
+    expect(JSON.parse(await readFile(join(t.root, 'package.json'), 'utf8')).devDependencies).toEqual({ '@launchwrighthq/devbox-client': `github:launchwrighthq/devbox-client#v${MIN_CLIENT_VERSION}` });
+    const python = await tmpDir();
+    await writeFile(join(python, 'pyproject.toml'), '[project]\nname = "shop"\n');
+    await writeFile(join(python, 'uv.lock'), '');
+    expect(await targets.run(['sync'], { ...t.opts, cwd: python })).toBe(0);
+  });
+
+  it('writes .devbox/config.env, .devbox/steps and .devbox/exclude, and checks them with --check', async () => {
+    const t = await io();
+    expect(await targets.run(['sync', '--check', '--no-client'], t.opts)).toBe(1);
     expect(t.err).toEqual([
       'lw test targets sync --check: .devbox/config.env differs from the config. Run lw test targets sync and commit the file.',
+      'lw test targets sync --check: .devbox/steps differs from the test folders, the manifests or the config. Run lw test targets sync and commit the file.',
       'lw test targets sync --check: .devbox/exclude is missing, and devbox refuses to sync without it. Run lw test targets sync and commit the file.',
     ]);
-    expect(await targets.run(['sync'], t.opts)).toBe(0);
-    expect(t.out.slice(-2)).toEqual(['lw test targets: wrote .devbox/config.env', 'lw test targets: wrote .devbox/exclude']);
+    expect(await targets.run(['sync', '--no-client'], t.opts)).toBe(0);
+    expect(t.out).toEqual(['lw test targets: wrote .devbox/config.env', 'lw test targets: wrote .devbox/steps', 'lw test targets: wrote .devbox/exclude']);
     const written = await readFile(join(t.root, '.devbox', 'config.env'), 'utf8');
     expect(written).toContain('DEVBOX_SETUP_INPUTS=package-lock.json\n');
     expect(written).not.toContain('DEVBOX_SETUP=');
-    expect(existsSync(join(t.root, '.devbox', 'steps'))).toBe(false);
-    expect(await targets.run(['sync', '--check'], t.opts)).toBe(0);
-    expect(await targets.run(['sync'], t.opts)).toBe(0);
-    expect(t.out.at(-1)).toBe('lw test targets: .devbox/config.env is up to date');
+    // devbox writes the reach map beside the generated files.
+    await writeFile(join(t.root, '.devbox', 'reach.json'), '{}\n');
+    expect(await targets.run(['sync', '--check', '--no-client'], t.opts)).toBe(0);
+    expect(await targets.run(['sync', '--no-client'], t.opts)).toBe(0);
+    expect(await readFile(join(t.root, '.devbox', 'reach.json'), 'utf8')).toBe('{}\n');
+    expect(t.out.slice(-2)).toEqual(['lw test targets: .devbox/config.env is up to date', 'lw test targets: .devbox/steps is up to date']);
+  });
+
+  it('writes a step per ci.gate step of the config and fails --check after a gate edit', async () => {
+    const t = await io();
+    const withGate = (cmd: string): TestCommandOptions => ({ ...t.opts, config: { ...config, ci: { gate: [{ name: 'lint', cmd }] } } });
+    expect(await targets.run(['sync', '--no-client'], withGate('tools/lint.sh'))).toBe(0);
+    expect(await readFile(join(t.root, '.devbox', 'steps'), 'utf8')).toContain('\nlint -- tools/lint.sh\n');
+    expect(await targets.run(['sync', '--check', '--no-client'], withGate('tools/lint.sh'))).toBe(0);
+    expect(await targets.run(['sync', '--check', '--no-client'], withGate('tools/lint.sh --all'))).toBe(1);
+  });
+
+  it('leaves a .devbox/steps that the project wrote whole and says how to adopt the generated steps', async () => {
+    const t = await io();
+    await mkdir(join(t.root, '.devbox'), { recursive: true });
+    const own = 'test runner=vitest -- vitest run\n';
+    await writeFile(join(t.root, '.devbox', 'steps'), own);
+    expect(await targets.run(['sync', '--no-client'], t.opts)).toBe(0);
+    expect(await readFile(join(t.root, '.devbox', 'steps'), 'utf8')).toBe(own);
+    expect(t.out[1]).toContain('the project wrote .devbox/steps, so sync leaves it');
+    expect(await targets.run(['sync', '--check', '--no-client'], t.opts)).toBe(0);
   });
 
   it('exits 2 with the usage for an unknown word', async () => {

@@ -13,7 +13,7 @@ async function project(): Promise<string> {
 }
 
 function client() {
-  return scriptedExec((_cmd, args) => (args[1] === 'version' ? { lines: ['devbox 4.1.0', 'protocol 4'] } : { lines: [] }));
+  return scriptedExec((_cmd, args) => (args[1] === 'version' ? { lines: ['devbox 4.15.0', 'protocol 4'] } : { lines: [] }));
 }
 
 describe('devbox-runpod target', () => {

@@ -1,6 +1,8 @@
 # rsync patterns for files that must not reach the devbox workspace.
 # lw test targets sync wrote this file once. The project owns it now.
 /.lw/
+# The evidence of `pnpm lw-qa`, here and on the host. No check reads it.
+/playground/.lw/
 /.claude/state/
 # The private notes repository. Sessions write to it while a gate runs, and no check reads it.
 /private

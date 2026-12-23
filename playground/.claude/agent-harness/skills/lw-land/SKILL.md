@@ -11,6 +11,25 @@ description: Use when the user asks to land, merge locally, or put a finished br
 Read `.claude/rules/lw/git-workflow.md`. A request to land allows the task commits and the local
 merge. It does not allow a push to origin, a deploy or an account action.
 
+## Before you land
+
+Landing is the last step, never a test runner. Never land to see whether a test passes, and never
+repeat a landing to rerun a failed file. Pick the command by the situation. `<gate>` is the value
+of `harness.gateCommand`, and `<test>` is the value of `harness.testCommand`.
+
+| Situation | The gate is `devbox verify` | Any other gate |
+|---|---|---|
+| See what a change selects, and why | `<gate> --plan` | The plan command of the test runner, when it has one. |
+| Rerun the failed files of the newest gate | `<test> --failed` when `<test>` is `lw test`, else `devbox probe --record <files>` | `<test>` on the failed files. |
+| Run one step | `<gate> --step <name>` | The command of that step. |
+| Prove the task done, once | `<gate>` | `<gate>` |
+| Land, once the gate is green | `harness.landCommand` | `harness.landCommand` |
+
+Start `devbox` by the path that `<gate>` names, such as `node_modules/.bin/devbox`. An empty value
+means that the project has no such command.
+
+## Steps
+
 1. Read the facts:
 
    ```bash
@@ -44,10 +63,13 @@ merge. It does not allow a push to origin, a deploy or an account action.
    the worktree link, because the worktree page goes away with the worktree.
 5. When a `(red on the merged base too)` line names files, report them: the gate was red, and
    the landing added none of its failures. When `flaky:` lines name files, report them: each
-   file failed, then passed the rerun on the same tree, and the landing went on.
+   file failed, then passed a retry in the gate or the rerun on the same tree, and the landing
+   went on. When `gate file changed:` lines name files, report each one: the landing changed what
+   decides whether a later change passes. The landing went on.
 6. After a landing, the branch and its worktree stay. Run the `lw-branch-audit` skill to see
    whether they are safe to delete. Delete only what the user names. `ah worktree remove <name>`
-   removes a clean worktree and keeps its branch. With `removeWorktree = true`, the land command
+   keeps the branch, and removes the worktree when no tracked change and no commit would be
+   lost. It deletes untracked files with the folder. With `removeWorktree = true`, the land command
    removes the clean worktree and the landed branch itself. Its last line is then
    `continue in <base checkout>`: run each later command from that folder. A `worktree: ... stays`
    line gives the reason when the worktree stays.
@@ -73,6 +95,7 @@ Each key sits in `[harness.land]` of `.agents/harness.toml`. An empty value turn
 | `overlapExclude` | `[]` | Paths that do not count when a base move decides whether a green gate carries over. |
 | `gates` | `{}` | A table of gate modes: each key is a mode name, and its value is the gate command of that mode. `harness.gateCommand` is the mode `full`. The names `full` and `none` are not allowed as keys. |
 | `defaultGate` | `"full"` | The mode that a landing runs when `LAND_GATE` is unset or 1. |
+| `gateFiles` | `[".github/workflows/**", ".agents/harness.toml"]` | Path globs of the files that decide what passes. The land command prints `land: gate file changed: <path>` for each one that the landing changed. The landing goes on. |
 | `explainCommand` | `""` | On a red gate that stops the landing, this command runs in the worktree root with `LAND_GATE_LOG` set to the path of the gate log. The land command prints its output before the log tail. Its exit code does not change the exit code of the landing. |
 | `removeWorktree` | `false` | With `true`, a landing that succeeded removes its clean branch worktree and deletes the landed branch as its last step, then prints the base checkout to continue in. A worktree with a changed, untracked or unrebuildable ignored file stays, and so does the main checkout. |
 
@@ -93,9 +116,19 @@ merge. A gate such as `devbox verify` then carries the passed steps and runs onl
 files. This rerun counts as one attempt of `LAND_ATTEMPTS`. A log with no valid record skips
 it. After a red rerun, `probeCommand` reads the record of the rerun.
 
+A devbox gate that is red at retried steps only does not run again on the same tree. A retried
+step has `runner=` and `retry=1` in `.devbox/steps`, and devbox retries its failed files inside the
+gate. The land command then prints
+`land: gate: red at retried steps only, so it does not run again on the same tree`. This needs a
+devbox client with the `flaky` command. With an older client, or another gate, each red gate with
+a valid record runs again.
+
+After a green devbox gate, the land command prints `land: flaky: <step> <file>` for each flaky
+file of that run.
+
 | Rerun | The land command |
 |---|---|
-| green | Prints `land: flaky: <file>` for each file that failed first, appends each one to `<git common dir>/land-gates/flaky.log` with the date and the commit, and lands. |
+| green | Prints `land: flaky: <file>` for each file that failed first, and lands. When the gate has no devbox record, or the client has no `flaky` command, it also appends each file to `<git common dir>/land-gates/flaky.log` with the date and the commit. |
 | red, and the base moved | Merges the base again. |
 | red, and the base did not move | Stops at exit 2. The line `land: rerun the failed files: devbox probe --record <files>` names the failed files of the last record. The line `land: rerun the gate on the same tree for the unfinished files <files>: <gate command>` names its unfinished files, which `devbox probe` refuses. |
 

@@ -20,8 +20,8 @@ sources:
   - cli/src/commands/completion.mts
   - modules/harness/README.md
 synced:
-  commit: 45cf97413
-  hash: sha256:15dd0e7cba04b7c5a75141c22a869d6922d84bb9bc9e0330b9c9446f17bab635
+  commit: eb440f581
+  hash: sha256:b709f5d7facd59d7110bc00480b34a92ebdc12b929c9a9f04eb423c12f71f24e
 ---
 
 # The lw CLI
@@ -41,6 +41,9 @@ synced:
   - [Commands of an App](#commands-of-an-app)
 - [Linking a Framework Checkout](#linking-a-framework-checkout)
 - [The Agent Harness](#the-agent-harness)
+  - [What the Guards Stop](#what-the-guards-stop)
+  - [Prompt Flags](#prompt-flags)
+  - [The App Check and the Gate Files](#app-check-and-gate-files)
 - [Shell Completion](#shell-completion)
 - [Reference](#reference)
 
@@ -442,6 +445,90 @@ installed files in line with the config and the installed modules:
 or a change of the `harness` section. The commands need `python3` 3.11 or newer. One call of the
 harness engine throws `harness.engine.timeout` after `harness.engineTimeoutMs` (default 600000,
 10 minutes).
+
+### What the Guards Stop {#what-the-guards-stop}
+
+The guards are hooks that read each command of a coding agent before it runs. They work in every
+permission mode, bypass permissions included. They stop accidents and are no sandbox: a script
+file can get past them.
+
+A git command that only reads passes in any shell form, such as a pipe, a loop or
+`xargs`. A git change must be a plain step with literal arguments. The guard refuses a change inside
+a loop, a substitution or `xargs`, and asks for that step in a call of its own. Other steps, such as
+`npm run lint && git add src/a.ts`, do not matter.
+
+The guard looks at what a command would drop before it decides:
+
+| Command | Refused when |
+|---|---|
+| `git reset --hard`, `git checkout -f`, `git switch --discard-changes` | A tracked file has a change that no commit holds. |
+| `git worktree remove --force` | A tracked file of that worktree has such a change, or its detached HEAD holds a commit that no ref holds. |
+| `git branch -D` | The branch holds a commit that no other branch, tag or remote branch holds. |
+| `git stash`, `git add -A`, `git checkout -- .`, `git restore .`, a move of a ref alone | Always. |
+
+The refusal names the files or the commits. A staged new file counts as tracked. An untracked file
+never blocks a command, so a worktree with scratch files is easy to remove. `git add <file>`
+protects a new file. To drop a change on purpose, name the file: `git restore src/a.ts`.
+
+A session cannot remove the worktree of another live session, with `git worktree remove` or with
+`ah worktree remove`. An untracked file in that worktree can be work in progress.
+
+The guard sorts each name that a shell reader takes:
+
+| Name | Verdict |
+|---|---|
+| A credential name, such as `.env.local` or `id_ed25519` | Refused. The files of `harness.plainEnvFiles` pass. |
+| A pattern of a credential family, such as `.env*`, `*.pem` or `id_*` | Refused, also when no file matches. |
+| Any other pattern, such as `src/**` | Refused only when it matches a credential file on disk. The refusal names that file. |
+
+So `find . -name '*.ts' | xargs cat` passes. `find . -type f | xargs cat` is refused in a folder
+that holds `.env.local`. The guard reads 20,000 folder entries at most. Past that limit, it refuses
+a listing that feeds a reader and asks for a narrower path.
+
+Shell text in a heredoc for a shell counts as a command. The guards judge each line of
+`bash <<'EOF'` as a command of its own. The body of a heredoc for another program, such as `cat` or
+`python3`, is text. There, the guards refuse only a credential name or a pattern of a credential
+family.
+
+`gh repo delete` shows the permission dialog and waits for you. A run with
+nobody to answer, such as `claude -p`, and a run in Codex refuse it. Other outside actions pass
+with no question from the guards. Examples are a force push, `gh release delete`, `gh pr merge`,
+`npm unpublish` and `terraform destroy`.
+
+### Prompt Flags {#prompt-flags}
+
+A flag in a prompt adds a text to it. The key `harness.directives` holds the flags:
+
+| Flag | What the default text asks for |
+|---|---|
+| `-u` | The most reasoning and a thorough answer. |
+| `-e` | A careful analysis with a short answer. |
+| `-d` | A simple and short answer. |
+
+`-u` does not raise the effort level of the model. To raise it, type the word `ultrathink` in your
+prompt. When the prompt does not hold that word, the agent tells you so in one line.
+
+### The App Check and the Gate Files {#app-check-and-gate-files}
+
+Two keys of the `harness` section tell the workflow skills about your project:
+
+```ts
+// launchwright.config.ts
+harness: {
+  verifySkill: 'check-app',
+  land: { gateFiles: ['.github/workflows/**', '.agents/harness.toml', 'ci/**'] },
+},
+```
+
+`verifySkill` names the skill that checks the running app. The `lw-goal-spec` skill runs it when a
+requirement describes something that a user sees. The `lw-spec-audit` skill marks such a
+requirement as partly built when no evidence from the running app exists. In a project with the `qa` module,
+`lw harness sync` sets `lw-qa-pass` when the config names no skill. See
+[QA runs](../testing/qa-runs.md).
+
+`land.gateFiles` lists the files that decide what passes. A landing prints
+`land: gate file changed: <path>` for each one that the branch changes, and goes on. The default is
+`.github/workflows/**` and `.agents/harness.toml`. Your list replaces the default.
 
 ## Shell Completion {#shell-completion}
 

@@ -24,8 +24,8 @@ sources:
   - modules/db/ts/src/testing/test-db.mts
   - modules/db/ts/src/testing/committed.mts
 synced:
-  commit: 29ff05ad0
-  hash: sha256:5fafce2f40992ed4b77f8d42c7e641956cfa5b64a0e4dc49fd04be8bbddae0e4
+  commit: 6b0cffb8e
+  hash: sha256:8afa95cb07e924a60dffcabb7891e9bfef7ae4e1323ba7b8ff5ee13641d49d4f
 ---
 
 # Test Tiers

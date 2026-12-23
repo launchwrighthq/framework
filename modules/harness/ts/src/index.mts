@@ -1,8 +1,8 @@
 // The public API of @launchwrighthq/harness.
 export { type HarnessCommandOptions, harnessCommand } from './commands/harness.command.mts';
-export { DEFAULT_DIRECTIVES, type HarnessConfig, harnessConfig } from './config.mts';
+export { DEFAULT_DIRECTIVES, DEFAULT_GATE_FILES, type HarnessConfig, harnessConfig } from './config.mts';
 export { harnessProvider } from './provider.mts';
-export { CONFIG_FILE, CONFIG_HEADER, type ConfigInput, type DeployFacts, type DeployWorkflow, buildConfig, deploySection, readDeployFacts, renderConfig } from './services/config-file.mts';
+export { CONFIG_FILE, CONFIG_HEADER, type ConfigInput, type DeployFacts, type DeployWorkflow, buildConfig, deploySection, readDeployFacts, renderConfig, withVerifySkill } from './services/config-file.mts';
 export { type EngineRun, LEGACY_LOCK, removeLegacyInstall, runEngine } from './services/engine.mts';
 export {
   type ModuleManifest,

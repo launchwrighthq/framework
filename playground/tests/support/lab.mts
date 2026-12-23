@@ -5,7 +5,7 @@ import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { cp, mkdir, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { LW, PLAYGROUND } from './playground.mts';
+import { builtLw, PLAYGROUND } from './playground.mts';
 
 /** The project files a copy links to, so variants import the client and resolve its packages. */
 const LINKED = ['apps', 'node_modules', 'package.json', 'tsconfig.base.json'];
@@ -74,7 +74,7 @@ function firstLine(child: ChildProcess, err: string[]): Promise<string> {
 export async function openLab(root: string): Promise<OpenLab> {
   // LW_NO_LOCAL keeps the server in this child. A delegated copy runs as a grandchild that the
   // SIGINT of close() does not reach, and it then writes the Vite cache while the test removes root.
-  const child = spawn(process.execPath, [LW, 'lab', 'open', '--root', root], { cwd: PLAYGROUND, env: childEnv({ LW_NO_LOCAL: '1' }), stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [builtLw(), 'lab', 'open', '--root', root], { cwd: PLAYGROUND, env: childEnv({ LW_NO_LOCAL: '1' }), stdio: ['ignore', 'pipe', 'pipe'] });
   const err: string[] = [];
   child.stderr?.on('data', (chunk: Buffer) => void err.push(chunk.toString('utf8')));
   const close = (): Promise<void> =>

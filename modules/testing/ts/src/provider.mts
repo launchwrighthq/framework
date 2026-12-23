@@ -29,7 +29,7 @@ export const testingProvider = provider({
       {
         local: async (args, io) => {
           const { testCommand } = await import('./commands/test.command.mts');
-          return testCommand.run(['--target', 'local', '--args-from-env'], { ...io, config: sections, env: { ...process.env, LW_TEST_ARGS: JSON.stringify(args) } });
+          return testCommand.run(['--direct', '--args-from-env'], { ...io, config: sections, env: { ...process.env, LW_TEST_ARGS: JSON.stringify(args) } });
         },
       },
       app,

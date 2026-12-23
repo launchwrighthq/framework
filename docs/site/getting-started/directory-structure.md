@@ -8,18 +8,20 @@ sources:
   - skeleton/package.json
   - skeleton/README.md
   - skeleton/AGENTS.md
+  - skeleton/REVIEW.md
   - skeleton/apps/api/src/providers/app.provider.mts
   - skeleton/_gitignore
   - modules/http/stubs/apps/api/src/routes.mts
 synced:
-  commit: 3918d7d8d
-  hash: sha256:64d4048d5d06e630208c298c7e03dc7f9ba82c7b3357d646c42018799b3039bc
+  commit: eb440f581
+  hash: sha256:24655a81a640ae4ab15364aab874461cac1d59491d18ce5caed2025001e57205
 ---
 
 # Directory Structure
 
 - [Introduction](#introduction)
 - [The Root Folder](#the-root-folder)
+  - [The Review Guide](#the-review-guide)
 - [The apps Folder](#the-apps-folder)
   - [The apps Section](#the-apps-section)
   - [The API App](#the-api-app)
@@ -60,11 +62,30 @@ the folders of the `podcasts` project and shows where each kind of file goes.
 | `.gitignore` | `node_modules/`, `dist/`, `.lw/`, `.venv/`, every `.env*` except the examples, Terraform state and `.local/secrets/`. `lw new` and `lw add` append the lines of each module, such as `lw_state_override.tf.json` and `.lw/tfstate/` of `deploy`. |
 | `README.md` | The first commands of the project: `lw dev`, `lw check`, `lw verify`, `lw version` and `lw release`. |
 | `AGENTS.md`, `CLAUDE.md` | The project rules for coding agents. |
+| `REVIEW.md` | The guide for the review of a diff. See [The Review Guide](#the-review-guide). |
 | `docs/` | The product docs, one file per product area. |
 
 The `harness` module adds `.claude/`, `.codex/`, `.agents/` and `.githooks/`. The `ci` module adds
 `.github/workflows/`. The `deploy` module reads `deploy/targets.toml` and the tenant folders under
 `deploy/tenants/`.
+
+### The Review Guide {#the-review-guide}
+
+`/code-review` of Claude Code follows the `REVIEW.md` in the project root, from Claude Code 2.1.333.
+The file that `lw new` writes has these parts:
+
+- The meaning of an Important finding: wrong behavior, lost data, a leaked secret, a broken public
+  API, or code that fails with two replicas.
+- The evidence rule. Each finding names a file, a line and the input that triggers it. A claim about
+  a visible page is `SUSPECTED` until a row of a [QA run](../testing/qa-runs.md) shows it.
+- The limit of five nits.
+- An empty section, `Product checks`. Add one line for each check that every review must do.
+
+For `podcasts`, a product check could be: "A feed URL from a user is never fetched without a
+timeout."
+
+`lw new` writes the file one time, and the project owns it. `lw upgrade` does not add it to an older
+project, so copy it by hand.
 
 ## The apps Folder {#the-apps-folder}
 
@@ -344,6 +365,9 @@ the version of `VERSION`. See [Versioning and Releases](../operations/versioning
 `lw check` warns about each module of `modules` whose manifest requires a module that `modules`
 does not hold. The warning has the rule `modules.requires` and names the `lw add` command. See
 [Requires and Order](../architecture/modules-manifests.md#requires-and-order).
+
+`lw check` also checks the layer order of each Dockerfile and the names in `cli.commands`. With the
+`tenancy` module, it checks the tenant option of each table. See [The lw CLI](lw-cli.md).
 
 `lw check` exits 1 on an error. A warning keeps exit code 0, and the summary line then reads
 `project anatomy: no errors, <n> warnings`. On a clean project it prints
