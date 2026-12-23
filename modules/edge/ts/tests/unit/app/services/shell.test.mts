@@ -1,7 +1,7 @@
 // The route shell step of the edge app against a fake assets binding.
 import type { Logger } from '@launchwrighthq/kernel';
 import { describe, expect, it } from 'vitest';
-import { createEdgeApp, type EdgeAppOptions } from '../../../../src/app/index.mts';
+import { createEdgeApp, type EdgeAppOptions, shellStep } from '../../../../src/app/index.mts';
 import * as segments from '../../../support/app/i18n.segments.mjs';
 import { SIZING } from '../../../support/providers.mts';
 
@@ -179,8 +179,11 @@ describe('createEdgeApp shell step', () => {
     const res = await app.fetch(get('/reader/42'), {});
     expect(res.status).toBe(500);
     const failed = lines.find((l) => l.msg === 'http.request.failed');
-    expect(failed?.fields).toMatchObject({ code: 'edge.app.shell' });
-    expect(String((failed?.fields as { error?: unknown }).error)).toContain('STATIC');
+    expect(failed?.fields).toMatchObject({ code: 'edge.app.shell', error: 'edge.app.shell' });
+    expect(JSON.stringify(failed)).not.toContain('STATIC');
+    const step = shellStep({ binding: 'STATIC' }, recordingLogger([]));
+    const ctx = { env: {} } as Parameters<typeof step>[0];
+    await expect(step(ctx, async () => new Response())).rejects.toMatchObject({ code: 'edge.app.shell', context: { binding: 'STATIC' } });
   });
 
   it('fails the request with edge.app.shell when the runtime gives no env', async () => {
