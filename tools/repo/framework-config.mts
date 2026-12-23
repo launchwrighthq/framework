@@ -61,6 +61,8 @@ export const FRAMEWORK_TEST_CONFIG = {
           // workspace, so this step builds it when it is missing.
           'ts:tools': { services: [], after: ['cli'], prepare: '../tools/repo/cli-dist.sh' },
         },
+        // The playground deploy tests read the tree of HEAD (git rev-parse HEAD:playground).
+        gitObjects: 'head',
       },
       // A pod runs the workspace image of the devbox client release. The provisioning adds uv
       // 0.11.30 and the corepack shims when the image lacks them, so pnpm comes from
