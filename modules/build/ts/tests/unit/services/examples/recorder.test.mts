@@ -64,17 +64,6 @@ describe('recordCaptures', () => {
     expect(captures.map((c) => c.body)).toEqual([{ count: 1 }, { items: [] }]);
   });
 
-  it('leaves out a repeated answer whose body the browser dropped', async () => {
-    const browser = fakeBrowser({ [`${ORIGIN}/`]: [ME, { ...ME, lost: true }] });
-    const { captures } = await recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/'] }));
-    expect(captures.map((c) => c.path)).toEqual(['/v1/console/me']);
-  });
-
-  it('refuses a dropped body when no other answer has the call', async () => {
-    const browser = fakeBrowser({ [`${ORIGIN}/`]: [{ ...ME, lost: true }] });
-    await expect(recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/'] }))).rejects.toMatchObject({ code: 'build.example.lost' });
-  });
-
   it('keeps a non-JSON API answer without a body', async () => {
     const browser = fakeBrowser({ [`${ORIGIN}/`]: [{ method: 'post', url: `${ORIGIN}/v1/ping`, status: 204, contentType: '' }] });
     const { captures } = await recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/'] }));
@@ -149,6 +138,32 @@ describe('recordCaptures actions', () => {
     const browser = fakeBrowser({ [`${ORIGIN}/domains`]: [domains] }, {}, answers);
     const { files } = await recordExample(options(browser, { entry: makeExampleEntry(), routes: ['/domains'], actions: [verify] }));
     expect(JSON.parse(files.get('POST_v1_console_domains_:id_verify.json') ?? '{}')).toEqual({ method: 'POST', path: '/v1/console/domains/:id/verify', query: '', status: 200, body: { id: 'd1', state: 'verified' } });
+  });
+});
+
+describe('recordExample with a lost body', () => {
+  const me = { url: `${ORIGIN}/v1/console/me`, body: '{"id":"u1"}' };
+
+  it('keeps the recorded answer of the same call', async () => {
+    const browser = fakeBrowser({ [`${ORIGIN}/users`]: [me, { ...me, lost: true }] });
+    const { files } = await recordExample(options(browser, { entry: makeExampleEntry(), routes: ['/users'] }));
+    expect([...files.values()].map((text) => (JSON.parse(text) as { body: unknown }).body)).toEqual([{ id: 'u1' }]);
+  });
+
+  it('asks again for a read when no other answer has its body', async () => {
+    const browser = fakeBrowser({ [`${ORIGIN}/users`]: [{ ...me, lost: true }] }, {}, { [`GET ${me.url}`]: me });
+    const { captures } = await recordCaptures(options(browser, { entry: makeExampleEntry(), routes: ['/users'] }));
+    expect(browser.sent).toEqual([{ method: 'GET', url: me.url }]);
+    expect(captures).toEqual([{ method: 'GET', path: '/v1/console/me', query: '', status: 200, body: { id: 'u1' }, route: '/users' }]);
+  });
+
+  it('fails and names a write that lost its body', async () => {
+    const browser = fakeBrowser({ [`${ORIGIN}/users`]: [{ ...me, method: 'POST', lost: true }] });
+    await expect(recordExample(options(browser, { entry: makeExampleEntry(), routes: ['/users'] }))).rejects.toMatchObject({
+      code: 'build.example.lost',
+      message: 'The page went on before the body of POST /v1/console/me (200) arrived on route /users.',
+    });
+    expect(browser.sent).toEqual([]);
   });
 });
 

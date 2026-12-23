@@ -19,21 +19,21 @@ async function project(): Promise<string> {
 
 /** The `devbox result --json` line of a gate whose steps are `steps`. */
 function resultLine(steps: Array<{ name: string; outcome: string; code: number; failed_files: string[] }>): string {
-  return JSON.stringify({ run: 'r1', at: null, client: '4.1.0', branch: 'main', commit: 'abc', target: 'lan1', scope: 'full', complete: true, steps });
+  return JSON.stringify({ run: 'r1', at: null, client: '4.15.0', branch: 'main', commit: 'abc', target: 'lan1', scope: 'full', complete: true, steps });
 }
 
 const GREEN_RESULT = resultLine([{ name: 'test', outcome: 'pass', code: 0, failed_files: [] }]);
 
 /** A client of `version`: `devbox verify` prints a green verdict and `devbox result --json` a green record. */
-function client(version = '4.1.0', protocol = 4) {
+function client(version = '4.15.0', protocol = 4) {
   return scriptedExec((_cmd, args) =>
     args[1] === 'version' ? { lines: [`devbox ${version}`, `protocol ${protocol}`] } : args[1] === 'verify' ? { lines: ['devbox: green (1 steps: 1 ran, 0 carried)'] } : { lines: [GREEN_RESULT] },
   );
 }
 
-/** A 4.1.0 client whose `devbox run` prints `answer`. */
+/** A 4.15.0 client whose `devbox run` prints `answer`. */
 function selectionClient(answer: { lines: string[]; code?: number }) {
-  return scriptedExec((_cmd, args) => (args[1] === 'version' ? { lines: ['devbox 4.1.0', 'protocol 4'] } : answer));
+  return scriptedExec((_cmd, args) => (args[1] === 'version' ? { lines: ['devbox 4.15.0', 'protocol 4'] } : answer));
 }
 
 describe('devbox targets', () => {
@@ -66,11 +66,39 @@ describe('devbox targets', () => {
     expect(exec.calls.map((c) => c.args.slice(1))).toEqual([['version'], ['verify', '--target', 'lan1'], ['result', '--json']]);
   });
 
-  it('keeps --base without --gate as a selection through devbox run', async () => {
+  it('runs a package as its --step names, a test file as --file, and --failed as it is', async () => {
     const root = await project();
-    const exec = selectionClient({ lines: ['lw test: green', encodeRecordLine(scenarioRecord('green'))] });
-    await new DevboxSshTarget({ target: 'lan1' }, { exec }).run(['--base', 'main'], { cwd: root, onLine: () => undefined });
-    expect(exec.calls[1]?.args[1]).toBe('run');
+    await mkdir(join(root, '.devbox'));
+    await writeFile(join(root, '.devbox', 'steps'), 'ts:a runner=vitest dir=modules/a/ts/ -- vitest run\npy:a runner=pytest dir=modules/a/py/ -- pytest\n');
+    const file = join('modules', 'a', 'ts', 'tests', 'unit', 'a.test.mts');
+    await mkdir(join(root, 'modules', 'a', 'ts', 'tests', 'unit'), { recursive: true });
+    await writeFile(join(root, file), '');
+    const words = async (args: string[]): Promise<string[] | undefined> => {
+      const exec = client();
+      await new DevboxSshTarget({ target: 'lan1' }, { exec }).run(args, { cwd: root, onLine: () => undefined });
+      return exec.calls[1]?.args.slice(1);
+    };
+    expect(await words(['modules/a'])).toEqual(['verify', '--target', 'lan1', '--step', 'ts:a', '--step', 'py:a']);
+    expect(await words([join(root, file)])).toEqual(['verify', '--target', 'lan1', '--file', file]);
+    expect(await words(['--failed'])).toEqual(['verify', '--target', 'lan1', '--failed']);
+  });
+
+  it('prints the plan of devbox verify for the same words and reads no record', async () => {
+    const root = await project();
+    const exec = client();
+    const lines: string[] = [];
+    const r = await new DevboxSshTarget({ target: 'lan1' }, { exec }).plan(['--failed'], { cwd: root, onLine: (l) => lines.push(l) });
+    expect(r).toEqual({ kind: 'ran', code: 0 });
+    expect(lines).toEqual(['devbox: green (1 steps: 1 ran, 0 carried)']);
+    expect(exec.calls.map((c) => c.args.slice(1))).toEqual([['version'], ['verify', '--target', 'lan1', '--plan', '--failed']]);
+  });
+
+  it('refuses the plan of a run with a runner flag, which devbox does not select', async () => {
+    const root = await project();
+    const exec = client();
+    const plan = new DevboxSshTarget({ target: 'lan1' }, { exec }).plan(['--tier', 'unit', '--repeat', '3'], { cwd: root, onLine: () => undefined });
+    await expect(plan).rejects.toThrow(/--tier.*Add --direct/);
+    expect(exec.calls).toEqual([]);
   });
 
   it('runs one command through devbox run with bash and gives its exit code', async () => {
@@ -91,7 +119,7 @@ describe('devbox targets', () => {
     expect(r).toMatchObject({ kind: 'infra', code: 'unreachable' });
   });
 
-  it('runs a selection through devbox run and takes the record line', async () => {
+  it('runs a selection with a runner flag through devbox run and takes the record line', async () => {
     const root = await project();
     const exec = selectionClient({ lines: ['lw test: red', encodeRecordLine(scenarioRecord('red'))], code: 1 });
     const r = await new DevboxSshTarget({ target: 'lan1', command: 'pnpm lw-test' }, { exec }).run(['cache', '--seed', '11'], { cwd: root, onLine: () => undefined });
@@ -100,31 +128,31 @@ describe('devbox targets', () => {
     expect(exec.calls[1]?.env).toMatchObject({ DEVBOX_STRICT: '1', DEVBOX_RENT: '' });
   });
 
-  it('runs a selection with npx lw test when the config names no command', async () => {
+  it('runs a runner flag with npx lw test when the config names no command', async () => {
     const root = await project();
     const exec = selectionClient({ lines: [encodeRecordLine(scenarioRecord('green'))] });
-    await new DevboxSshTarget({}, { exec }).run(['cache'], { cwd: root, onLine: () => undefined });
-    expect(exec.calls[1]?.args.at(-1)).toContain('exec npx lw test --target local --args-from-env');
+    await new DevboxSshTarget({}, { exec }).run(['cache', '--tier', 'unit'], { cwd: root, onLine: () => undefined });
+    expect(exec.calls[1]?.args.at(-1)).toContain('exec npx lw test --direct --args-from-env');
   });
 
   it('sends a path inside the project as a path relative to the workspace', async () => {
     const root = await project();
     const exec = selectionClient({ lines: [encodeRecordLine(scenarioRecord('green'))] });
     const outside = join(await tmpDir(), 'b.test.mts');
-    await new DevboxSshTarget({}, { exec }).run([join(root, 'modules', 'a', 'a.test.mts'), outside, root], { cwd: root, onLine: () => undefined });
-    expect(exec.calls[1]?.args.at(-1)).toBe(selectionScript('npx lw test', [join('modules', 'a', 'a.test.mts'), outside, '.']));
+    await new DevboxSshTarget({}, { exec }).run([join(root, 'modules', 'a', 'a.test.mts'), outside, root, '--stress'], { cwd: root, onLine: () => undefined });
+    expect(exec.calls[1]?.args.at(-1)).toBe(selectionScript('npx lw test', [join('modules', 'a', 'a.test.mts'), outside, '.', '--stress']));
   });
 
   it('names an infra result when devbox run exits with a strict code and no record', async () => {
     const root = await project();
     const exec = selectionClient({ lines: ['devbox: no target answered'], code: 67 });
-    const r = await new DevboxSshTarget({}, { exec }).run(['cache'], { cwd: root, onLine: () => undefined });
+    const r = await new DevboxSshTarget({}, { exec }).run(['cache', '--tier', 'unit'], { cwd: root, onLine: () => undefined });
     expect(r).toEqual({ kind: 'infra', code: 'unreachable', message: 'devbox run exited 67: devbox: no target answered' });
   });
 
   it('quotes each word of the selection script for sh', () => {
     expect(selectionScript('npx lw test', ["it's", '$HOME'])).toBe(
-      `if [ -f uv.lock ]; then uv sync --all-packages --frozen --quiet; fi && LW_TEST_ARGS='["it'\\''s","$HOME"]' exec npx lw test --target local --args-from-env`,
+      `if [ -f uv.lock ]; then uv sync --all-packages --frozen --quiet; fi && LW_TEST_ARGS='["it'\\''s","$HOME"]' exec npx lw test --direct --args-from-env`,
     );
   });
 
@@ -161,7 +189,7 @@ describe('devbox targets', () => {
     const root = await project();
     const r = await new DevboxSshTarget({}, { exec: client('4.0.0', 4) }).run(['--all'], { cwd: root, onLine: () => undefined });
     expect(r).toMatchObject({ kind: 'infra', code: 'client-version' });
-    expect(r.kind === 'infra' && r.message).toContain('4.1.0 or a later 4.x release on protocol 4');
+    expect(r.kind === 'infra' && r.message).toContain('4.15.0 or a later 4.x release on protocol 4');
   });
 
   it('runs a later release of the pinned major on the same protocol', async () => {
@@ -183,7 +211,7 @@ describe('devbox targets', () => {
     const exec = client();
     const r = await new DevboxSshTarget({}, { exec }).run(['--all'], { cwd: await tmpDir(), onLine: () => undefined });
     expect(r).toMatchObject({ kind: 'infra', code: 'no-client' });
-    expect(r.kind === 'infra' && r.message).toContain('"@launchwrighthq/devbox-client": "github:launchwrighthq/devbox-client#v4.1.0" in devDependencies; then run pnpm install');
+    expect(r.kind === 'infra' && r.message).toContain('"@launchwrighthq/devbox-client": "github:launchwrighthq/devbox-client#v4.15.0" in devDependencies; then run pnpm install');
     expect(exec.calls).toEqual([]);
   });
 
@@ -191,7 +219,7 @@ describe('devbox targets', () => {
     const root = await project();
     const red = resultLine([{ name: 'ts:a', outcome: 'fail', code: 1, failed_files: ['modules/a/ts/tests/unit/a.test.mts'] }]);
     const exec = scriptedExec((_cmd, args) =>
-      args[1] === 'version' ? { lines: ['devbox 4.1.0', 'protocol 4'] } : args[1] === 'verify' ? { lines: ['==> workspace', 'devbox: red (test failed: 1 files)'], code: 1 } : { lines: [red] },
+      args[1] === 'version' ? { lines: ['devbox 4.15.0', 'protocol 4'] } : args[1] === 'verify' ? { lines: ['==> workspace', 'devbox: red (test failed: 1 files)'], code: 1 } : { lines: [red] },
     );
     const lines: string[] = [];
     const r = await new DevboxSshTarget({}, { exec }).run(['--all'], { cwd: root, onLine: (l) => lines.push(l) });
@@ -201,7 +229,7 @@ describe('devbox targets', () => {
 
   it('asks devbox result nothing when devbox verify exits with a devbox code', async () => {
     const root = await project();
-    const exec = scriptedExec((_cmd, args) => (args[1] === 'version' ? { lines: ['devbox 4.1.0', 'protocol 4'] } : { lines: ['devbox verify: no target can take this gate.'], code: 72 }));
+    const exec = scriptedExec((_cmd, args) => (args[1] === 'version' ? { lines: ['devbox 4.15.0', 'protocol 4'] } : { lines: ['devbox verify: no target can take this gate.'], code: 72 }));
     const r = await new DevboxSshTarget({}, { exec }).run(['--all'], { cwd: root, onLine: () => undefined });
     expect(r).toMatchObject({ kind: 'infra', code: 'devbox-72' });
     expect(exec.calls.map((c) => c.args[1])).toEqual(['version', 'verify']);

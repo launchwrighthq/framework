@@ -134,40 +134,120 @@ function io(root: string, over: Partial<TestCommandOptions> = {}, fail = new Set
   };
 }
 
+/** A run in a workspace with a steps file and a scripted devbox client, whose gate is green. */
+async function selector(said = ['devbox: green (0 steps: 0 ran, 0 carried)'], over: { config?: Record<string, unknown>; unreachable?: boolean } = {}): Promise<Io & { exec: ReturnType<typeof scriptedExec> }> {
+  const root = await workspace();
+  const steps = ['kernel', 'cache', 'queue', 'ui'].map((m) => `ts:${m} runner=vitest dir=modules/${m}/ts/ -- vitest run`);
+  await put(root, { 'node_modules/.bin/devbox': '', '.devbox/steps': `${[...steps, 'py:queue runner=pytest dir=modules/queue/py/ -- pytest', 'lint -- eslint'].join('\n')}\n` });
+  const green = JSON.stringify({ run: 'r1', at: null, client: '4.15.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: true, steps: [] });
+  const answers: Record<string, string[]> = { version: ['devbox 4.15.0', 'protocol 4'], result: [green], run: [encodeRecordLine(scenarioRecord('green'))] };
+  const exec = scriptedExec((_cmd, args) => (over.unreachable === true && args[1] === 'verify' && !args.includes('--local') ? { lines: ['no answer'], code: 67 } : { lines: answers[args[1] ?? ''] ?? said }));
+  const config = over.config ?? {};
+  const t = io(root, { config, targets: targetManager(testingConfig.parse(config.testing ?? {}), { exec }) });
+  return { ...t, exec };
+}
+
+/** The arguments of each `devbox verify` call. */
+function verifyCalls(t: { exec: ReturnType<typeof scriptedExec> }): string[][] {
+  return t.exec.calls.map((c) => c.args.slice(1)).filter((args) => args[0] === 'verify');
+}
+
 /** The result records in `lines`: the JSON of each `verify: failures` line. */
 function recordsOf(lines: string[]): unknown[] {
   return lines.filter((l) => l.startsWith(GATE_RESULT_PREFIX)).map((l) => JSON.parse(l.slice(GATE_RESULT_PREFIX.length)) as unknown);
 }
 
 describe('lw test plan', () => {
-  it('plans cache and its dependents for a change in cache', async () => {
+  it('prints the plan of a direct run: every test, or the selection', async () => {
     const root = await workspace();
-    await put(root, { 'modules/cache/ts/src/services/keys.mts': 'export const keys = 2;\n' });
-    const t = io(root);
-    expect(await testCommand.run(['plan'], t.opts)).toBe(0);
-    expect(t.lines).toEqual([
-      'lw test plan: 1 changed file since main',
-      '  cache      changed',
-      '  queue      depends on cache',
-      '  @x/web     depends on queue',
-      'tiers: unit, guards',
-      'files: 5 (vitest 4, pytest 1)',
-    ]);
+    const all = io(root);
+    expect(await testCommand.run(['plan', '--direct'], all.opts)).toBe(0);
+    expect(all.lines[0]).toBe('lw test plan: full: no selection');
+    const some = io(root);
+    expect(await testCommand.run(['plan', '--direct', 'cache'], some.opts)).toBe(0);
+    expect(some.lines).toEqual(['lw test plan: selection cache', '  cache      selected', 'tiers: unit, guards', 'files: 2 (vitest 2, pytest 0)']);
   });
 
-  it('plans everything for a lockfile change and prints the reason', async () => {
-    const root = await workspace();
-    await put(root, { 'pnpm-lock.yaml': 'lockfileVersion: 9.1\n' });
-    const t = io(root);
-    expect(await testCommand.run(['plan'], t.opts)).toBe(0);
-    expect(t.lines[0]).toBe('lw test plan: full: pnpm-lock.yaml changed');
+  it('prints the plan of devbox verify --local with a client and a steps file', async () => {
+    const t = await selector(['--file modules/a: named']);
+    expect(await testCommand.run(['plan', 'queue'], t.opts)).toBe(0);
+    expect(t.exec.calls.at(-1)?.args.slice(1)).toEqual(['verify', '--local', '--plan', '--step', 'ts:queue', '--step', 'py:queue']);
+    expect(t.lines).toEqual(['--file modules/a: named']);
+  });
+});
+
+describe('lw test through devbox verify', () => {
+  it('runs devbox verify --local by default when the project has a client and a steps file', async () => {
+    const t = await selector();
+    expect(await testCommand.run([], t.opts)).toBe(0);
+    expect(verifyCalls(t)).toEqual([['verify', '--local']]);
+    expect(t.calls).toEqual([]);
   });
 
-  it('plans the full suite and says why when the base branch is unknown', async () => {
+  it('gives --local and --devbox the same selection words', async () => {
+    const keys = 'modules/cache/ts/tests/unit/services/keys.test.mts';
+    for (const [args, words] of [
+      [['queue'], ['--step', 'ts:queue', '--step', 'py:queue']],
+      [[keys], ['--file', keys]],
+      [['--failed'], ['--failed']],
+      [['--all'], []],
+    ] as const) {
+      const local = await selector();
+      expect(await testCommand.run([...args, '--local'], local.opts)).toBe(0);
+      const devbox = await selector();
+      expect(await testCommand.run([...args, '--devbox'], devbox.opts)).toBe(0);
+      expect(verifyCalls(local)).toEqual([['verify', '--local', ...words]]);
+      expect(verifyCalls(devbox)).toEqual([['verify', ...words]]);
+    }
+  });
+
+  it('resolves a path from the folder lw ran in', async () => {
+    const t = await selector();
+    expect(await testCommand.run(['.'], { ...t.opts, here: join(t.opts.cwd, 'modules/queue/ts') })).toBe(0);
+    expect(verifyCalls(t)).toEqual([['verify', '--local', '--step', 'ts:queue']]);
+  });
+
+  it('starts the runners itself with --direct, inside a devbox step, with CI=true and for a runner flag', async () => {
+    for (const [args, env] of [
+      [['--direct'], {}],
+      [[], { DEVBOX_WORKERS: '2' }],
+      [['--devbox'], { DEVBOX_WORKERS: '2' }],
+      [[], { CI: 'true' }],
+      [['cache', '--tier', 'unit'], {}],
+    ] as const) {
+      const t = await selector();
+      expect(await testCommand.run([...args], { ...t.opts, env }), t.errors.join('\n')).toBe(0);
+      expect(t.exec.calls, JSON.stringify([args, env])).toEqual([]);
+      expect(t.calls.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('starts the runners and says why when the config names local and the project has no client', async () => {
+    const t = io(await workspace());
+    expect(await testCommand.run(['cache'], t.opts)).toBe(0);
+    expect(t.lines[0]).toBe('lw test: no .devbox/steps or no devbox client here, so every selected test runs. lw test targets sync adds both.');
+    expect(t.calls.length).toBeGreaterThan(0);
+  });
+
+  it('refuses --local without a client, two places, and --target for a place with a flag', async () => {
     const root = await workspace();
-    const t = io(root, { config: { ci: { base: 'no-such-branch' } } });
-    expect(await testCommand.run(['plan'], t.opts)).toBe(0);
-    expect(t.lines[0]).toMatch(/^lw test plan: full: git cannot list the changes \(git merge-base HEAD no-such-branch exited 128/);
+    const problem = async (args: string[]): Promise<string | undefined> => {
+      const t = io(root);
+      expect(await testCommand.run(args, t.opts)).toBe(2);
+      expect(t.calls).toEqual([]);
+      return t.errors[0];
+    };
+    expect(await problem(['--local'])).toMatch(/^lw test: --local runs devbox verify --local, and this project has no \.devbox\/steps or no installed devbox client\./);
+    expect(await problem(['--local', '--devbox'])).toBe('lw test: --local and --devbox name two places; give one');
+    expect(await problem(['--target', 'local'])).toBe('lw test: write --local, not --target local');
+    expect(await problem(['--target', 'devbox-ssh'])).toBe('lw test: write --devbox, not --target devbox-ssh');
+  });
+
+  it('moves to devbox verify --local when the devbox host of the config does not answer', async () => {
+    const t = await selector(undefined, { config: { testing: { targets: { default: 'devbox-ssh' } } }, unreachable: true });
+    expect(await testCommand.run(['queue'], t.opts)).toBe(0);
+    expect(verifyCalls(t)).toEqual([['verify', '--step', 'ts:queue', '--step', 'py:queue'], ['verify', '--local', '--step', 'ts:queue', '--step', 'py:queue']]);
+    expect(t.lines).toContain('lw test: target devbox-ssh found no devbox, so the tests run on this machine. --devbox makes this an error.');
   });
 });
 
@@ -195,16 +275,12 @@ describe('lw test lanes', () => {
 });
 
 describe('lw test', () => {
-  it('prints nothing to test only when no file changed', async () => {
-    const root = await workspace({ guards: false });
-    const quiet = io(root);
-    expect(await testCommand.run([], quiet.opts)).toBe(0);
-    expect(quiet.lines).toEqual(['lw test: nothing to test: no file changed']);
-
-    await put(root, { 'modules/notes/ts/src/index.mts': 'export const n = 2;\n' });
+  it('exits 2 when the project has no test', async () => {
+    const root = await tmpDir();
+    await put(root, { 'package.json': '{ "name": "empty" }\n' });
     const empty = io(root);
-    expect(await testCommand.run([], empty.opts)).toBe(2);
-    expect(empty.errors).toEqual(['lw test: nothing to test: 1 changed file since main, and no planned package has a test']);
+    expect(await testCommand.run(['--direct'], empty.opts)).toBe(2);
+    expect(empty.errors).toEqual(['lw test: nothing to test: full: no selection, and no planned package has a test']);
   });
 
   it('refuses a selection with no tests', async () => {
@@ -278,19 +354,19 @@ describe('lw test', () => {
     expect(again.calls.flatMap((c) => c.files ?? []).sort()).toEqual([keys, ...unfinished].sort());
   });
 
-  it('gives a remote target the failed files of the local record for --failed', async () => {
+  it('gives a run through devbox run the failed files of the local record for --failed', async () => {
     const root = await workspace();
     const keys = 'modules/cache/ts/tests/unit/services/keys.test.mts';
     const red = io(root, {}, new Set([keys]));
     expect(await testCommand.run(['cache'], red.opts)).toBe(1);
 
     await put(root, { 'node_modules/.bin/devbox': '' });
-    const answers: Record<string, string[]> = { version: ['devbox 4.1.0', 'protocol 4'], run: [encodeRecordLine(scenarioRecord('green'))] };
+    const answers: Record<string, string[]> = { version: ['devbox 4.15.0', 'protocol 4'], run: [encodeRecordLine(scenarioRecord('green'))] };
     const exec = scriptedExec((_cmd, args) => ({ lines: answers[args[1] ?? ''] ?? [] }));
     const t = io(root, { targets: targetManager(testingConfig.parse({}), { exec }), clock: fakeClock('2026-11-11T11:00:00Z') });
-    expect(await testCommand.run(['--failed', '--target', 'devbox-runpod'], t.opts)).toBe(0);
+    expect(await testCommand.run(['--failed', '--repeat', '20', '--target', 'devbox-runpod'], t.opts)).toBe(0);
     const script = exec.calls.find((c) => c.args[1] === 'run')?.args.at(-1) ?? '';
-    expect(script).toContain(JSON.stringify([keys]));
+    expect(script).toContain(JSON.stringify([keys, '--repeat', '20']));
     expect(script).not.toContain('--failed');
   });
 
@@ -340,7 +416,7 @@ describe('lw test', () => {
   it('prints no result record on a remote-style run, whose caller prints it', async () => {
     const root = await workspace();
     const t = io(root, { env: { LW_TEST_ARGS: JSON.stringify(['cache']) } }, new Set(['modules/cache/ts/tests/unit/services/keys.test.mts']));
-    expect(await testCommand.run(['--args-from-env', '--target', 'local'], t.opts)).toBe(1);
+    expect(await testCommand.run(['--args-from-env'], t.opts)).toBe(1);
     expect(recordsOf(t.lines)).toEqual([]);
     expect(t.lines.at(-1)?.startsWith(RECORD_LINE_PREFIX)).toBe(true);
   });
@@ -442,13 +518,6 @@ describe('lw test', () => {
     expect(plan.calls).toEqual([]);
   });
 
-  it('prints a green record line last when a remote-style run has nothing to test', async () => {
-    const t = io(await workspace(), { env: { LW_TEST_ARGS: '[]' } });
-    expect(await testCommand.run(['--args-from-env'], t.opts)).toBe(0);
-    expect(t.lines[0]).toBe('lw test: nothing to test: no file changed');
-    expect(decodeRecordLine(t.lines.at(-1) as string)).toMatchObject({ status: 'green', exitCode: 0, plan: { reason: 'no file changed', files: [] } });
-  });
-
   it('prints the record line after the list of a remote-style --list run', async () => {
     const t = io(await workspace(), { env: { LW_TEST_ARGS: JSON.stringify(['--all', '--list', '--count']) } });
     expect(await testCommand.run(['--args-from-env'], t.opts)).toBe(0);
@@ -457,7 +526,7 @@ describe('lw test', () => {
     expect(t.lines).toHaveLength(2);
   });
 
-  it('reruns the failed file of the last record with --failed when no file changed', async () => {
+  it('reruns the failed file of the last full run with --failed', async () => {
     const root = await workspace();
     const keys = 'modules/cache/ts/tests/unit/services/keys.test.mts';
     const red = io(root, {}, new Set([keys]));
@@ -523,7 +592,7 @@ describe('lw test', () => {
     const loadDev = async (): Promise<DevApi> => ({ createBuckets: async (url: string, buckets: readonly string[]) => void created.push([url, buckets]) }) as unknown as DevApi;
     const s3 = { LW_TEST_S3_ENDPOINT: 'http://127.0.0.1:9000', LW_TEST_S3_ACCESS_KEY: '0a1b2c', LW_TEST_S3_SECRET_KEY: '3d4e5f' };
     const t = io(root, { config: { testing: { buckets: ['media', 'exports'] } }, env: { DEVBOX_TOKENS: '8', ...s3 }, services: undefined, loadDev });
-    expect(await testCommand.run(['cache', '--tier', 'integration', '--target', 'local'], t.opts), t.errors.join('\n')).toBe(0);
+    expect(await testCommand.run(['cache', '--tier', 'integration', '--local'], t.opts), t.errors.join('\n')).toBe(0);
     expect(created).toEqual([[`http://${s3.LW_TEST_S3_ACCESS_KEY}:${s3.LW_TEST_S3_SECRET_KEY}@127.0.0.1:9000`, ['media', 'exports']]]);
   });
 
@@ -543,7 +612,7 @@ describe('lw test', () => {
   it('refuses a target that is not installed', async () => {
     const t = io(await workspace());
     expect(await testCommand.run(['cache', '--target', 'circleci'], t.opts)).toBe(2);
-    expect(t.errors[0]).toBe('lw test: target circleci is unknown. Known targets: local, devbox-ssh, devbox-runpod, actions, fake. Use --target local.');
+    expect(t.errors[0]).toBe('lw test: target circleci is unknown. Known targets: local, devbox-ssh, devbox-runpod, actions, fake. Use --local or --devbox.');
   });
 
   it('runs a remote target and keeps its record here', async () => {
@@ -598,28 +667,21 @@ describe('lw test', () => {
     expect(t.lines).toContain('remote �[2J says');
   });
 
-  it('runs every step of .devbox/steps on a devbox target and a selection through devbox run', async () => {
-    const root = await workspace();
-    await put(root, { 'node_modules/.bin/devbox': '' });
-    const green = JSON.stringify({ run: 'r1', at: null, client: '4.1.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: true, steps: [] });
-    const answers: Record<string, string[]> = { version: ['devbox 4.1.0', 'protocol 4'], result: [green], run: [encodeRecordLine(scenarioRecord('green'))] };
-    const exec = scriptedExec((_cmd, args) => ({ lines: answers[args[1] ?? ''] ?? ['devbox: green (0 steps: 0 ran, 0 carried)'] }));
-    const all = io(root, { targets: targetManager(testingConfig.parse({}), { exec }) });
-    expect(await testCommand.run(['--all', '--target', 'devbox-runpod'], all.opts)).toBe(0);
-    expect(exec.calls.map((c) => c.args[1])).toEqual(['version', 'verify', 'result']);
-    const some = io(root, { targets: targetManager(testingConfig.parse({}), { exec }) });
-    expect(await testCommand.run(['queue', '--target', 'devbox-runpod'], some.opts)).toBe(0);
-    expect(exec.calls.map((c) => c.args[1])).toEqual(['version', 'verify', 'result', 'version', 'run']);
+  it('runs a runner flag on a devbox target through devbox run', async () => {
+    const t = await selector();
+    expect(await testCommand.run(['queue', '--tier', 'unit', '--target', 'devbox-runpod'], t.opts)).toBe(0);
+    expect(t.exec.calls.map((c) => c.args[1])).toEqual(['version', 'run']);
+    expect(t.exec.calls[1]?.args.at(-1)).toContain(`LW_TEST_ARGS='${JSON.stringify(['queue', '--tier', 'unit'])}' exec npx lw test --direct --args-from-env`);
   });
 
   it('runs devbox verify for --gate --base, as lw verify passes them', async () => {
     const root = await workspace();
     await put(root, { 'node_modules/.bin/devbox': '' });
-    const green = JSON.stringify({ run: 'r1', at: null, client: '4.1.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: true, steps: [] });
-    const answers: Record<string, string[]> = { version: ['devbox 4.1.0', 'protocol 4'], result: [green] };
+    const green = JSON.stringify({ run: 'r1', at: null, client: '4.15.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: true, steps: [] });
+    const answers: Record<string, string[]> = { version: ['devbox 4.15.0', 'protocol 4'], result: [green] };
     const exec = scriptedExec((_cmd, args) => ({ lines: answers[args[1] ?? ''] ?? ['devbox: green (0 steps: 0 ran, 0 carried)'] }));
     const t = io(root, { targets: targetManager(testingConfig.parse({}), { exec }) });
-    expect(await testCommand.run(['--gate', '--base', 'main', '--target', 'devbox-ssh'], t.opts)).toBe(0);
+    expect(await testCommand.run(['--gate', '--base', 'main', '--devbox'], t.opts)).toBe(0);
     expect(exec.calls.map((c) => c.args[1])).toEqual(['version', 'verify', 'result']);
   });
 
@@ -628,18 +690,18 @@ describe('lw test', () => {
     await put(root, { 'node_modules/.bin/devbox': '' });
     const failed = 'modules/cache/ts/tests/unit/services/keys.test.mts';
     const unfinished = 'modules/queue/ts/tests/unit/lease.test.mts';
-    const stopped = JSON.stringify({ run: 'r1', at: null, client: '4.1.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: false, steps: [{ name: 'ts:cache', outcome: 'fail', code: 1, failed_files: [failed] }], unfinished_files: [{ step: 'ts:queue', path: unfinished }] });
+    const stopped = JSON.stringify({ run: 'r1', at: null, client: '4.15.0', branch: 'main', commit: 'abc1234', target: 'lan1', scope: 'full', complete: false, steps: [{ name: 'ts:cache', outcome: 'fail', code: 1, failed_files: [failed] }], unfinished_files: [{ step: 'ts:queue', path: unfinished }] });
     const signals = new EventEmitter();
     let aborted = false;
     const exec = scriptedExec((_cmd, args, opts) => {
-      if (args[1] === 'version') return { lines: ['devbox 4.1.0', 'protocol 4'] };
+      if (args[1] === 'version') return { lines: ['devbox 4.15.0', 'protocol 4'] };
       if (args[1] === 'result') return { lines: [stopped] };
       signals.emit('SIGTERM');
       aborted = opts.signal?.aborted === true;
       return { lines: ['devbox verify: stopped by SIGTERM'], code: 143 };
     });
     const t = io(root, { targets: targetManager(testingConfig.parse({}), { exec }), signals });
-    expect(await testCommand.run(['--all', '--target', 'devbox-ssh'], t.opts)).toBe(143);
+    expect(await testCommand.run(['--all', '--devbox'], t.opts)).toBe(143);
     expect(aborted).toBe(true);
     expect(signals.listenerCount('SIGTERM')).toBe(0);
     expect(t.lines).toContain('lw test: stopped on target devbox-ssh   re-run: lw test --failed');
@@ -656,7 +718,7 @@ describe('lw test', () => {
   it('exec runs the command here on the local target', async () => {
     const root = await workspace();
     const t = io(root);
-    expect(await testCommand.run(['exec', '--target', 'local', 'echo here > exec.txt'], t.opts)).toBe(0);
+    expect(await testCommand.run(['exec', '--local', 'echo here > exec.txt'], t.opts)).toBe(0);
     expect(await readFile(join(root, 'exec.txt'), 'utf8')).toBe('here\n');
   });
 
@@ -674,15 +736,15 @@ describe('lw test', () => {
     expect(t.calls).toEqual([]);
     expect(t.errors).toEqual([
       'lw test: target fake failed as infrastructure (unreachable): devbox verify exited 67: devbox verify: devbox is unreachable.',
-      'lw test: no test ran. To run the tests on this machine: lw test --all --target local',
+      'lw test: no test ran. To run the tests on this machine: lw test --all --local',
     ]);
   });
 
-  it('runs on this machine when the configured full target finds no devbox', async () => {
+  it('runs on this machine when the configured target finds no devbox', async () => {
     const root = await workspace();
     for (const [code, exit] of [['no-client', 0], ['devbox-64', 64], ['local-fallback', 64], ['unreachable', 67], ['no-target', 72]] as const) {
       const infra = { code, message: `devbox verify exited ${exit}: devbox verify: no devbox.` };
-      const t = io(root, { config: { testing: { targets: { full: 'fake', fake: { infra } } } } });
+      const t = io(root, { config: { testing: { targets: { default: 'fake', fake: { infra } } } } });
       expect(await testCommand.run(['--all'], t.opts)).toBe(0);
       expect(t.calls.length).toBeGreaterThan(0);
       expect(t.errors).toEqual([]);
@@ -693,25 +755,25 @@ describe('lw test', () => {
     expect(kept.warnings).toContain('target fake found no devbox (no-target): devbox verify exited 72: devbox verify: no devbox.');
   });
 
-  it('exits 2 when the configured full target fails for a reason other than no devbox', async () => {
+  it('exits 2 when the configured target fails for a reason other than no devbox', async () => {
     const infra = { code: 'devbox-69', message: 'devbox verify exited 69: devbox verify: handshake refused.' };
-    const t = io(await workspace(), { config: { testing: { targets: { full: 'fake', fake: { infra } } } } });
+    const t = io(await workspace(), { config: { testing: { targets: { default: 'fake', fake: { infra } } } } });
     expect(await testCommand.run(['--all'], t.opts)).toBe(2);
     expect(t.calls).toEqual([]);
     expect(t.errors[0]).toBe('lw test: target fake failed as infrastructure (devbox-69): devbox verify exited 69: devbox verify: handshake refused.');
   });
 
   it('says that the record is missing for a no-record result', async () => {
-    const t = io(await workspace(), { config: { testing: { targets: { full: 'fake', fake: { code: 1, output: ['vitest   red   2 failed'] } } } } });
+    const t = io(await workspace(), { config: { testing: { targets: { default: 'fake', fake: { code: 1, output: ['vitest   red   2 failed'] } } } } });
     expect(await testCommand.run(['--all'], t.opts)).toBe(2);
     expect(t.errors[0]).toMatch(/^lw test: target fake failed as infrastructure \(no-record\): /);
-    expect(t.errors[1]).toBe('lw test: the run record is missing, so this run has no result. To run the tests on this machine: lw test --all --target local');
+    expect(t.errors[1]).toBe('lw test: the run record is missing, so this run has no result. To run the tests on this machine: lw test --all --local');
   });
 
-  it('keeps --target local of the command line beside LW_TEST_ARGS', async () => {
+  it('starts the runners for a remote-style run whatever target the config names', async () => {
     const root = await workspace();
     const t = io(root, { config: { testing: { targets: { default: 'fake', full: 'fake' } } }, env: { LW_TEST_ARGS: JSON.stringify(['cache']) } });
-    expect(await testCommand.run(['--target', 'local', '--args-from-env'], t.opts)).toBe(0);
+    expect(await testCommand.run(['--args-from-env'], t.opts)).toBe(0);
     expect(t.calls.length).toBeGreaterThan(0);
     expect(decodeRecordLine(t.lines.at(-1) as string)).toMatchObject({ target: 'local', plan: { reason: 'selection cache' } });
   });

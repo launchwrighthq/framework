@@ -29,8 +29,8 @@ export interface FakeAnswer {
   status?: number;
   contentType?: string;
   body?: string;
-  /** The browser dropped the body before the recorder read it. */
-  lost?: boolean;
+  /** The page opens another URL before the body arrives, as for a poll that answers late. */
+  lost?: true;
 }
 
 export function seenResponse(answer: FakeAnswer): SeenResponse {
@@ -46,7 +46,8 @@ export function seenResponse(answer: FakeAnswer): SeenResponse {
 /**
  * A browser whose page answers each visited URL with `answers[url]`, each next-page click with
  * `pages[url]`, and each sent write with `writes['<METHOD> <url>']`, else 404. A sent write also
- * reaches the response listeners, as a page fetch does in Chromium.
+ * reaches the response listeners, as a page fetch does in Chromium. The body of a page answer
+ * arrives after the visit, and it is lost when the page opens another URL first.
  */
 export function fakeBrowser(
   answers: Record<string, FakeAnswer[]>,
@@ -56,17 +57,14 @@ export function fakeBrowser(
   const state = { visits: [] as string[], sent: [] as Array<{ method: string; url: string; body?: unknown }>, closed: false };
   const listeners: Array<(r: SeenResponse) => void> = [];
   let current = '';
-  let navigations = 0;
-  /** The answer as Chromium gives it: its body comes later, and is gone after the next navigation. */
-  const answerOf = (a: FakeAnswer): SeenResponse => {
-    const from = navigations;
-    const answer = seenResponse(a);
+  const pageResponse = (answer: FakeAnswer): SeenResponse => {
+    const url = current;
     return {
-      ...answer,
+      ...seenResponse(answer),
       async text() {
         await new Promise((resolve) => setImmediate(resolve));
-        if (a.lost === true || navigations !== from) throw new Error('No resource with given identifier found');
-        return answer.text();
+        if (answer.lost === true || current !== url) throw new Error('No resource with given identifier found');
+        return answer.body ?? '{}';
       },
     };
   };
@@ -74,15 +72,14 @@ export function fakeBrowser(
     onResponse: (listener) => listeners.push(listener),
     async visit(url) {
       current = url;
-      navigations += 1;
       state.visits.push(url);
-      for (const a of answers[url] ?? []) for (const l of listeners) l(answerOf(a));
+      for (const a of answers[url] ?? []) for (const l of listeners) l(pageResponse(a));
     },
     async nextPage() {
       const next = pages[current];
       if (next === undefined) return false;
       state.visits.push(`${current} next`);
-      for (const a of next) for (const l of listeners) l(answerOf(a));
+      for (const a of next) for (const l of listeners) l(pageResponse(a));
       return true;
     },
     screenshot: async () => new TextEncoder().encode(`png of ${current}`),

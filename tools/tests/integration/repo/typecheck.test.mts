@@ -1,0 +1,91 @@
+// tools/repo/typecheck.mts on a temp repository with two packages, where `shop` references `base`.
+import { spawn } from 'node:child_process';
+import { statSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { tmpDir } from '@launchwrighthq/testing';
+import { describe, expect, it } from 'vitest';
+import { ROOT } from '../../../repo/framework-config.mts';
+
+const json = (value: unknown): string => `${JSON.stringify(value)}\n`;
+
+/** The compiler options of the framework, for packages that import each other by path. */
+const BASE = (await readFile(join(ROOT, 'tsconfig.base.json'), 'utf8')).replace('"types": ["node"]', '"types": []').replace('"rewriteRelativeImportExtensions": true', '"rewriteRelativeImportExtensions": false');
+
+const FILES: Record<string, string> = {
+  'tsconfig.json': json({ files: [], references: [{ path: './base' }, { path: './shop' }] }),
+  'tsconfig.base.json': BASE,
+  'base/package.json': json({ name: 'base', type: 'module' }),
+  'base/tsconfig.json': json({ extends: '../tsconfig.base.json', include: ['src/**/*.mts'] }),
+  'base/src/index.mts': 'export const price: number = 1;\n',
+  'shop/package.json': json({ name: 'shop', type: 'module' }),
+  'shop/tsconfig.json': json({ extends: '../tsconfig.base.json', include: ['src/**/*.mts'], references: [{ path: '../base' }] }),
+  'shop/src/index.mts': "import { price } from '../../base/src/index.mts';\nexport const total: number = price * 2;\n",
+};
+
+async function repository(files: Record<string, string> = {}): Promise<string> {
+  const root = await tmpDir();
+  for (const [path, text] of Object.entries({ ...FILES, ...files })) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), text);
+  }
+  return root;
+}
+
+function typecheck(root: string, dir: string): Promise<{ code: number | null; out: string }> {
+  return new Promise((done, fail) => {
+    const child = spawn(process.execPath, ['--import', 'tsx', join(ROOT, 'tools', 'repo', 'typecheck.mts'), dir, '--root', root], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout.on('data', (data) => (out += data));
+    child.stderr.on('data', (data) => (out += data));
+    child.on('error', fail);
+    child.on('close', (code) => done({ code, out }));
+  });
+}
+
+const recordOf = (root: string, dir: string): string => join(root, dir, 'node_modules', '.tsbuild', 'tsconfig.tsbuildinfo');
+
+describe('tools/repo/typecheck.mts', () => {
+  it('builds the references once when two runs start together', async () => {
+    const root = await repository();
+    const runs = await Promise.all([typecheck(root, 'shop'), typecheck(root, 'shop'), typecheck(root, 'base')]);
+    expect(runs.map((run) => run.code), runs.map((run) => run.out).join('\n')).toEqual([0, 0, 0]);
+    const built = ['base', 'shop'].map((dir) => statSync(recordOf(root, dir)).mtimeMs);
+    expect((await typecheck(root, 'shop')).out).toBe('typecheck: shop passes\n');
+    expect(['base', 'shop'].map((dir) => statSync(recordOf(root, dir)).mtimeMs)).toEqual(built);
+  });
+
+  it('fails on a type error of the package and prints it', async () => {
+    const root = await repository({ 'shop/src/index.mts': "export const total: number = 'two';\n" });
+    const run = await typecheck(root, 'shop');
+    expect(run.code).toBe(1);
+    expect(run.out).toContain("src/index.mts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.");
+    expect(run.out).toContain('typecheck: shop has type errors');
+  });
+
+  it('fails on a change of a reference that breaks the package', async () => {
+    const root = await repository();
+    expect((await typecheck(root, 'shop')).code).toBe(0);
+    await writeFile(join(root, 'base', 'src', 'index.mts'), "export const price: string = 'one';\n");
+    expect((await typecheck(root, 'base')).code).toBe(0);
+    expect((await typecheck(root, 'shop')).out).toContain('error TS2362');
+  });
+
+  it('fails on a file that the step inputs leave out', async () => {
+    // tests/ of a reference is no input, because no source may import it.
+    const root = await repository({
+      'base/tsconfig.json': json({ extends: '../tsconfig.base.json', include: ['src/**/*.mts', 'tests/**/*.mts'] }),
+      'base/tests/unit/price.mts': 'export const price: number = 1;\n',
+      'shop/src/index.mts': "export { price } from '../../base/tests/unit/price.mts';\n",
+    });
+    const run = await typecheck(root, 'shop');
+    expect(run.code).toBe(1);
+    expect(run.out).toContain('tsc read files that are no input of the step of shop');
+    expect(run.out).toContain('  base/tests/unit/price.mts\n');
+  });
+
+  it('exits 2 for a folder that is no package', async () => {
+    const run = await typecheck(await repository(), 'attic');
+    expect(run).toEqual({ code: 2, out: 'typecheck: name one package folder of the root tsconfig.json, such as modules/kernel/ts, not attic\n' });
+  });
+});

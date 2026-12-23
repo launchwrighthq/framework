@@ -20,7 +20,8 @@ while [ "$#" -gt 0 ]; do
 done
 
 inputs=(cli/src cli/scripts cli/package.json modules skeleton codemods templates pnpm-lock.yaml)
-stamp="$root/cli/node_modules/.cache/lw-cli-dist.sha256"
+cache="$root/cli/node_modules/.cache"
+stamp="$cache/lw-cli-dist.sha256"
 
 # Each input file of the worktree, tracked or new, that exists on disk, NUL-separated.
 input_files() {
@@ -32,12 +33,19 @@ input_files() {
     done
 }
 
+# Steps that run at once start this script at once in a workspace with no build. The lock lets the
+# first one build, and the others then find its stamp. macOS has no flock, and no gate runs there.
+mkdir -p "$cache"
+if command -v flock >/dev/null; then
+  exec 9>"$cache/lw-cli-dist.lock"
+  flock 9
+fi
+
 sources=$(cd "$root" && input_files | xargs -0 -r sha256sum | sha256sum | cut -d' ' -f1)
 if [ -f "$root/cli/dist/main.mjs" ] && [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$sources" ]; then
   echo "cli-dist: cli/dist matches the CLI sources ($sources), no build"
   exit 0
 fi
 pnpm --dir "$root/cli" build
-mkdir -p "$(dirname "$stamp")"
 printf '%s\n' "$sources" >"$stamp"
 echo "cli-dist: built cli/dist ($sources)"

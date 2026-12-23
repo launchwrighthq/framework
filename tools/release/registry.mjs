@@ -84,17 +84,20 @@ function storeTarball(store, dir, cacheDir) {
 /** The folder of the runtime-only store tarballs that every checkout of a host shares. */
 export const HOST_RUNTIME_STORE = join(homedir(), '.cache', 'lw-release-install', 'runtime-store');
 
+/** The same with every file of each package, for a test that type checks a consumer. */
+export const HOST_STORE_CACHE = join(homedir(), '.cache', 'lw-release-install', 'store');
+
 /**
- * Writes the runtime-only tarball of each store package of `root` that `cacheDir` lacks, 8 at a time. The
+ * Writes the tarball of each store package of `root` that `cacheDir` lacks, 8 at a time. The
  * devbox setup runs it after an install, so a gate never writes the tarballs inside a test hook.
  * Returns the count of store packages.
  */
-export async function warmStore({ root = ROOT, cacheDir = HOST_RUNTIME_STORE } = {}) {
+export async function warmStore({ root = ROOT, cacheDir = HOST_STORE_CACHE, runtimeOnly = false } = {}) {
   mkdirSync(cacheDir, { recursive: true });
   const store = join(root, 'node_modules', '.pnpm');
   const queue = storePackages(root);
   const worker = async () => {
-    for (let p = queue.pop(); p !== undefined; p = queue.pop()) await tarFolder(p.dir, storeTarball(store, p.dir, cacheDir), { runtimeOnly: true });
+    for (let p = queue.pop(); p !== undefined; p = queue.pop()) await tarFolder(p.dir, storeTarball(store, p.dir, cacheDir), { runtimeOnly });
   };
   const count = queue.length;
   await Promise.all(Array.from({ length: 8 }, worker));

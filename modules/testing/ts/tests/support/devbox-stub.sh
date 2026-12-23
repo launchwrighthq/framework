@@ -2,13 +2,13 @@
 # A scripted devbox client for the target driver tests. A test copies it to
 # <root>/node_modules/.bin/devbox, where the package manager puts the client, and writes the
 # scenario into <root>/node_modules/.devbox-stub/:
-#   version   the release that `devbox version` prints (default 4.1.0)
+#   version   the release that `devbox version` prints (default 4.15.0)
 #   protocol  the protocol that `devbox version` prints (default 4)
 #   stdout    the text that `devbox verify` prints on stdout
 #   stderr    the text that `devbox verify` prints on stderr
 #   code      the exit code of `devbox verify` (default 0)
 #   local     present: the checkout has no .devbox.env. With DEVBOX_STRICT=1 the stub exits 64 as
-#             devbox 4.1.0 does; without it, it runs the gate here and writes ran-locally.
+#             devbox 4.15.0 does; without it, it runs the gate here and writes ran-locally.
 #   json      the record that `devbox result --json` prints
 #   norecord  present: `devbox result` finds no record and exits 1
 # `devbox verify` writes its environment to the scenario file env and its arguments, one per
@@ -19,7 +19,7 @@ scenario="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.devbox-stub"
 
 case "${1:-}" in
   version)
-    version=4.1.0
+    version=4.15.0
     [ ! -f "$scenario/version" ] || version="$(cat "$scenario/version")"
     protocol=4
     [ ! -f "$scenario/protocol" ] || protocol="$(cat "$scenario/protocol")"

@@ -55,7 +55,10 @@ export interface RecordOptions {
   clock: Clock;
 }
 
-type Settled = { ok: true; capture: ApiCapture | null } | { ok: false; error: unknown; call: string };
+type Settled = { ok: true; capture: ApiCapture | null } | { ok: false; error: unknown };
+
+/** One call with its status, as an error names it. */
+const callName = (c: Omit<ApiCapture, 'body'>): string => `${c.method} ${c.path}${c.query === '' ? '' : `?${c.query}`} (${c.status})`;
 
 /** What one visit of the routes saw: each API answer in order, and a PNG of the first route. */
 export interface RecordedVisit {
@@ -69,25 +72,16 @@ export interface RecordedExample {
   screenshot: Uint8Array;
 }
 
-/** The code of an answer whose body the browser dropped, because the page went to the next route. */
-const LOST_BODY = 'build.example.lost';
-
-/** One call, by method, path and sorted query. */
-const callOf = (method: string, path: string, query: string): string => `${method.toUpperCase()} ${path}?${query}`;
-
-/** The capture of one response, or null when its path is not an API path. Throws `build.example.body` for a JSON answer that does not parse. */
+/** The capture of one response, or null when its path is not an API path. Throws `build.example.body` for a JSON answer that does not parse, and `build.example.lost` for a body that the browser dropped. */
 async function capture(response: SeenResponse, api: RegExp, route: string, recordedPath?: string): Promise<ApiCapture | null> {
   const url = new URL(response.url);
   if (!api.test(url.pathname)) return null;
   const base = { method: response.method.toUpperCase(), path: recordedPath ?? url.pathname, query: sortedQuery(url.search), status: response.status, route };
   const json = /\bjson\b/i.test(response.contentType) && (response.status < 300 || response.status >= 400);
   if (!json) return { ...base, body: undefined };
-  let text: string;
-  try {
-    text = await response.text();
-  } catch (cause) {
-    throw new LaunchwrightError(LOST_BODY, `The body of ${base.method} ${url.pathname}${url.search} on route ${route} cannot be read: ${String(cause)}`, { cause, context: { path: url.pathname, route } });
-  }
+  const text = await response.text().catch((cause: unknown) => {
+    throw new LaunchwrightError('build.example.lost', `The page went on before the body of ${callName(base)} arrived on route ${route}.`, { cause, context: { call: callName(base), method: base.method, url: response.url, route } });
+  });
   try {
     return { ...base, body: JSON.parse(text) as unknown };
   } catch (cause) {
@@ -101,17 +95,24 @@ export function failedCalls(captures: readonly ApiCapture[]): string[] {
 }
 
 /**
- * Throws the first failure of `settled`, else gives its captures. A poll that repeats a recorded call
- * can answer while the page leaves, so a lost body fails only when no other answer has that call.
+ * The captures of `settled`. A page can answer while the recorder opens the next route, and the
+ * browser then drops the body. A call that another answer holds needs no more, and a read is sent
+ * once more from the page. Throws each other failure, and a write that lost its body.
  */
-function capturesOf(settled: readonly Settled[]): ApiCapture[] {
-  const read = new Set(settled.flatMap((s) => (s.ok && s.capture !== null ? [callOf(s.capture.method, s.capture.path, s.capture.query)] : [])));
+async function capturesOf(settled: readonly Settled[], page: RecorderPage, api: RegExp): Promise<ApiCapture[]> {
+  const captures = settled.flatMap((s) => (s.ok && s.capture !== null ? [s.capture] : []));
+  const held = new Set(captures.map(callName));
   for (const s of settled) {
     if (s.ok) continue;
-    if (s.error instanceof LaunchwrightError && s.error.code === LOST_BODY && read.has(s.call)) continue;
-    throw s.error;
+    if (!(s.error instanceof LaunchwrightError) || s.error.code !== 'build.example.lost') throw s.error;
+    const { call, method, url, route } = s.error.context as { call: string; method: string; url: string; route: string };
+    if (held.has(call)) continue;
+    if (method !== 'GET') throw s.error;
+    held.add(call);
+    const again = await capture(await page.send({ method, url }), api, route);
+    if (again !== null) captures.push(again);
   }
-  return settled.flatMap((s) => (s.ok && s.capture !== null ? [s.capture] : []));
+  return captures;
 }
 
 /** The capture of one call that the recorder sends. Throws `build.example.action` for a path that is not an API path. */
@@ -145,14 +146,12 @@ async function visitRoutes(page: RecorderPage, origin: string, opts: RecordOptio
   let route = opts.entry.signIn ?? opts.routes[0] ?? '/';
   page.onResponse((response) => {
     if (!visiting) return;
-    const url = new URL(response.url);
-    const call = callOf(response.method, url.pathname, sortedQuery(url.search));
-    pending.push(capture(response, api, route).then((c) => ({ ok: true, capture: c }) as const, (error: unknown) => ({ ok: false, error, call }) as const));
+    pending.push(capture(response, api, route).then((c) => ({ ok: true, capture: c }) as const, (error: unknown) => ({ ok: false, error }) as const));
   });
   if (opts.entry.signIn !== undefined) await page.visit(`${origin}${opts.entry.signIn}`);
   let screenshot: Uint8Array | undefined;
   for (const next of opts.routes) {
-    // Chromium drops the bodies of a page that it left, such as the answer of a poll that came last.
+    // Chromium drops the body of an answer when the page opens another URL.
     await Promise.all(pending);
     route = next;
     await page.visit(`${origin}${next}`);
@@ -160,7 +159,7 @@ async function visitRoutes(page: RecorderPage, origin: string, opts: RecordOptio
     await page.nextPage();
   }
   visiting = false;
-  const visits = capturesOf(await Promise.all(pending));
+  const visits = await capturesOf(await Promise.all(pending), page, api);
   const sent = await sendCalls(page, origin, api, visits, opts);
   return { captures: [...visits, ...sent], screenshot: screenshot ?? new Uint8Array() };
 }

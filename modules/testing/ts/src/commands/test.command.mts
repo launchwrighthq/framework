@@ -1,12 +1,13 @@
-// `lw test`: plan the tests of a selection or of the changed files, run Vitest then
-// pytest, write the run record and print the report. `lw test plan` prints the plan only.
+// `lw test`: hand the run to `devbox verify` on this machine or on a target, which selects the steps
+// and the test files. `--direct` starts the runners here: Vitest, then pytest, then Playwright. Both
+// write the run record. `lw test plan` prints what would run.
 // `lw test lint|services|gc|targets|rules` load `./test-<sub>.mts`.
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Clock, LaunchwrightError, systemClock } from '@launchwrighthq/kernel';
-import { parseCommandArgs, UsageError } from '@launchwrighthq/kernel/args';
+import { UsageError } from '@launchwrighthq/kernel/args';
 import { type TestingConfig, testingConfig } from '../config.mts';
 import { GATE_RESULT_PREFIX, gateResultLine, parseGateResultLine, testFailure, unattributed } from '../services/gate-result.mts';
 import { expectLineWarnings, gitState } from '../services/impact.mts';
@@ -21,12 +22,14 @@ import { encodeRecordLine, formatReport, RERUN_STATUSES } from '../services/repo
 import { lastRecord, type Runner, type RunOptions, runPlan, saveRecord, saveRemoteRecord, type Stress, splitByRunner } from '../services/run.mts';
 import { runSeed } from '../services/seed.mts';
 import { parseShard, type Shard, shardFiles } from '../services/shard.mts';
-import { NO_DEVBOX_CODES, pickTarget, type TestTargetManager, targetManager } from '../services/targets.mts';
+import { NO_DEVBOX_CODES, pickTarget, runsVerify, type TestTargetManager, targetManager } from '../services/targets.mts';
 import { busyLoops } from '../services/stress.mts';
+import { one, parseTestArgs, placeOf, placeWords, runnerFlags, selectionOf, targetArgs, type TestArgs } from '../services/test-args.mts';
 import type { ServicesOptions } from '../services/test-services.mts';
 import { TIERS, type Tier } from '../services/tiers.mts';
 import { vitestRunner } from '../services/vitest-runner.mts';
 import { type WorkerReport, workerCount } from '../services/workers.mts';
+import type { TestTarget } from '../drivers/target/contract.mts';
 import { TESTING_TARGET } from '../tokens.mts';
 
 /** Where `lw test` hears SIGTERM: the process, or an emitter in a test. */
@@ -80,34 +83,14 @@ export interface TestSubcommand {
 const SUBCOMMANDS = ['lint', 'services', 'gc', 'targets', 'rules', 'exec'];
 
 const USAGE = [
-  'usage: lw test [paths | modules | apps ...] [--tier unit,contract,integration,guards,e2e] [--all] [--gate] [--base <ref>]',
-  '               [--failed] [--repeat <n>] [--stress] [--seed <n>] [--shard <i>/<n>] [--list [--count]]',
-  '               [--target <name>] [--live <provider> [--record]] [--update-golden] [--coverage] [--args-from-env]',
+  'usage: lw test [paths | modules | apps ...] [--all] [--failed] [--local | --devbox | --target <name>]',
   '       lw test plan [same selection]   what runs and why; nothing runs',
+  '       lw test --direct [paths | modules | apps ...] [--tier unit,contract,integration,guards,e2e] [--repeat <n>] [--stress]',
+  '               [--seed <n>] [--shard <i>/<n>] [--live <provider> [--record]] [--update-golden] [--coverage] [--list [--count]]',
   '       lw test services up|down|status | gc | targets list|sync [--check] | rules | lint <files>',
-  '       lw test exec [--target <name>] <command>   one bash -c command on the test target',
+  '       lw test exec [--local | --devbox | --target <name>] <command>   one bash -c command on the test target',
+  '--local runs devbox verify --local, --devbox runs devbox verify, and --direct starts the test runners here with no selection by devbox.',
 ];
-
-const VALUE_FLAGS = ['tier', 'base', 'repeat', 'seed', 'shard', 'target', 'live'] as const;
-const BOOL_FLAGS = ['all', 'gate', 'failed', 'stress', 'list', 'count', 'record', 'update-golden', 'coverage', 'args-from-env'] as const;
-
-interface Parsed {
-  words: string[];
-  values: Map<string, string[]>;
-  bools: ReadonlySet<string>;
-}
-
-/** Each value flag may repeat in the parse, so `one` can refuse a second value with its own message. */
-function parse(args: string[]): Parsed {
-  const parsed = parseCommandArgs({ switches: BOOL_FLAGS, repeated: VALUE_FLAGS }, args);
-  return { words: parsed.positionals, values: new Map(Object.entries(parsed.lists)), bools: parsed.switches };
-}
-
-function one(p: Parsed, name: string): string | undefined {
-  const list = p.values.get(name);
-  if (list && list.length > 1) throw new UsageError(`--${name} is given more than once`);
-  return list?.[0];
-}
 
 function wholeNumber(name: string, text: string | undefined, min: number): number | undefined {
   if (text === undefined) return undefined;
@@ -137,27 +120,6 @@ function argsFromEnv(env: Record<string, string | undefined>): string[] {
     throw new UsageError('LW_TEST_ARGS must be a JSON list of strings, for example ["cache","--seed","11"]');
   }
   return parsed.filter((a) => a !== '--args-from-env');
-}
-
-const POSIX = (p: string): string => p.split(sep).join('/');
-
-/** Splits the selection words into paths from the root (the words that exist) and names. */
-function selectionOf(words: string[], root: string, here: string): { paths: string[]; names: string[]; whole: boolean } {
-  const paths: string[] = [];
-  const names: string[] = [];
-  let whole = false;
-  for (const word of words) {
-    const abs = resolve(here, word);
-    if (!existsSync(abs)) {
-      names.push(word);
-      continue;
-    }
-    const rel = relative(root, abs);
-    if (rel.startsWith('..') || isAbsolute(rel)) throw new UsageError(`${word} is outside the project ${root}`);
-    if (rel === '') whole = true;
-    else paths.push(POSIX(statSync(abs).isDirectory() ? rel.replace(/\/+$/, '') : rel));
-  }
-  return { paths, names, whole };
 }
 
 export function sectionOf<T>(config: Record<string, unknown> | undefined, name: string): T | undefined {
@@ -210,17 +172,6 @@ function envOf(opts: TestCommandOptions): Record<string, string | undefined> {
   return typeof opts.env === 'object' ? opts.env : process.env;
 }
 
-/** The words without `--target <name>` and `--target=<name>`: a target runs `lw test --target local`. */
-function withoutTarget(args: string[]): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] as string;
-    if (arg === '--target') i++;
-    else if (!arg.startsWith('--target=')) out.push(arg);
-  }
-  return out;
-}
-
 interface AppLike {
   has(token: unknown): boolean;
   get(token: unknown): unknown;
@@ -238,24 +189,44 @@ interface NoDevbox {
   noDevbox: string;
 }
 
-/**
- * Runs `lw test` on a remote target. A test result keeps its record here, so
- * `lw test --failed` works after the run. An infra result exits 2, runs nothing here and names
- * the command that runs the tests on this machine. With `fallback`, a code of `NO_DEVBOX_CODES`
- * gives `NoDevbox` instead, and the caller runs the tests here. A target with `stops` hears SIGTERM
- * through its signal and resolves with the record of the stop.
- */
-async function runOnTarget(name: string, args: string[], opts: TestCommandOptions, cfg: TestingConfig, fallback: boolean): Promise<Result | NoDevbox> {
+/** The driver of the target `name`. An unknown name is a usage error. */
+function targetOf(name: string, opts: TestCommandOptions, cfg: TestingConfig): TestTarget {
   const manager = managerOf(opts, cfg);
-  let target;
   try {
-    target = manager.driver(name);
+    return manager.driver(name);
   } catch (err) {
     if (err instanceof LaunchwrightError && err.code === 'kernel.driver.unknown') {
-      throw new UsageError(`target ${name} is unknown. Known targets: ${manager.names().join(', ')}. Use --target local.`);
+      throw new UsageError(`target ${name} is unknown. Known targets: ${manager.names().join(', ')}. Use --local or --devbox.`);
     }
     throw err;
   }
+}
+
+/** Says that no devbox answered. The run then moves to this machine. */
+function noDevbox(name: string, r: { code: string; message: string }, opts: TestCommandOptions): NoDevbox {
+  opts.out(`lw test: target ${name} found no devbox, so the tests run on this machine. ${placeWords(name).join(' ')} makes this an error.`);
+  return { noDevbox: `target ${name} found no devbox (${r.code}): ${printable(r.message)}` };
+}
+
+/** Prints what target `name` would run for `args`, or null for a target that cannot plan. With `fallback`, see `runOnTarget`. */
+async function planOnTarget(name: string, args: string[], opts: TestCommandOptions, cfg: TestingConfig, fallback: boolean): Promise<Result | NoDevbox | null> {
+  const target = targetOf(name, opts, cfg);
+  if (target.plan === undefined) return null;
+  const r = await target.plan(args, { cwd: opts.cwd, onLine: (line) => opts.out(printable(line)) });
+  if (r.kind === 'ran') return { code: r.code as Result['code'], record: null };
+  if (fallback && NO_DEVBOX_CODES.has(r.code)) return noDevbox(name, r, opts);
+  opts.err(`lw test plan: target ${name} failed as infrastructure (${r.code}): ${printable(r.message)}`);
+  return { code: 2, record: null };
+}
+
+/**
+ * Runs `lw test` on a target. A test result keeps its record here. An infra result exits 2, runs
+ * nothing more and names the command that runs the tests on this machine. With `fallback`, a code
+ * of `NO_DEVBOX_CODES` gives `NoDevbox` instead, and the caller runs the tests here. A target with
+ * `stops` hears SIGTERM through its signal and resolves with the record of the stop.
+ */
+async function runOnTarget(name: string, args: string[], opts: TestCommandOptions, cfg: TestingConfig, fallback: boolean): Promise<Result | NoDevbox> {
+  const target = targetOf(name, opts, cfg);
   opts.out(`lw test: on target ${name}`);
   // A devbox gate prints a record of its own steps. This run prints one record, of the step `test`.
   // A failed step of that record that no file explains, such as a lint step, makes `test` unattributed.
@@ -270,13 +241,10 @@ async function runOnTarget(name: string, args: string[], opts: TestCommandOption
     opts.err(`lw test: target ${name} failed as infrastructure (${code}): ${printable(message)}`);
     // Without a record, the tests may have run on the target, so lw test cannot say that none ran.
     const outcome = code === 'no-record' ? 'the run record is missing, so this run has no result' : 'no test ran';
-    opts.err(`lw test: ${outcome}. To run the tests on this machine: lw test ${[...args, '--target', 'local'].join(' ')}`);
+    opts.err(`lw test: ${outcome}. To run the tests on this machine: lw test ${[...args, name === 'local' ? '--direct' : '--local'].join(' ')}`);
     return { code: 2, record: null };
   };
-  if (r.kind === 'infra' && fallback && NO_DEVBOX_CODES.has(r.code)) {
-    opts.out(`lw test: target ${name} found no devbox, so the tests run on this machine. --target ${name} makes this an error.`);
-    return { noDevbox: `target ${name} found no devbox (${r.code}): ${printable(r.message)}` };
-  }
+  if (r.kind === 'infra' && fallback && NO_DEVBOX_CODES.has(r.code)) return noDevbox(name, r, opts);
   if (r.kind === 'infra') return infra(r.code, r.message);
   let saved: RunRecord;
   try {
@@ -302,12 +270,14 @@ interface Flags {
   seed: number | undefined;
   shard: Shard | null;
   target: string;
-  /** True when `--target` names the target, false when the config picks it. */
+  /** True when a flag names the target, false when the config picks it. */
   explicit: boolean;
+  /** The selection words, as paths from the root and names. */
+  words: string[];
   bools: ReadonlySet<string>;
 }
 
-function flagsOf(p: Parsed, opts: TestCommandOptions, env: Record<string, string | undefined>, cfg: TestingConfig): Flags {
+function flagsOf(p: TestArgs, opts: TestCommandOptions, env: Record<string, string | undefined>, cfg: TestingConfig): Flags {
   const live = p.values.get('live') ?? [];
   const bools = p.bools;
   const ci = env.CI === 'true';
@@ -318,8 +288,7 @@ function flagsOf(p: Parsed, opts: TestCommandOptions, env: Record<string, string
   const { paths, names, whole } = selectionOf(p.words, root, opts.here ?? process.cwd());
   const sel: Selection = { paths, names, tiers: tiersOf(one(p, 'tier')), all: bools.has('all') || whole, ci, live };
   const shardText = one(p, 'shard');
-  // `--failed` re-runs a few files of the last record, as a selection does.
-  const selected = paths.length > 0 || names.length > 0 || bools.has('failed');
+  const place = placeOf({ local: bools.has('local'), devbox: bools.has('devbox'), direct: bools.has('direct'), target: one(p, 'target') });
   const ciBase = sectionOf<{ base?: unknown }>(opts.config, 'ci')?.base;
   return {
     sel,
@@ -327,8 +296,9 @@ function flagsOf(p: Parsed, opts: TestCommandOptions, env: Record<string, string
     repeat: wholeNumber('repeat', one(p, 'repeat'), 1),
     seed: wholeNumber('seed', one(p, 'seed'), 1),
     shard: shardText === undefined ? null : parseShard(shardText),
-    target: pickTarget({ cfg, ci, selected, flag: one(p, 'target') }),
-    explicit: one(p, 'target') !== undefined,
+    target: pickTarget({ cfg, ci, use: bools.has('gate') ? 'gate' : 'test', flag: place }),
+    explicit: place !== undefined,
+    words: whole ? ['.'] : [...paths, ...names],
     bools,
   };
 }
@@ -363,15 +333,40 @@ function failedOf(last: RunRecord | null, root: string, out: (line: string) => v
 }
 
 /**
- * The words for a remote target: `--failed` becomes the files of the local record, because the
- * record of a remote run lands here. With such files, the selection words go. With none, the
- * words stay as they are.
+ * The arguments of a target. devbox knows the failed files of its own newest record, so
+ * `--failed` stays for a run that `devbox verify` takes. Any other run gets the failed files of
+ * the record here, and the selection words go. With no such file, the words stay as they are.
  */
-async function targetWords(args: string[], p: Parsed, opts: TestCommandOptions): Promise<string[]> {
-  if (!p.bools.has('failed')) return args;
-  const failed = failedOf(await lastRecord(opts.cwd), opts.cwd, opts.out);
-  if (failed.length === 0) return args;
-  return [...args.filter((a) => a !== '--failed' && !p.words.includes(a)), ...failed];
+async function wordsFor(p: TestArgs, f: Flags, opts: TestCommandOptions): Promise<string[]> {
+  if (p.bools.has('failed') && !(runsVerify(f.target, opts.cwd) && runnerFlags(p).length === 0)) {
+    const failed = failedOf(await lastRecord(opts.cwd), opts.cwd, opts.out);
+    if (failed.length > 0) return targetArgs({ ...p, bools: new Set([...p.bools].filter((name) => name !== 'failed')) }, failed);
+  }
+  return targetArgs(p, f.words);
+}
+
+/** A step of a devbox gate has this variable: its share of the workers. */
+const DEVBOX_STEP_ENV = 'DEVBOX_WORKERS';
+
+/**
+ * True when the run starts the test runners in this process. `--direct`, a remote-style run and
+ * `--list` say so. A run inside a devbox step does too, because devbox already selected that step,
+ * and a second gate inside it would wait for the first. On this machine, a runner flag, a CI
+ * runner and a project with no devbox client or steps file leave no other way.
+ */
+function startsRunners(p: TestArgs, f: Flags, opts: TestCommandOptions, env: Record<string, string | undefined>, remoteStyle: boolean): boolean {
+  if (p.bools.has('direct') || remoteStyle || p.bools.has('list')) return true;
+  if (!runsVerify(f.target, opts.cwd) && f.target !== 'local') return false;
+  if ((env[DEVBOX_STEP_ENV] ?? '') !== '') {
+    opts.out(`lw test: ${DEVBOX_STEP_ENV} is set, so this run is inside a devbox step and starts the test runners itself`);
+    return true;
+  }
+  if (f.target !== 'local') return false;
+  if (runnerFlags(p).length > 0 || (f.sel.ci && !f.explicit)) return true;
+  if (runsVerify('local', opts.cwd)) return false;
+  if (f.explicit) throw new UsageError('--local runs devbox verify --local, and this project has no .devbox/steps or no installed devbox client. Run lw test targets sync and install the dependencies, or run lw test --direct.');
+  opts.out('lw test: no .devbox/steps or no devbox client here, so every selected test runs. lw test targets sync adds both.');
+  return true;
 }
 
 /** Runs `run` with SIGTERM turned into an abort of its stop signal. */
@@ -393,23 +388,27 @@ async function stoppable<T>(opts: TestCommandOptions, run: (stop: AbortSignal) =
 
 async function runTests(args: string[], opts: TestCommandOptions, planOnly: boolean, state: EarlyState): Promise<Result> {
   const env = envOf(opts);
-  // The words of the command line stay: the actions target gives `--target local` beside LW_TEST_ARGS.
-  if (args.includes('--args-from-env')) args = [...args.filter((a) => a !== '--args-from-env'), ...argsFromEnv(env)];
+  const remoteStyle = args.includes('--args-from-env');
+  if (remoteStyle) args = [...args.filter((a) => a !== '--args-from-env'), ...argsFromEnv(env)];
   const cfg = testingConfig.parse(sectionOf(opts.config, 'testing') ?? {});
-  const parsed = parse(args);
+  const parsed = parseTestArgs(args);
   let f = flagsOf(parsed, opts, env, cfg);
   const warnings: string[] = [];
-  if (f.target !== 'local' && !planOnly && !f.bools.has('list')) {
-    const r = await runOnTarget(f.target, await targetWords(withoutTarget(args), parsed, opts), opts, cfg, !f.explicit);
+  while (!startsRunners(parsed, f, opts, env, remoteStyle)) {
+    const words = await wordsFor(parsed, f, opts);
+    const fallback = !f.explicit && f.target !== 'local';
+    const r = planOnly ? await planOnTarget(f.target, words, opts, cfg, fallback) : await runOnTarget(f.target, words, opts, cfg, fallback);
+    if (r === null) break;
     if (!('noDevbox' in r)) return r;
     warnings.push(r.noDevbox);
     f = { ...f, target: 'local' };
   }
+  f = { ...f, target: 'local' };
   const seedEnv = { ...env, LW_TEST_SEED: f.seed !== undefined ? String(f.seed) : (env.LW_TEST_SEED ?? (cfg.seed !== undefined ? String(cfg.seed) : undefined)) };
   const seed = runSeed(seedEnv);
   state.seed = seed;
   const root = opts.cwd;
-  const repo = excludeFolders(await readRepo(root, f.base), cfg.exclude);
+  const repo = excludeFolders(readRepo(root), cfg.exclude);
   let plan = planTests(f.sel, repo);
   const planned = plan.files.length;
   if (f.shard) plan = { ...plan, files: shardFiles(plan.files, fileWeights(root, plan.files), f.shard) };
@@ -427,10 +426,6 @@ async function runTests(args: string[], opts: TestCommandOptions, planOnly: bool
   // Only the failed and unfinished files of the last record run, also outside the plan and with an empty plan.
   const failedFirst = f.bools.has('failed') ? failedOf(last, root, opts.out) : undefined;
   if (plan.files.length === 0 && (failedFirst ?? []).length === 0) {
-    if (plan.reason === 'no file changed') {
-      opts.out('lw test: nothing to test: no file changed');
-      return { code: 0, record: null };
-    }
     // A plan with fewer files than shards leaves a shard empty. The other shards run every file,
     // and the shard counts still add up, so the empty shard is green with no file.
     if (f.shard && planned > 0) {
@@ -549,7 +544,7 @@ function usageProblem(err: unknown): string | null {
 /** The command spec. The CLI registers it under its name. `run` returns the exit code. */
 export const testCommand = {
   name: 'test',
-  summary: 'Plan and run the tests of a selection or of the changed files: Vitest, pytest, then Playwright for e2e',
+  summary: 'Run the tests that a change needs through devbox verify, or start Vitest, pytest and Playwright with --direct',
   app: 'boot' as const,
   async run(args: string[], opts: TestCommandOptions): Promise<number> {
     const [first, ...rest] = args;

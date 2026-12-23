@@ -1,6 +1,10 @@
-# The skill of the docs site tools. Only tools/repo/harness.mts reads it.
-# A project made with `lw new` never gets it.
+# The skills of the framework repository. Only tools/repo/harness.mts reads this file.
+# A project made with `lw new` never gets them.
 
 [[skill]]
 id = "lw-docs"
 dir = "harness/skills/lw-docs"
+
+[[skill]]
+id = "lw-verify"
+dir = "harness/skills/lw-verify"
