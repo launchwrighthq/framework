@@ -54,6 +54,14 @@ function configDigest(root: string, dir: string): string {
   return hash.digest('hex');
 }
 
+/** The absolute path of each file that `include` of `dir` names, inside the package or outside it. */
+function projectSources(root: string, dir: string): string[] {
+  const folder = join(root, dir);
+  const { config, error } = ts.readConfigFile(join(folder, 'tsconfig.json'), (path) => ts.sys.readFile(path));
+  if (error !== undefined) throw new Error(`cannot read ${dir}/tsconfig.json: ${ts.flattenDiagnosticMessageText(error.messageText, ' ')}`);
+  return ts.parseJsonConfigFileContent(config, ts.sys, folder).fileNames.map((file) => resolve(file));
+}
+
 const digestFile = (root: string, dir: string): string => join(root, dir, OUT, 'config.sha256');
 
 /**
@@ -74,12 +82,11 @@ export function withBuildRecord(root: string, dir: string, build: (timeOf: (file
   }
   // A run that stops during the build leaves no digest, so the next run builds in full.
   rmSync(file, { force: true });
-  // The build of a reference already compared its sources, with its own record.
-  const others = buildOrder(root, dir).slice(0, -1).map((project) => `${join(root, project)}/`);
+  // Only the files of this project: the build of a reference compared its own files with its own record.
+  const sources = new Set(projectSources(root, dir));
   const timeOf = (path: string): Date | undefined => {
     const time = ts.sys.getModifiedTime?.(path);
-    const source = /\.[cm]?tsx?$/.test(path) && !path.includes(`/${OUT}/`) && !others.some((other) => path.startsWith(other));
-    return time === undefined || !source || contentHash(path) === files.get(resolve(path)) ? time : new Date();
+    return time === undefined || !sources.has(resolve(path)) || contentHash(path) === files.get(resolve(path)) ? time : new Date();
   };
   const passed = build(timeOf);
   writeFileSync(file, config);
